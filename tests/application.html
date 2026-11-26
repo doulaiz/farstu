@@ -5,7 +5,7 @@
 <pre id="results">Running...</pre>
 <script type="module">
 import { deromeCatalogue } from '../js/derome.js';
-import { clippedHeight, wallMembers } from '../js/framing.js';
+import { clippedHeight, wallMembers, wallPosts } from '../js/framing.js';
 import { buildBom } from '../js/bom.js';
 import { createNumberFormat } from '../js/number-format.js';
 
@@ -82,6 +82,25 @@ try {
 
   await check('Doubled sill studs avoid grid overlaps and feed the lumber estimate',() => {
     const top = () => 2350;
+    const opening = {start:900,end:1800,bottom:900,top:1900};
+    const posts = wallPosts(0,2800,opening,45,600);
+    const centres = posts.map(([a,b]) => (a+b)/2);
+    for (const centre of [0,45,600,1200,2755,2800]) {
+      assert(centres.includes(centre),`Missing end, backing or c/c grid stud at ${centre} mm`);
+    }
+    assert(posts.some(([a,b]) => a === opening.start-45 && b === opening.start) &&
+      posts.some(([a,b]) => a === opening.end && b === opening.end+45),
+      'Opening jamb studs are not flush to the rough-opening edges');
+    const regular = wallMembers(0,2800,top,opening,45,600,true)
+      .filter(member => member.kind === 'stud' && member.a === 1177.5 && member.b === 1222.5);
+    assert(regular.some(member => member.low(1200) === 45 && member.high(1200) === opening.bottom-45) &&
+      regular.some(member => member.low(1200) === opening.top+45),
+      'Grid-aligned cripple studs are missing below the sill or above the header');
+    assert(!wallMembers(0,2800,top,opening,45,600,true).some(member =>
+      member.kind === 'stud' && member.low(1200) < opening.top && member.high(1200) > opening.bottom &&
+      member.a < opening.end && member.b > opening.start),
+      'A stud remains in the clear rough opening');
+
     for (const start of [580.5,600]) {
       const op = {start,end:start+900,bottom:900,top:1900};
       const members = wallMembers(0,2800,top,op,45,600,true);
@@ -121,19 +140,110 @@ try {
       }
     }
     const studCuts = buildBom(model).filter(row => row.role === 'Studs').reduce((n,row) => n+row.cuts.length,0);
-    assert(studCuts === oldCount+8,'Lumber estimate did not add eight sill studs');
+    assert(studCuts === oldCount+7,
+      'Lumber estimate did not add the sill studs without double-counting an overlapping cripple');
   });
 
-  await check('Only the Designer, BOM and Drawings workspaces are available',async () => {
+  await check('All four workspaces open and Wall framing shares the model geometry',async () => {
     await load(true);
     const buttons = [...doc.querySelectorAll('.app-views button')];
-    assert(buttons.map(button => button.id).join(',') === 'show-designer,show-bom,show-drawings' &&
+    assert(buttons.map(button => button.id).join(',') === 'show-designer,show-bom,show-drawings,show-construction' &&
       !field('loads-view'), 'The load workspace remains available');
-    for (const [button,panel] of [['show-bom','bom-view'],['show-drawings','drawings-view'],['show-designer','designer-view']]) {
+    for (const [button,panel] of [['show-bom','bom-view'],['show-drawings','drawings-view'],
+      ['show-construction','construction-view'],['show-designer','designer-view']]) {
       field(button).click();
       assert(!field(panel).hidden && field(button).getAttribute('aria-pressed') === 'true',
         `${panel} did not open`);
     }
+    field('drawing').dispatchEvent(new win.MouseEvent('click',{bubbles:true}));
+    assert(field('image-zoom-dialog').open &&
+      field('image-zoom-title').textContent === field('drawing-title').textContent,
+      'Clicking the Designer image did not open its enlarged preview');
+    field('image-zoom-close').click();
+    field('show-construction').click();
+    const walls = [...doc.querySelectorAll('#construction-drawings .construction-wall')];
+    assert(walls.length === 3, 'Wall framing did not render all three wall elevations');
+    assert(walls.map(wall => wall.querySelector('h3').textContent).join('|') ===
+      'Front wall|Left wall · door side|Right wall · window side', 'Wall drawings are not in expected side order');
+    const frontDetails = walls[0].textContent.replace(/\s+/g, ' ');
+    assert(frontDetails.includes('Studs: 45 mm × 95 mm @ 600 mm c/c') &&
+      frontDetails.includes('Window rough opening: 900 mm W × 1 000 mm H') &&
+      frontDetails.includes('sill +900 mm, head +1 900 mm') &&
+      walls[1].textContent.includes('Door rough opening:') &&
+      walls[2].querySelector('figcaption').textContent.includes('Top slopes'),
+      'Wall drawings omitted key framing or opening dimensions');
+    assert(walls[0].textContent.includes('Paired sill studs at both opening ends: 45 mm c/c.') &&
+      walls[0].querySelector('.stud-spacing-caption')?.textContent.includes('c/c') &&
+      walls.slice(1).every(wall => wall.querySelector('.stud-spacing-label')?.textContent.includes('c/c')),
+      'Wall drawings omitted opening-stud or centre-to-centre dimensions');
+    const frontLengths = [...walls[0].querySelectorAll('.stud-height-label')]
+      .map(label => label.textContent.replace(/\s+/g,' '));
+    for (const length of ['360 mm','2 260 mm','810 mm']) {
+      assert(frontLengths.filter(value => value === length).length === 1,
+        `Front elevation should show ${length} once`);
+    }
+    const verifyHeightLabels = wall => {
+      const svg = wall.querySelector('svg');
+      const studs = [...wall.querySelectorAll('[data-member="stud"]')].map(stud => stud.getBBox());
+      const labels = [...wall.querySelectorAll('.stud-height-label')].map(label => label.getBBox());
+      const left = Math.min(...studs.map(stud => stud.x));
+      const right = Math.max(...studs.map(stud => stud.x + stud.width));
+      assert(labels.length > 0 && labels.length === wall.querySelectorAll('.stud-height-leader').length,
+        'Each stud length needs an exterior label and leader');
+      labels.forEach((label, index) => {
+        assert(label.x + label.width < left || label.x > right,
+          'A stud length label overlaps the wall drawing');
+        assert(label.x >= 0 && label.y >= 0 && label.x + label.width <= svg.viewBox.baseVal.width &&
+          label.y + label.height <= svg.viewBox.baseVal.height, 'A stud length label is clipped');
+        for (const other of labels.slice(index + 1)) {
+          assert(label.x + label.width <= other.x || other.x + other.width <= label.x ||
+            label.y + label.height <= other.y || other.y + other.height <= label.y,
+            'Stud length labels overlap');
+        }
+      });
+    };
+    walls.forEach(verifyHeightLabels);
+    const verifyFrontSpacing = (wall, spacing) => {
+      const top = () => 2350, opening = {start:950,end:1850,bottom:900,top:1900};
+      const centres = [...new Set(wallMembers(0,2800,top,opening,45,spacing,true)
+        .filter(member => member.kind === 'stud' &&
+          member.high((member.a + member.b) / 2) > member.low((member.a + member.b) / 2))
+        .map(member => (member.a + member.b) / 2))].sort((a,b) => a-b);
+      const dimensions = [...wall.querySelectorAll('[data-centre-start][data-centre-end]')];
+      assert(dimensions.length === centres.length - 1, 'Front elevation omitted stud centre spacings');
+      dimensions.forEach((dimension,i) => {
+        assert(Number(dimension.dataset.centreStart) === centres[i] &&
+          Number(dimension.dataset.centreEnd) === centres[i+1] &&
+          Number(dimension.querySelector('.stud-spacing-label').textContent.replace(/\s/g,'')) ===
+            Math.round(centres[i+1] - centres[i]), 'Front stud spacing dimension does not match the framing');
+      });
+    };
+    verifyFrontSpacing(walls[0],600);
+    walls[0].querySelector('svg').dispatchEvent(new win.MouseEvent('click',{bubbles:true}));
+    assert(field('image-zoom-dialog').open && field('image-zoom-title').textContent === 'Front wall',
+      'Clicking a wall elevation did not open its enlarged preview');
+    await new Promise(resolve => win.requestAnimationFrame(resolve));
+    const zoomedSvg = field('image-zoom-visual').querySelector('svg');
+    const fittedWidth = Number.parseFloat(zoomedSvg.style.width);
+    field('image-zoom-in').click();
+    assert(field('image-zoom-level').textContent === '125%' &&
+      Number.parseFloat(zoomedSvg.style.width) > fittedWidth,
+      'Image zoom controls did not enlarge the preview');
+    field('image-zoom-close').click();
+    for (const wall of walls.slice(1)) {
+      const heights = [...wall.querySelectorAll('.stud-height-label')].map(label => label.textContent);
+      assert(heights.length > 2 && new Set(heights).size > 1,
+        'Side elevation did not dimension the differing stud lengths');
+    }
+    assert(!field('construction-view').querySelector('.construction-sequence, .construction-schedule, .member-label'),
+      'Wall framing includes steps or numbered member labels');
+    const studsBefore = walls[0].querySelectorAll('[data-member="stud"]').length;
+    edit('studSpacing',300);
+    const studsAfter = doc.querySelectorAll('#construction-drawings .construction-wall')[0]
+      .querySelectorAll('[data-member="stud"]').length;
+    assert(studsAfter > studsBefore, 'Wall frames did not update with the configured stud spacing');
+    verifyFrontSpacing(doc.querySelector('#construction-drawings .construction-wall'),300);
+    doc.querySelectorAll('#construction-drawings .construction-wall').forEach(verifyHeightLabels);
   });
 
   await check('Both porch windows show doubled sill studs and reject insufficient clearance',async () => {
@@ -499,6 +609,34 @@ try {
     doc.querySelector('[data-view="3d"]').click();
     assert(doc.querySelector('.eave-gutter'),'The gutter disappeared from 3D');
     assert(!doc.querySelector('.hedge-plan'),'The top-view hedge appeared in 3D');
+  });
+
+  await check('Fuzzy ground spans the visible house façade in 3D and Top view',async () => {
+    await load(true);
+    const points = node => node.getAttribute('points').trim().split(/\s+/).map(pair => pair.split(',').map(Number));
+    const xs = node => points(node).map(point => point[0]);
+    edit('houseWallWidth',12000);
+    const houseA = Number(field('houseWallLeft').value)-Number(field('slabOriginOffset').value);
+    const houseB = houseA+Number(field('houseWallWidth').value);
+    const width = Number(field('width').value);
+    const roofLeft = -Number(field('doorSideOverhang').value), roofRight = roofLeft+Number(field('roofWidth').value);
+    assert(houseA < roofLeft-1000 && houseB > roofRight+1000,'Test house does not extend beyond the roof');
+
+    doc.querySelector('[data-view="plan"]').click();
+    const slab = xs(doc.querySelector('.slab-plan'));
+    const scale = (Math.max(...slab)-Math.min(...slab))/width;
+    const toModel = x => (x-Math.min(...slab))/scale;
+    for (const selector of ['.ground-plane','.hedge-plan']) {
+      const x = xs(doc.querySelector(selector));
+      near(toModel(Math.min(...x)),Math.max(houseA,-1000),`${selector} left edge`);
+      near(toModel(Math.max(...x)),Math.min(houseB,width+1000),`${selector} right edge`);
+    }
+
+    doc.querySelector('[data-view="3d"]').click();
+    // Both edges run along model x, so their projected horizontal spans are directly comparable.
+    const facade = points(doc.querySelector('.house-facade'));
+    const ground = points(doc.querySelector('.ground-plane'));
+    near(ground[1][0]-ground[0][0],facade[1][0]-facade[0][0],'3D ground and façade width');
   });
 
   await check('Property line follows the house and appears in every view',async () => {

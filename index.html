@@ -21,6 +21,7 @@
     <button type="button" id="show-designer" aria-controls="designer-view" aria-pressed="true">Designer</button>
     <button type="button" id="show-bom" aria-controls="bom-view" aria-pressed="false">Lumber BOM &amp; prices</button>
     <button type="button" id="show-drawings" aria-controls="drawings-view" aria-pressed="false">Drawings</button>
+    <button type="button" id="show-construction" aria-controls="construction-view" aria-pressed="false">Wall framing</button>
   </nav>
   <main id="designer-view">
     <section class="card preview" aria-labelledby="drawing-heading">
@@ -55,14 +56,14 @@
           </details>
         </div>
       </div>
-      <div class="stage"><svg id="drawing" viewBox="0 0 820 525" role="img" aria-labelledby="drawing-title"></svg></div>
+      <div class="stage"><svg id="drawing" viewBox="0 0 820 525" role="img" aria-labelledby="drawing-title" tabindex="0"></svg></div>
       <div class="metrics">
         <div><span>Slab area</span><strong id="area"></strong></div>
         <div><span>Wall height at house</span><strong id="rear"></strong></div>
         <div><span>Roof rise</span><strong id="rise"></strong></div>
       </div>
       <div class="footer">
-        <p class="zoom-help"><kbd>Alt</kbd> + mouse wheel to zoom the drawing (100–400&nbsp;%). Press <kbd>R</kbd> to reset the zoom.</p>
+        <p class="zoom-help">Click or press <kbd>Enter</kbd> on the drawing to open a large preview. <kbd>Alt</kbd> + mouse wheel zooms here; press <kbd>R</kbd> to reset.</p>
         <div class="legend">
           <span><i class="swatch swatch-house"></i>Existing house façade</span>
           <span><i class="swatch swatch-walls"></i>New walls</span>
@@ -289,6 +290,13 @@
       </details>
     </form>
   </main>
+  <main id="construction-view" class="card construction" aria-labelledby="construction-heading" hidden>
+    <div class="bar"><h2 id="construction-heading">Wall framing</h2></div>
+    <p class="hint">Three model-driven exterior elevations. All dimensions are in millimetres; openings are rough openings. Leader labels show stud lengths measured at their centrelines.</p>
+    <p class="status" id="construction-status" role="status"></p>
+    <div id="construction-drawings" class="construction-drawings"></div>
+    <p class="hint">Framing follows the model. Structural adequacy and permanent connections are not verified.</p>
+  </main>
   <main id="bom-view" class="card bom" aria-labelledby="bom-heading" hidden>
     <h2 id="bom-heading">Lumber bill of materials</h2>
     <p class="hint">The lumber table estimates the three new walls and solid framing. The separate roof schedule estimates the shed-roof covering, deck, underlayment, trim, flashings, and drainage. Neither table includes foundations, insulation, labor, or a structural design. Drawing layer toggles do not change these estimates.</p>
@@ -381,6 +389,21 @@
         <button type="button" id="cancel-permit">Cancel</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="image-zoom-dialog" class="image-zoom-dialog" aria-labelledby="image-zoom-title">
+    <div class="image-zoom-toolbar">
+      <h2 id="image-zoom-title"></h2>
+      <div class="image-zoom-controls" aria-label="Image zoom controls">
+        <button type="button" id="image-zoom-out" aria-label="Zoom out">−</button>
+        <output id="image-zoom-level" aria-live="polite">100%</output>
+        <button type="button" id="image-zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" id="image-zoom-reset">Fit</button>
+        <button type="button" id="image-zoom-close">Close</button>
+      </div>
+    </div>
+    <div id="image-zoom-viewport" class="image-zoom-viewport">
+      <div id="image-zoom-visual" class="image-zoom-visual"></div>
+    </div>
   </dialog>
 </div>
 <script src="js/app.bundle.js"></script>

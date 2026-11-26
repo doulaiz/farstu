@@ -3,14 +3,15 @@ export function wallPosts(start, end, op, studWidth, studSpacing) {
   function add(a,b) {
     if (b > a && !posts.some(([l,r]) => a < r && b > l)) posts.push([a,b]);
   }
-  add(start,Math.min(start+studWidth,op.start));
-  add(Math.max(end-studWidth,op.end),end);
-  add(Math.max(start,op.start-studWidth),op.start);
-  add(op.end,Math.min(end,op.end+studWidth));
-  for (let a = start+studSpacing; a+studWidth <= end; a += studSpacing) {
-    const b = a+studWidth;
-    if ((a < op.start && b > op.start) || (a < op.end && b > op.end)) continue;
-    add(a,b);
+  const atCentre = centre => add(centre-studWidth/2,centre+studWidth/2);
+  atCentre(start);
+  atCentre(start+studWidth);
+  atCentre(end-studWidth);
+  atCentre(end);
+  atCentre(op.start-studWidth/2);
+  atCentre(op.end+studWidth/2);
+  for (let centre = start+studSpacing; centre <= end; centre += studSpacing) {
+    atCentre(centre);
   }
   return posts.sort(([a],[b]) => a-b);
 }
@@ -28,6 +29,8 @@ export function wallMembers(start, end, top, op, studWidth, studSpacing, isWindo
     [op.end-2*studWidth,op.end-studWidth], [op.end-studWidth,op.end]
   ] : [];
   for (const [a,b] of wallPosts(start,end,op,studWidth,studSpacing)) {
+    const overlapsOpening = a < op.end && b > op.start;
+    if (overlapsOpening && (a < op.start || b > op.end)) continue;
     if (a >= op.start && b <= op.end) {
       if (!sillStuds.some(([left,right]) => a < right && b > left)) {
         member(a,b,plate,constant(op.bottom-studWidth),'stud');

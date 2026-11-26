@@ -10,7 +10,7 @@ Plan an enclosed entrance porch (*farstu*) against an existing house: explore th
 
 You can also download and extract the [project ZIP](https://github.com/doulaiz/farstu/archive/refs/heads/master.zip), then open [index.html](./index.html) in your browser. Keep the accompanying folders together. There is nothing to install to use the downloaded app.
 
-### The three workspaces
+### The four workspaces
 
 Use the buttons at the top to switch workspaces; all share the same design.
 
@@ -19,6 +19,7 @@ Use the buttons at the top to switch workspaces; all share the same design.
 | **Designer** | Set dimensions and explore the porch in 3D, elevations and Top view. |
 | **Lumber BOM & prices** | Review a lumber bill of materials, cut lists, stock matches and a separate roofing and drainage schedule. Enter supplier quotes to estimate costs. |
 | **Drawings** | Review four preliminary Swedish Anmälan sheets and print them as an A3 PDF. |
+| **Wall framing** | Review the three model-driven wall-frame elevations and their key dimensions. |
 
 #### Designer
 
@@ -47,6 +48,7 @@ The porch and existing house share a yellow façade hue; the existing house is l
 - **Hide ground / Show ground** toggles the ground and vertical roof-footprint projection, which is not a sunlight simulation. Elevations show the footprint edge-on as a green ground segment.
 - Open a parameter section or focus a dimension to display temporary measurement arrows.
 - Use **Alt + mouse wheel** to zoom, and **R** to reset the zoom when you are not typing in a field.
+- Click the Designer drawing or a Wall framing elevation (or focus it and press **Enter**) to open the large preview and its zoom controls.
 
 Invalid dimensions are highlighted; correct them to update the drawing and estimates. Normally the last valid design remains visible. The flashing-contact warning is advisory and does not block editing.
 
@@ -78,6 +80,10 @@ Select a drawing in the toolbar or tap/click it on the sheet. Use the zoom and a
 1. Open **Site & Permit Details** to set the address, property ID, drawn-by name, orientation, boundary distances from the slab edges, house depth and ridge height, ground offsets from finished floor (FG), frost depth and local snow load for the drawing notes. Blank measurements use the displayed assumptions, such as 4,500 mm boundary offsets and 1.5 kN/m² snow load.
 2. Before submitting, use the **KONTROLLERAS** clouds and **Komplettering** notes to identify what still needs verification. Replace the schematic site plan with the municipality's required base map and confirm the applicable permit route and area rules. The 4.5 m and 15 m² warnings are not approvals or evidence of neighbour consent.
 3. Choose **Download All Sheets as PDF** to print all four sheets, regardless of which is selected. In the browser dialog, choose **Save as PDF**, **A3 landscape**, **100% / actual size**, and turn off headers and footers. Check the printed scale bar. **Download All Sheets as SVG** downloads four separate A3 SVG files; allow multiple downloads if the browser asks.
+
+#### Wall framing
+
+The three wall elevations show the current front, door-side and window-side frame using the same stud layout and opening-member rules as the Designer. Regular stud centres follow the configured c/c grid from each wall end; end backing and jamb studs frame the rough openings, while grid-aligned short studs fill above headers and below window sills. Headers and sills are schematic: the model does not determine structural doubling, blocking locations or member sizes. They update with valid design changes and show the overall wall dimensions, side-wall slope, individual side-wall stud lengths, rough-opening sizes and locations, sill/head heights, stud section and spacing, and wall thickness. Leader labels outside each wall identify the stud lengths measured at their centrelines. The front elevation dimensions the centre-to-centre distances between all projected stud positions; the side elevations show a representative spacing. Window elevations also identify the paired sill studs and their spacing. Click an elevation or focus it and press **Enter** to open its enlarged preview; use the zoom controls for closer inspection. The model does not verify structural capacity or specify permanent connections; confirm the complete design before building.
 
 ### Keeping your work
 
@@ -116,6 +122,8 @@ Static HTML, CSS and JavaScript, with SVG drawings and browser storage. There is
 | [js/main.js](./js/main.js), [js/designer.js](./js/designer.js), [js/controls.js](./js/controls.js) | Startup, controls, validation, geometry and drawing. |
 | [js/framing.js](./js/framing.js), [js/windows.js](./js/windows.js) | Shared framing layout and window drawing details. |
 | [js/bom.js](./js/bom.js), [js/roofing.js](./js/roofing.js), [js/derome.js](./js/derome.js) | Lumber takeoff, roof calculations and catalogue data. |
+| [js/construction-steps.js](./js/construction-steps.js) | Model-driven wall-frame elevations and key dimensions. |
+| [js/image-zoom.js](./js/image-zoom.js) | Accessible enlarged drawing preview and zoom controls. |
 | [js/foundation.js](./js/foundation.js) | Shared pier layout geometry. |
 | [js/bom-view.js](./js/bom-view.js) | Materials estimate workspace. |
 | [js/drawings.js](./js/drawings.js), [js/drawing-svg.js](./js/drawing-svg.js) | Four sheet generators and shared SVG projection, layers, annotations and title blocks. |

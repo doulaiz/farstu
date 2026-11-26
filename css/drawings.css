@@ -1,4 +1,65 @@
 main.drawings:not([hidden]) { display:block; padding:18px; }
+.construction:not([hidden]) { display:block; padding:18px; }
+.construction > .bar { padding:0 0 12px; }
+.construction-drawings { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap:14px; margin:16px 0; }
+.construction-wall { min-width:0; margin:0; padding:12px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+.construction-wall h3 { margin:0 0 4px; font-size:17px; }
+.construction-wall figcaption p, .construction-wall > p { margin:4px 0; font-size:12px; }
+.construction-wall svg { display:block; width:100%; height:auto; }
+.construction-wall svg text { fill:#25343d; font:12px Arial,sans-serif; }
+.construction-wall svg .drawing-caption { font-size:10px; font-weight:700; letter-spacing:.06em; }
+.construction-wall svg .frame-member { fill:#e4bd8d; stroke:#364940; stroke-width:1.2; }
+.construction-wall svg .member-wall-plate { fill:#d8aa75; }
+.construction-wall svg .member-opening-header { fill:#c99560; }
+.construction-wall svg .rough-opening { fill:none; stroke:#55636a; stroke-width:1.2; stroke-dasharray:5 3; }
+.construction-wall svg .wall-datum { stroke:#647078; stroke-width:1; }
+.construction-wall svg .dimension { fill:#25343d; stroke:#25343d; stroke-width:1; }
+.construction-wall svg .dimension-label, .construction-wall svg .opening-label { fill:#17252e; font-weight:700; }
+.construction-wall svg .dimension-label { font-size:11px; }
+.construction-wall svg .opening-label { font-size:10px; }
+.construction-wall svg .stud-spacing-dimension, .construction-wall svg .stud-spacing-extension {
+  fill:#25343d; stroke:#25343d; stroke-width:.8;
+}
+.construction-wall svg .stud-height-leader { fill:none; stroke:#647078; stroke-width:.7; }
+.construction-wall svg .stud-height-marker { fill:#25343d; }
+.construction-wall svg .stud-height-label, .construction-wall svg .stud-spacing-label {
+  fill:#17252e; font-size:8px; font-weight:700;
+}
+.construction-wall svg .stud-spacing-extension { stroke-width:.6; }
+.construction-wall svg .stud-spacing-tick { fill:none; stroke:#25343d; stroke-width:.8; }
+.construction-wall svg .stud-spacing-label { paint-order:stroke; stroke:#fff; stroke-width:2px; stroke-linejoin:round; }
+.construction-wall svg .stud-spacing-caption { fill:#17252e; font-size:8px; font-weight:700; }
+.construction-wall svg[tabindex], #drawing[tabindex] { cursor:zoom-in; }
+.construction-wall svg[tabindex]:focus-visible, #drawing[tabindex]:focus-visible { outline:3px solid #287960; outline-offset:3px; }
+.image-zoom-dialog {
+  width:min(96vw, 1600px);
+  height:min(94vh, 1200px);
+  max-width:none;
+  max-height:none;
+  padding:16px;
+  border:1px solid var(--line);
+  border-radius:12px;
+  color:var(--ink);
+  background:var(--card);
+}
+.image-zoom-dialog::backdrop { background:#17252ecc; }
+.image-zoom-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.image-zoom-toolbar h2 { font-size:21px; }
+.image-zoom-controls { display:flex; align-items:center; gap:6px; }
+.image-zoom-controls output { min-width:4em; text-align:center; font-variant-numeric:tabular-nums; }
+.image-zoom-viewport {
+  display:grid;
+  width:100%;
+  height:calc(min(94vh, 1200px) - 88px);
+  overflow:auto;
+  place-items:center;
+  border-radius:8px;
+  background:#edf2eb;
+}
+.image-zoom-visual { min-width:0; margin:0; }
+.image-zoom-visual svg { display:block; width:auto; height:auto; min-height:0; max-width:none; max-height:none; }
+.image-zoom-visual.construction-wall { width:max-content; max-width:none; padding:16px; }
+.image-zoom-visual.construction-wall svg { width:auto; height:auto; }
 .permit-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .permit-toolbar h2 { margin:0 auto 0 0; }
 .permit-navigation { margin:12px 0; }

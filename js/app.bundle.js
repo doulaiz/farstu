@@ -543,14 +543,15 @@
     function add(a, b) {
       if (b > a && !posts.some(([l, r]) => a < r && b > l)) posts.push([a, b]);
     }
-    add(start, Math.min(start + studWidth, op.start));
-    add(Math.max(end - studWidth, op.end), end);
-    add(Math.max(start, op.start - studWidth), op.start);
-    add(op.end, Math.min(end, op.end + studWidth));
-    for (let a = start + studSpacing; a + studWidth <= end; a += studSpacing) {
-      const b = a + studWidth;
-      if (a < op.start && b > op.start || a < op.end && b > op.end) continue;
-      add(a, b);
+    const atCentre = (centre2) => add(centre2 - studWidth / 2, centre2 + studWidth / 2);
+    atCentre(start);
+    atCentre(start + studWidth);
+    atCentre(end - studWidth);
+    atCentre(end);
+    atCentre(op.start - studWidth / 2);
+    atCentre(op.end + studWidth / 2);
+    for (let centre2 = start + studSpacing; centre2 <= end; centre2 += studSpacing) {
+      atCentre(centre2);
     }
     return posts.sort(([a], [b]) => a - b);
   }
@@ -569,6 +570,8 @@
       [op.end - studWidth, op.end]
     ] : [];
     for (const [a, b] of wallPosts(start, end, op, studWidth, studSpacing)) {
+      const overlapsOpening = a < op.end && b > op.start;
+      if (overlapsOpening && (a < op.start || b > op.end)) continue;
       if (a >= op.start && b <= op.end) {
         if (!sillStuds.some(([left, right]) => a < right && b > left)) {
           member(a, b, plate, constant(op.bottom - studWidth), "stud");
@@ -907,7 +910,7 @@
         const counts = /* @__PURE__ */ new Map();
         for (const length of row.cuts) counts.set(length, (counts.get(length) ?? 0) + 1);
         const lengths = document.createElement("div");
-        lengths.textContent = [...counts].sort(([a], [b]) => b - a).map(([mm2, count]) => `${number.format(count)} \xD7 ${number.format(mm2)}`).join("; ");
+        lengths.textContent = [...counts].sort(([a], [b]) => b - a).map(([mm3, count]) => `${number.format(count)} \xD7 ${number.format(mm3)}`).join("; ");
         details.append(summary, lengths);
         cell(tr, "").append(details);
         const article = cell(tr, row.product ? `${row.product.name} ${crossSection(row.product)}` : "No product");
@@ -1908,6 +1911,288 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     };
   }
 
+  // js/construction-steps.js
+  var mm2 = (value) => `${mm(value)} mm`;
+  var esc2 = (value) => String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&apos;"
+  })[char]);
+  function wallDefinitions(model) {
+    const face = roofRearOffset(model);
+    const sideTop = (u) => model.rear - model.slope * (u - face);
+    const door = {
+      start: face + model.offset,
+      end: face + model.offset + model.doorWidth,
+      bottom: 0,
+      top: model.doorHeight
+    };
+    const sideEnd = model.length - model.wallThickness;
+    return [
+      {
+        id: "front",
+        title: "Front wall",
+        length: model.width,
+        top: () => model.frontWallHeight,
+        opening: model.windows.front,
+        openingType: "Window",
+        window: true
+      },
+      {
+        id: "left",
+        title: "Left wall \xB7 door side",
+        length: sideEnd,
+        top: sideTop,
+        opening: door,
+        openingType: "Door",
+        window: false
+      },
+      {
+        id: "right",
+        title: "Right wall \xB7 window side",
+        length: sideEnd,
+        top: sideTop,
+        opening: model.windows.right,
+        openingType: "Window",
+        window: true
+      }
+    ];
+  }
+  function frameDrawing(model, wall) {
+    const { studWidth, studDepth, studSpacing } = model;
+    const members = wallMembers(
+      0,
+      wall.length,
+      wall.top,
+      wall.opening,
+      studWidth,
+      studSpacing,
+      wall.window
+    );
+    const width = 610, left = 130, baseline = 275;
+    const maxHeight = Math.max(wall.top(0), wall.top(wall.length));
+    const scale = Math.min(390 / wall.length, 195 / maxHeight);
+    const x = (u) => left + u * scale;
+    const y = (z) => baseline - z * scale;
+    const shapes = members.map(({ a, b, low, high, kind }) => {
+      const bottomA = clippedHeight(wall.top, low, a);
+      const bottomB = clippedHeight(wall.top, low, b);
+      const topA = Math.max(bottomA, clippedHeight(wall.top, high, a));
+      const topB = Math.max(bottomB, clippedHeight(wall.top, high, b));
+      if (topA === bottomA && topB === bottomB) return "";
+      const points = `${x(a)},${y(bottomA)} ${x(b)},${y(bottomB)} ${x(b)},${y(topB)} ${x(a)},${y(topA)}`;
+      return `<polygon class="frame-member member-${kind}" data-member="${kind}" points="${points}"/>`;
+    }).join("");
+    const opening = wall.opening;
+    const openingShape = `<rect class="rough-opening" x="${x(opening.start)}" y="${y(opening.top)}" width="${(opening.end - opening.start) * scale}" height="${(opening.top - opening.bottom) * scale}"/>`;
+    const studHeights = members.filter((member) => member.kind === "stud").map((member) => {
+      const centre2 = (member.a + member.b) / 2;
+      const bottom = clippedHeight(wall.top, member.low, centre2);
+      const top = Math.max(bottom, clippedHeight(wall.top, member.high, centre2));
+      return { centre: centre2, bottom, top, length: top - bottom };
+    }).filter((member) => member.length > 0);
+    let candidates = studHeights;
+    if (wall.id === "front") {
+      candidates = studHeights.filter((member) => member.centre >= opening.start - studWidth && member.centre <= opening.end + studWidth);
+    }
+    const seenLengths = /* @__PURE__ */ new Set();
+    const dimensionedStuds = [];
+    for (const member of candidates) {
+      const length = Math.round(member.length);
+      if (seenLengths.has(length)) continue;
+      seenLengths.add(length);
+      dimensionedStuds.push(member);
+    }
+    const labelGroups = [
+      dimensionedStuds.filter((member) => member.centre <= wall.length / 2),
+      dimensionedStuds.filter((member) => member.centre > wall.length / 2)
+    ];
+    let lastHeightLabelY = 0;
+    const studHeightDimensions = labelGroups.map((group, side) => {
+      let previousY = y(maxHeight) - 4;
+      const edgeX = side ? x(wall.length) + 6 : left - 6;
+      const labelX = edgeX + (side ? 5 : -5);
+      return group.sort((a, b) => b.top + b.bottom - (a.top + a.bottom)).map((member) => {
+        const centreX = x(member.centre), middleY = y((member.top + member.bottom) / 2);
+        const labelY = Math.max(middleY, previousY + 13);
+        previousY = labelY;
+        lastHeightLabelY = Math.max(lastHeightLabelY, labelY);
+        return `<path class="stud-height-leader" d="M ${centreX} ${middleY} L ${edgeX} ${labelY}"/>
+        <circle class="stud-height-marker" cx="${centreX}" cy="${middleY}" r="1.5"/>
+        <text class="stud-height-label" x="${labelX}" y="${labelY + 3}" text-anchor="${side ? "start" : "end"}">${mm2(member.length)}</text>`;
+      }).join("");
+    }).join("");
+    const studCentres = [...new Set(studHeights.map((member) => Number(member.centre.toFixed(3))))].sort((a, b) => a - b);
+    let spacingDimension = "", height = Math.max(400, lastHeightLabelY + 20);
+    if (wall.id === "front") {
+      const lanes = [];
+      const dimensions = [];
+      for (let i = 1; i < studCentres.length; i++) {
+        const start = studCentres[i - 1], end = studCentres[i];
+        const startX = x(start), endX = x(end), middle = (startX + endX) / 2;
+        const label = mm(end - start);
+        const halfWidth = Math.max(12, label.length * 2.5);
+        let lane = lanes.findIndex((right) => middle - halfWidth > right + 5);
+        if (lane === -1) lane = lanes.length;
+        lanes[lane] = middle + halfWidth;
+        const dimensionY = baseline + 65 + lane * 18;
+        dimensions.push(`<g data-centre-start="${start}" data-centre-end="${end}">
+        <line class="stud-spacing-extension" x1="${startX}" y1="${baseline + 4}" x2="${startX}" y2="${dimensionY + 3}"/>
+        <line class="stud-spacing-extension" x1="${endX}" y1="${baseline + 4}" x2="${endX}" y2="${dimensionY + 3}"/>
+        <line class="stud-spacing-dimension" x1="${startX}" y1="${dimensionY}" x2="${endX}" y2="${dimensionY}"/>
+        <path class="stud-spacing-tick" d="M ${startX - 2} ${dimensionY + 3} l 4 -6 M ${endX - 2} ${dimensionY + 3} l 4 -6"/>
+        <text class="stud-spacing-label" x="${middle}" y="${dimensionY - 4}" text-anchor="middle">${label}</text>
+      </g>`);
+      }
+      const headingY = baseline + 65 + lanes.length * 18;
+      spacingDimension = `${dimensions.join("")}
+      <text class="stud-spacing-caption" x="${left}" y="${headingY}">PROJECTED STUD CENTRE SPACING (mm c/c)</text>`;
+      height = Math.max(height, headingY + 20);
+    } else {
+      let spacingPair, spacingError = Infinity;
+      for (let i = 1; i < studCentres.length; i++) {
+        const error = Math.abs(studCentres[i] - studCentres[i - 1] - studSpacing);
+        if (error < spacingError) {
+          spacingPair = [studCentres[i - 1], studCentres[i]];
+          spacingError = error;
+        }
+      }
+      if (spacingPair) {
+        const [start, end] = spacingPair;
+        const startX = x(start), endX = x(end), dimensionY = baseline + 58;
+        spacingDimension = `<line class="stud-spacing-extension" x1="${startX}" y1="${baseline + 4}" x2="${startX}" y2="${dimensionY}"/>
+        <line class="stud-spacing-extension" x1="${endX}" y1="${baseline + 4}" x2="${endX}" y2="${dimensionY}"/>
+        <line class="stud-spacing-dimension" x1="${startX}" y1="${dimensionY}" x2="${endX}" y2="${dimensionY}"/>
+        <path class="stud-spacing-dimension" d="M ${startX} ${dimensionY} l 5 -2.5 v 5 z M ${endX} ${dimensionY} l -5 -2.5 v 5 z"/>
+        <text class="stud-spacing-label" x="${(startX + endX) / 2}" y="${dimensionY - 5}" text-anchor="middle">${mm2(end - start)} c/c</text>`;
+      }
+    }
+    const ticks = `
+    <line class="dimension" x1="${left}" y1="${baseline + 8}" x2="${left}" y2="${baseline + 35}"/>
+    <line class="dimension" x1="${x(wall.length)}" y1="${baseline + 8}" x2="${x(wall.length)}" y2="${baseline + 35}"/>
+    <line class="dimension" x1="${left}" y1="${baseline + 30}" x2="${x(wall.length)}" y2="${baseline + 30}"/>
+    <path class="dimension" d="M ${left} ${baseline + 30} l 6 -3 v 6 z M ${x(wall.length)} ${baseline + 30} l -6 -3 v 6 z"/>
+    <text class="dimension-label" x="${(left + x(wall.length)) / 2}" y="${baseline + 25}">${mm2(wall.length)}</text>
+    <line class="dimension" x1="40" y1="${y(maxHeight)}" x2="${left - 4}" y2="${y(maxHeight)}"/>
+    <line class="dimension" x1="40" y1="${baseline}" x2="${left - 4}" y2="${baseline}"/>
+    <line class="dimension" x1="42" y1="${y(maxHeight)}" x2="42" y2="${baseline}"/>
+    <path class="dimension" d="M 42 ${y(maxHeight)} l -3 6 h 6 z M 42 ${baseline} l -3 -6 h 6 z"/>
+    <text class="dimension-label" x="30" y="${(y(maxHeight) + baseline) / 2}" transform="rotate(-90 30 ${(y(maxHeight) + baseline) / 2})">${mm2(maxHeight)}</text>`;
+    const originLabel = wall.id === "front" ? "x=0 at left end, viewed from outside" : "x=0 at house end, viewed from outside";
+    const openingLabel = `${wall.openingType} rough opening: ${mm2(opening.end - opening.start)} W \xD7 ${mm2(opening.top - opening.bottom)} H; sill +${mm2(opening.bottom)}, head +${mm2(opening.top)}; x=${mm2(opening.start)} to ${mm2(opening.end)}.`;
+    const slopeLabel = wall.id === "front" ? `Top: ${mm2(wall.top(0))} high` : `Top slopes ${mm2(wall.top(0))} to ${mm2(wall.top(wall.length))}`;
+    return {
+      html: `<figure class="construction-wall" aria-labelledby="construction-${wall.id}-title">
+      <figcaption>
+        <h3 id="construction-${wall.id}-title">${esc2(wall.title)}</h3>
+        <p>${mm2(wall.length)} long \xB7 ${slopeLabel}</p>
+      </figcaption>
+      <svg viewBox="0 0 ${width} ${height}" role="img" tabindex="0" aria-label="${esc2(`${wall.title} framing elevation, ${mm2(wall.length)} long and ${openingLabel} Click or press Enter to enlarge.`)}">
+        <line class="wall-datum" x1="${left - 8}" y1="${baseline}" x2="${x(wall.length) + 8}" y2="${baseline}"/>
+        ${shapes}
+        ${openingShape}
+        ${studHeightDimensions}
+        ${ticks}
+        ${spacingDimension}
+        <text class="opening-label" x="${x((opening.start + opening.end) / 2)}" y="${y((opening.top + opening.bottom) / 2)}" text-anchor="middle">${wall.openingType.toUpperCase()}</text>
+        <text class="drawing-caption" x="${left}" y="22">OUTSIDE ELEVATION \xB7 ${esc2(originLabel.toUpperCase())}</text>
+      </svg>
+      <p class="construction-opening">${esc2(openingLabel)}</p>
+      <p class="construction-coordinates">Coordinates in mm; z=0 at top of slab.</p>
+      <p class="construction-members">Studs: ${mm2(studWidth)} \xD7 ${mm2(studDepth)} @ ${mm2(studSpacing)} c/c \xB7 wall ${mm2(model.wallThickness)} thick.</p>
+      ${wall.window ? `<p class="construction-members">Paired sill studs at both opening ends: ${mm2(studWidth)} c/c.</p>` : ""}
+    </figure>`
+    };
+  }
+  function createWallFramingView($) {
+    const panel2 = $("construction-view");
+    const host = $("construction-drawings");
+    const status = $("construction-status");
+    let model, renderedModel, valid = false;
+    function render() {
+      status.textContent = model ? valid ? "" : "Designer has invalid values. Showing the last valid framing model." : "No valid Designer model is available yet.";
+      if (!model || model === renderedModel) return;
+      host.innerHTML = wallDefinitions(model).map((wall) => frameDrawing(model, wall).html).join("");
+      renderedModel = model;
+    }
+    return {
+      update(nextModel, isValid) {
+        if (nextModel) model = nextModel;
+        valid = isValid;
+        if (!panel2.hidden) render();
+      },
+      render
+    };
+  }
+
+  // js/image-zoom.js
+  function createImageZoomView($) {
+    const dialog = $("image-zoom-dialog");
+    const title = $("image-zoom-title");
+    const viewport = $("image-zoom-viewport");
+    const visual = $("image-zoom-visual");
+    const level2 = $("image-zoom-level");
+    let scale = 1;
+    function applyScale() {
+      const svg = visual.querySelector("svg");
+      if (!svg) return;
+      const box = svg.viewBox.baseVal;
+      if (!box.width || !box.height) return;
+      const availableWidth = Math.max(100, viewport.clientWidth - 32);
+      const availableHeight = Math.max(100, viewport.clientHeight - 32);
+      const fitScale = Math.min(availableWidth / box.width, availableHeight / box.height);
+      svg.style.width = `${box.width * fitScale * scale}px`;
+      svg.style.height = `${box.height * fitScale * scale}px`;
+      level2.textContent = `${Math.round(scale * 100)}%`;
+    }
+    function open(source) {
+      const figure = source.closest(".construction-wall");
+      const copy = source.cloneNode(true);
+      copy.removeAttribute("id");
+      copy.removeAttribute("tabindex");
+      copy.removeAttribute("aria-describedby");
+      title.textContent = figure?.querySelector("h3")?.textContent || document.getElementById("drawing-title")?.textContent || "Enlarged drawing";
+      visual.className = figure ? "image-zoom-visual construction-wall" : "image-zoom-visual";
+      visual.replaceChildren(copy);
+      scale = 1;
+      dialog.showModal();
+      requestAnimationFrame(applyScale);
+    }
+    document.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
+      const source = event.target.closest("#drawing, .construction-wall svg");
+      if (source && !dialog.contains(source)) open(source);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (!["Enter", " "].includes(event.key) || !(event.target instanceof Element)) return;
+      const source = event.target.closest("#drawing, .construction-wall svg");
+      if (!source || dialog.contains(source)) return;
+      event.preventDefault();
+      open(source);
+    });
+    $("image-zoom-in").addEventListener("click", () => {
+      scale = Math.min(4, scale * 1.25);
+      applyScale();
+    });
+    $("image-zoom-out").addEventListener("click", () => {
+      scale = Math.max(1, scale / 1.25);
+      applyScale();
+    });
+    $("image-zoom-reset").addEventListener("click", () => {
+      scale = 1;
+      applyScale();
+    });
+    $("image-zoom-close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    window.addEventListener("resize", () => {
+      if (dialog.open) applyScale();
+    });
+  }
+
   // js/workspace-tabs.js
   function createWorkspaceTabs($, views) {
     const entries = views.map(({ button, panel: panel2, onShow }) => ({ button: $(button), panel: $(panel2), onShow }));
@@ -2008,15 +2293,18 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const exportButton = $("export-settings");
     const bom = createBomView($);
     const drawings = createDrawingsView($);
+    const wallFraming = createWallFramingView($);
+    createImageZoomView($);
     createWorkspaceTabs($, [
       { button: "show-designer", panel: "designer-view" },
       { button: "show-bom", panel: "bom-view", onShow: bom.render },
-      { button: "show-drawings", panel: "drawings-view", onShow: drawings.render }
+      { button: "show-drawings", panel: "drawings-view", onShow: drawings.render },
+      { button: "show-construction", panel: "construction-view", onShow: wallFraming.render }
     ]);
     const dimensions = createNumberFormat({ maximumFractionDigits: 2 });
     const millimetres = createNumberFormat({ maximumFractionDigits: 0 });
     const fmt = (n2) => dimensions.format(n2);
-    const mm2 = (n2) => `${millimetres.format(n2)} mm`;
+    const mm3 = (n2) => `${millimetres.format(n2)} mm`;
     const houseColor = "var(--house-color)";
     const glassColor = "#80a9b0";
     const footingColor = "#8c88a5";
@@ -2281,6 +2569,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         doorHanding: doorHanding.value,
         doorWindow: doorWindow.value
       } : void 0, settingsValid);
+      wallFraming.update(settingsValid ? latest : void 0, settingsValid);
     }
     function update(alignRoofWidth = false) {
       tileLayoutGuidance.textContent = "";
@@ -2477,10 +2766,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         return false;
       }
       settingsValid = true;
-      roofLayoutGuidance.textContent = `Roof width: ${mm2(v.roofWidth)}. Door-side (left) overhang: ${mm2(v.doorSideOverhang)}. Opposite (right) overhang: ${mm2(rightOverhang)}. Width increments: ${mm2(roofStep)}.`;
+      roofLayoutGuidance.textContent = `Roof width: ${mm3(v.roofWidth)}. Door-side (left) overhang: ${mm3(v.doorSideOverhang)}. Opposite (right) overhang: ${mm3(rightOverhang)}. Width increments: ${mm3(roofStep)}.`;
       if (roofMaterial.value === "tiles") {
         const tile = tileSystems[v.tileWidth];
-        tileLayoutGuidance.textContent = `${tile.label}: ${mm2(tile.width)} wide \xD7 ${mm2(tile.length)} long; ${mm2(tile.width - v.tileWidth)} side overlap and ${mm2(tile.length - v.tileLength)} headlap. Layout: ${v.roofWidth / v.tileWidth} whole covering modules \xD7 ${mm2(v.tileWidth)} = ${mm2(v.roofWidth)} roof width. Maximum batten gauge at this pitch: ${mm2(tileGaugeLimit(v.pitch))}.`;
+        tileLayoutGuidance.textContent = `${tile.label}: ${mm3(tile.width)} wide \xD7 ${mm3(tile.length)} long; ${mm3(tile.width - v.tileWidth)} side overlap and ${mm3(tile.length - v.tileLength)} headlap. Layout: ${v.roofWidth / v.tileWidth} whole covering modules \xD7 ${mm3(v.tileWidth)} = ${mm3(v.roofWidth)} roof width. Maximum batten gauge at this pitch: ${mm3(tileGaugeLimit(v.pitch))}.`;
       }
       latest = {
         ...v,
@@ -2519,10 +2808,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       bom.update(latest, true);
       updateDrawings();
       $("area").textContent = `${fmt(v.width * v.length / 1e6)} m\xB2`;
-      $("rear").textContent = mm2(rear);
-      $("rise").textContent = mm2(slope * (v.length - planRecession));
-      const footingSummary = noPiers ? "No piers; foundation design must be verified." : `${footingColumns * footingRows} piers (${footingColumns} \xD7 ${footingRows}): ${mm2(v.footingDiameter)} diameter by ${mm2(v.footingDepth)} deep below the slab.`;
-      $("assembly").textContent = `Slab: ${mm2(v.slabThickness)} thick. Walls: ${mm2(v.wallThickness)} thick. ${footingSummary}`;
+      $("rear").textContent = mm3(rear);
+      $("rise").textContent = mm3(slope * (v.length - planRecession));
+      const footingSummary = noPiers ? "No piers; foundation design must be verified." : `${footingColumns * footingRows} piers (${footingColumns} \xD7 ${footingRows}): ${mm3(v.footingDiameter)} diameter by ${mm3(v.footingDepth)} deep below the slab.`;
+      $("assembly").textContent = `Slab: ${mm3(v.slabThickness)} thick. Walls: ${mm3(v.wallThickness)} thick. ${footingSummary}`;
       render();
       return true;
     }
@@ -2640,6 +2929,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const footingBase = slabBase - footingDepth;
       const { radius: pierRadius, rows: pierRows, columns: pierColumns } = pierLayout(latest);
       const gradeMargin = Math.min(350, W * 0.2, L * 0.2);
+      const planA = Math.max(houseA, -1e3), planB = Math.min(houseB, W + 1e3);
+      const gradeLeft = Math.min(roofLeft - gradeMargin, plan ? planA : houseA);
+      const gradeRight = Math.max(roofRight + gradeMargin, plan ? planB : houseB);
       const hedgeHalfDepth = 450;
       const topHedgeCentre = housePlanRecession + hedgeDistance;
       const propertyY = housePlanRecession + propertyLineDistance;
@@ -2648,10 +2940,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const frontGradeRight = Math.max(W, roofRight) + gradeMargin;
       const gradeEnd = Math.max(L + F, groundHidden ? 0 : propertyY, plan ? topHedgeCentre + hedgeHalfDepth : 0) + gradeMargin;
       const grade = [
-        [roofLeft - gradeMargin, 0, slabBase],
-        [roofRight + gradeMargin, 0, slabBase],
-        [roofRight + gradeMargin, gradeEnd, slabBase],
-        [roofLeft - gradeMargin, gradeEnd, slabBase]
+        [gradeLeft, 0, slabBase],
+        [gradeRight, 0, slabBase],
+        [gradeRight, gradeEnd, slabBase],
+        [gradeLeft, gradeEnd, slabBase]
       ];
       const door = { start: housePlanRecession + offset, end: housePlanRecession + offset + doorWidth, bottom: 0, top: doorHeight };
       const rtl = doorHanding.value === "rtl";
@@ -3465,7 +3757,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (iso || plan) {
           face(grade, "#a8c987", { class: "ground-plane" });
           face(roofFootprint, "#94b575", { class: "roof-ground-projection" });
-          if (iso) propertyLine([roofLeft - gradeMargin, propertyY, slabBase], [roofRight + gradeMargin, propertyY, slabBase]);
+          if (iso) propertyLine([gradeLeft, propertyY, slabBase], [gradeRight, propertyY, slabBase]);
         } else {
           if (front) line(frontAt(frontGradeLeft, slabBase), frontAt(frontGradeRight, slabBase), "ground-line");
           else line([0, 0, slabBase], [0, sideGradeEnd, slabBase], "ground-line");
@@ -3485,15 +3777,14 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (plan) {
         face(
           [
-            ground(roofLeft - gradeMargin, topHedgeCentre - hedgeHalfDepth),
-            ground(roofRight + gradeMargin, topHedgeCentre - hedgeHalfDepth),
-            ground(roofRight + gradeMargin, topHedgeCentre + hedgeHalfDepth),
-            ground(roofLeft - gradeMargin, topHedgeCentre + hedgeHalfDepth)
+            ground(gradeLeft, topHedgeCentre - hedgeHalfDepth),
+            ground(gradeRight, topHedgeCentre - hedgeHalfDepth),
+            ground(gradeRight, topHedgeCentre + hedgeHalfDepth),
+            ground(gradeLeft, topHedgeCentre + hedgeHalfDepth)
           ],
           "#617c4d",
           { class: "face hedge-plan" }
         );
-        const planA = Math.max(houseA, -1e3), planB = Math.min(houseB, W + 1e3);
         const houseFace = housePlanRecession;
         const entryCentre = houseEntryOffset - slabOriginOffset;
         const entryLeft = entryCentre - houseEntryWidth / 2, entryRight = entryCentre + houseEntryWidth / 2;
@@ -3575,7 +3866,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           drawWall(frontSection, W, frontTop, windows.front, "front");
           if (front) {
             const baseline = groundHidden && pierColumns.length ? footingBase : slabBase;
-            dimension2(frontAt(0, baseline), frontAt(W, baseline), [0, 38], mm2(W));
+            dimension2(frontAt(0, baseline), frontAt(W, baseline), [0, 38], mm3(W));
           }
         }
         if (iso || !front) {
@@ -3640,7 +3931,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           drawHedge();
           drawHedgePlanting();
         }
-        if (front) dimension2(frontAt(0, 0), frontAt(0, H), [-43, 0], mm2(H));
+        if (front) dimension2(frontAt(0, 0), frontAt(0, H), [-43, 0], mm3(H));
       }
       if (sideElevation) {
         propertyLine([0, propertyY, slabBase], [0, propertyY, slabBase + Math.max(2e3, hedgeHeight + 250)]);
@@ -4022,7 +4313,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             guide("circle", { cx: 32, cy: y - 4, r: 3, fill: "#8a3520" });
           } else if (spec.vertical || spec.key === "rafterDepth") arrow([32, y - 12], [32, y + 4]);
           else arrow([20, y - 4], [44, y - 4]);
-          guide("text", { x: 54, y, class: "guide-key" }, `${spec.label}: ${spec.angle ? `${fmt(spec.value)}\xB0` : mm2(spec.value)}`);
+          guide("text", { x: 54, y, class: "guide-key" }, `${spec.label}: ${spec.angle ? `${fmt(spec.value)}\xB0` : mm3(spec.value)}`);
         });
       }
       function drawDoorLeaf() {
@@ -4185,8 +4476,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       paintMeasurements();
       groundButton.textContent = groundHidden ? "Show ground" : "Hide ground";
       const framingNotes = [];
-      if (visible("studs") && !visible("cover")) framingNotes.push(`Studs: ${fmt(studWidth)} \xD7 ${mm2(studDepth)} at ${mm2(studSpacing)} centres.`);
-      if (roofFraming) framingNotes.push(`Rafters: ${fmt(rafterWidth)} \xD7 ${mm2(rafterDepth)} at ${mm2(rafterSpacing)} centres.`);
+      if (visible("studs") && !visible("cover")) framingNotes.push(`Studs: ${fmt(studWidth)} \xD7 ${mm3(studDepth)} at ${mm3(studSpacing)} centres.`);
+      if (roofFraming) framingNotes.push(`Rafters: ${fmt(rafterWidth)} \xD7 ${mm3(rafterDepth)} at ${mm3(rafterSpacing)} centres.`);
       $("framing-summary").hidden = !framingNotes.length;
       $("framing-summary").textContent = [...framingNotes, "Framing is schematic; member sizes and spans are not structurally verified."].join(" ");
       if (persistenceEnabled && settingsValid) persistSettings();

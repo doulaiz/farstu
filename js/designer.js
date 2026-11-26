@@ -1,6 +1,8 @@
 import { createControls, timberSections } from './controls.js';
 import { createBomView } from './bom-view.js';
 import { createDrawingsView } from './drawings-view.js';
+import { createWallFramingView } from './construction-steps.js';
+import { createImageZoomView } from './image-zoom.js';
 import { wheelZoom } from './wheel-zoom.js';
 import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
@@ -35,10 +37,13 @@ export function initDesigner() {
   const exportButton = $('export-settings');
   const bom = createBomView($);
   const drawings = createDrawingsView($);
+  const wallFraming = createWallFramingView($);
+  createImageZoomView($);
   createWorkspaceTabs($, [
     { button: 'show-designer', panel: 'designer-view' },
     { button: 'show-bom', panel: 'bom-view', onShow: bom.render },
-    { button: 'show-drawings', panel: 'drawings-view', onShow: drawings.render }
+    { button: 'show-drawings', panel: 'drawings-view', onShow: drawings.render },
+    { button: 'show-construction', panel: 'construction-view', onShow: wallFraming.render }
   ]);
   const dimensions = createNumberFormat({ maximumFractionDigits: 2 });
   const millimetres = createNumberFormat({ maximumFractionDigits: 0 });
@@ -324,6 +329,7 @@ export function initDesigner() {
     drawings.update(settingsValid ? {
       ...latest, doorHanding: doorHanding.value, doorWindow: doorWindow.value
     } : undefined, settingsValid);
+    wallFraming.update(settingsValid ? latest : undefined, settingsValid);
   }
 
   function update(alignRoofWidth = false) {
@@ -612,6 +618,10 @@ export function initDesigner() {
     const footingBase = slabBase - footingDepth;
     const { radius: pierRadius, rows: pierRows, columns: pierColumns } = pierLayout(latest);
     const gradeMargin = Math.min(350,W*.2,L*.2);
+    const planA = Math.max(houseA,-1000), planB = Math.min(houseB,W+1000);
+    // The ground spans the house façade as drawn: cropped in Top view, complete in 3D.
+    const gradeLeft = Math.min(roofLeft-gradeMargin,plan ? planA : houseA);
+    const gradeRight = Math.max(roofRight+gradeMargin,plan ? planB : houseB);
     const hedgeHalfDepth = 450;
     const topHedgeCentre = housePlanRecession+hedgeDistance;
     const propertyY = housePlanRecession+propertyLineDistance;
@@ -619,8 +629,8 @@ export function initDesigner() {
     const frontGradeLeft = Math.min(0,roofLeft)-gradeMargin;
     const frontGradeRight = Math.max(W,roofRight)+gradeMargin;
     const gradeEnd = Math.max(L+F,groundHidden ? 0 : propertyY,plan ? topHedgeCentre+hedgeHalfDepth : 0)+gradeMargin;
-    const grade = [[roofLeft-gradeMargin,0,slabBase],[roofRight+gradeMargin,0,slabBase],
-      [roofRight+gradeMargin,gradeEnd,slabBase],[roofLeft-gradeMargin,gradeEnd,slabBase]];
+    const grade = [[gradeLeft,0,slabBase],[gradeRight,0,slabBase],
+      [gradeRight,gradeEnd,slabBase],[gradeLeft,gradeEnd,slabBase]];
     const door = { start: housePlanRecession+offset, end: housePlanRecession+offset+doorWidth, bottom: 0, top: doorHeight };
     const rtl = doorHanding.value === 'rtl';
     const hingeY = rtl ? door.end : door.start;
@@ -1283,7 +1293,7 @@ export function initDesigner() {
       if (iso || plan) {
         face(grade,'#a8c987',{class:'ground-plane'});
         face(roofFootprint,'#94b575',{class:'roof-ground-projection'});
-        if (iso) propertyLine([roofLeft-gradeMargin,propertyY,slabBase],[roofRight+gradeMargin,propertyY,slabBase]);
+        if (iso) propertyLine([gradeLeft,propertyY,slabBase],[gradeRight,propertyY,slabBase]);
       } else {
         if (front) line(frontAt(frontGradeLeft,slabBase),frontAt(frontGradeRight,slabBase),'ground-line');
         else line([0,0,slabBase],[0,sideGradeEnd,slabBase],'ground-line');
@@ -1302,12 +1312,11 @@ export function initDesigner() {
     }
 
     if (plan) {
-      face([ground(roofLeft-gradeMargin,topHedgeCentre-hedgeHalfDepth),
-        ground(roofRight+gradeMargin,topHedgeCentre-hedgeHalfDepth),
-        ground(roofRight+gradeMargin,topHedgeCentre+hedgeHalfDepth),
-        ground(roofLeft-gradeMargin,topHedgeCentre+hedgeHalfDepth)],
+      face([ground(gradeLeft,topHedgeCentre-hedgeHalfDepth),
+        ground(gradeRight,topHedgeCentre-hedgeHalfDepth),
+        ground(gradeRight,topHedgeCentre+hedgeHalfDepth),
+        ground(gradeLeft,topHedgeCentre+hedgeHalfDepth)],
       '#617c4d',{class:'face hedge-plan'});
-      const planA = Math.max(houseA,-1000), planB = Math.min(houseB,W+1000);
       const houseFace = housePlanRecession;
       const entryCentre = houseEntryOffset-slabOriginOffset;
       const entryLeft = entryCentre-houseEntryWidth/2, entryRight = entryCentre+houseEntryWidth/2;

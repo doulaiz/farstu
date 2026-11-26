@@ -245,12 +245,19 @@ try {
         const roofLength = 1800+overhang;
         const recession = Number(field('houseBaseHeight').value) > 0
           ? Number(field('houseBaseRecession').value) : 0;
+        const houseA = Number(field('houseWallLeft').value)-Number(field('slabOriginOffset').value);
+        const houseB = houseA+Number(field('houseWallWidth').value);
+        const facadeA = view === 'plan' ? Math.max(houseA,-1000) : houseA;
+        const facadeB = view === 'plan' ? Math.min(houseB,3400) : houseB;
+        const gradeLeft = Math.min(-offset-margin,facadeA);
+        const gradeRight = Math.max(width-offset+margin,facadeB);
         const gradeLength = Math.max(roofLength,recession+Number(field('propertyLineDistance').value),
           view === 'plan' ? recession+Number(field('hedgeDistance').value)+450 : 0)+margin;
-        const offsets = [[margin,recession],[margin+width,recession],[margin+width,roofLength],[margin,roofLength]];
+        const offsets = [[-offset,recession],[width-offset,recession],[width-offset,roofLength],[-offset,roofLength]]
+          .map(([x,y]) => [x-gradeLeft,y]);
         for (let i=0;i<4;i++) for (let axis=0;axis<2;axis++) {
           close(footprint[i][axis],grade[0][axis] +
-            (grade[1][axis]-grade[0][axis])*offsets[i][0]/(width+2*margin) +
+            (grade[1][axis]-grade[0][axis])*offsets[i][0]/(gradeRight-gradeLeft) +
             (grade[3][axis]-grade[0][axis])*offsets[i][1]/gradeLength);
         }
         if (view === 'plan') {
@@ -270,7 +277,7 @@ try {
         } else if (mode === 'tiles') {
           assert(doc().querySelector('.eave-gutter'),'3D view lost the gutter');
           const covering = points(doc().querySelector('.roof-covering'));
-          const scale = (grade[1][0]-grade[0][0])/(width+2*margin)/.866;
+          const scale = (grade[1][0]-grade[0][0])/(gradeRight-gradeLeft)/.866;
           const slope = Math.tan(pitch*Math.PI/180);
           const depth = Number(field('rafterDepth').value)*Math.hypot(1,slope);
           const slabThickness = Number(field('slabThickness').value);
