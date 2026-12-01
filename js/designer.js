@@ -4,6 +4,7 @@ import { createDrawingsView } from './drawings-view.js';
 import { createWallFramingView } from './construction-steps.js';
 import { createImageZoomView } from './image-zoom.js';
 import { wheelZoom } from './wheel-zoom.js';
+import { preserveZoomStrokes } from './zoom-strokes.js';
 import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
 import { clippedHeight, rafterStarts, wallCourses as courses, wallMembers, wallPosts as posts } from './framing.js';
@@ -71,7 +72,10 @@ export function initDesigner() {
   let zoom = 1, zoomX = 0, zoomY = 0;
 
   function applyZoom() {
-    drawingLayer?.setAttribute('transform',`translate(${zoomX} ${zoomY}) scale(${zoom})`);
+    if (!drawingLayer) return;
+    if (zoom !== 1) preserveZoomStrokes(drawingLayer);
+    drawingLayer.style.setProperty('--detail-zoom-inverse',1/zoom);
+    drawingLayer.setAttribute('transform',`translate(${zoomX} ${zoomY}) scale(${zoom})`);
   }
 
   function setZoom(next, x, y) {
@@ -1002,14 +1006,31 @@ export function initDesigner() {
         roofAt(start,eave-35,-10),roofAt(end,eave-35,-10),
         roofAt(end,eave,-10),roofAt(start,eave,-10)
       ],metal,{class:'face roof-eave-flashing'});
-      face([
-        roofAt(start,housePlanRecession,-10),roofAt(start+22,housePlanRecession,-10),
-        roofAt(start+22,eave,-10),roofAt(start,eave,-10)
-      ],metal,{class:'face roof-verge-flashing'});
-      face([
-        roofAt(end-22,housePlanRecession,-10),roofAt(end,housePlanRecession,-10),
-        roofAt(end,eave,-10),roofAt(end-22,eave,-10)
-      ],metal,{class:'face roof-verge-flashing'});
+      if (material === 'tiles') {
+        const top = tileRise+35, capWidth = 100;
+        for (const [edge, direction] of [[start,1],[end,-1]]) {
+          const at = (x,y,z) => roofAt(edge+direction*x,y,z);
+          const panel = (a,b,colour,kind) => face([
+            at(a[0],housePlanRecession,a[1]),at(a[0],eave,a[1]),
+            at(b[0],eave,b[1]),at(b[0],housePlanRecession,b[1])
+          ],colour,{class:`face ${kind}`});
+          panel([0,-145],[0,top],trimColour.value,'roof-bargeboard-panel');
+          panel([22,-200],[22,top-22],trimColour.value,'roof-bargeboard-panel');
+          panel([0,top-22],[capWidth,top-22],trimColour.value,'roof-verge-cap');
+          panel([-10,top],[capWidth,top],metal,'roof-verge-flashing');
+          panel([-10,top],[-10,top-25],metal,'roof-verge-flashing');
+          panel([capWidth,top],[capWidth+30,top-25],metal,'roof-verge-flashing');
+        }
+      } else {
+        face([
+          roofAt(start,housePlanRecession,-10),roofAt(start+22,housePlanRecession,-10),
+          roofAt(start+22,eave,-10),roofAt(start,eave,-10)
+        ],metal,{class:'face roof-verge-flashing'});
+        face([
+          roofAt(end-22,housePlanRecession,-10),roofAt(end,housePlanRecession,-10),
+          roofAt(end,eave,-10),roofAt(end-22,eave,-10)
+        ],metal,{class:'face roof-verge-flashing'});
+      }
       drawStandingFlashing();
       for (const x of rafterStarts(roofWidth,doorSideOverhang,rafterWidth,rafterSpacing)) {
         face([
@@ -1018,10 +1039,12 @@ export function initDesigner() {
         ],'#c18a5f',{class:'face roof-rafter-tail'});
       }
       const bargeboardColour = {stroke:trimColour.value};
-      line(roofAt(start,housePlanRecession,-15),roofAt(start,eave,-15),'roof-bargeboard',bargeboardColour);
-      line(roofAt(start+25,housePlanRecession,-18),roofAt(start+25,eave,-18),'roof-bargeboard-secondary',bargeboardColour);
-      line(roofAt(end,housePlanRecession,-15),roofAt(end,eave,-15),'roof-bargeboard',bargeboardColour);
-      line(roofAt(end-25,housePlanRecession,-18),roofAt(end-25,eave,-18),'roof-bargeboard-secondary',bargeboardColour);
+      if (material !== 'tiles') {
+        line(roofAt(start,housePlanRecession,-15),roofAt(start,eave,-15),'roof-bargeboard',bargeboardColour);
+        line(roofAt(start+25,housePlanRecession,-18),roofAt(start+25,eave,-18),'roof-bargeboard-secondary',bargeboardColour);
+        line(roofAt(end,housePlanRecession,-15),roofAt(end,eave,-15),'roof-bargeboard',bargeboardColour);
+        line(roofAt(end-25,housePlanRecession,-18),roofAt(end-25,eave,-18),'roof-bargeboard-secondary',bargeboardColour);
+      }
       line(roofAt(start,eave,-15),roofAt(end,eave,-15),'roof-eave-fascia');
       line(roofAt(start,housePlanRecession,-20),roofAt(end,housePlanRecession,-20),'roof-underlayment-edge');
     }
@@ -1842,6 +1865,7 @@ export function initDesigner() {
         orderFraming(polygons,ordered,eye);
         leaf.replaceChildren();
         for (const {points,original,attrs} of ordered) drawShape('polygon',points,attrs,original,leaf);
+        if (zoom !== 1 && leaf.isConnected) preserveZoomStrokes(leaf);
       };
       paintDoor();
     }
@@ -1894,8 +1918,8 @@ export function initDesigner() {
     }
     group.append(layer);
     drawingLayer = layer;
-    applyZoom();
     svg.replaceChildren(group);
+    applyZoom();
     paintMeasurements = drawMeasurements;
     paintMeasurements();
     groundButton.textContent = groundHidden ? 'Show ground' : 'Hide ground';

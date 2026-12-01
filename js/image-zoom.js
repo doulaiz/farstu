@@ -1,3 +1,5 @@
+import { preserveZoomStrokes } from './zoom-strokes.js';
+
 export function createImageZoomView($) {
   const dialog = $('image-zoom-dialog');
   const title = $('image-zoom-title');
@@ -14,6 +16,8 @@ export function createImageZoomView($) {
     const availableWidth = Math.max(100, viewport.clientWidth - 32);
     const availableHeight = Math.max(100, viewport.clientHeight - 32);
     const fitScale = Math.min(availableWidth / box.width, availableHeight / box.height);
+    preserveZoomStrokes(svg);
+    svg.style.setProperty('--preview-zoom-inverse',1/scale);
     svg.style.width = `${box.width * fitScale * scale}px`;
     svg.style.height = `${box.height * fitScale * scale}px`;
     level.textContent = `${Math.round(scale * 100)}%`;

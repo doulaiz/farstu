@@ -92,7 +92,12 @@ export function buildRoofSchedule(model) {
     { id: 'eave-soffit', role: 'Vented eaves soffit / rafter-tail protection', quantity: widthWithOverhang * frontOverhang / 1e6, unit: 'm²', basis: 'Front overhang area; coordinate ventilation with the roof system' },
     { id: 'bargeboards-145', role: 'Bargeboards, 22 × 145 mm', quantity: vergeLength, unit: 'm', basis: 'Both sloping roof edges' },
     { id: 'bargeboards-120', role: 'Bargeboards, 22 × 120 mm', quantity: vergeLength, unit: 'm', basis: 'Second board on both roof edges' },
-    { id: 'verge-flashing', role: 'Metal verge flashing', quantity: vergeLength, unit: 'm', basis: 'Both sloping roof edges' },
+    ...(roofMaterial === 'tiles' ? [
+      { id: 'verge-cap', role: 'Timber verge cap', quantity: vergeLength, unit: 'm', basis: 'Both verges; dimensions to be verified' },
+      { id: 'verge-fillet', role: 'Verge support fillet', quantity: vergeLength, unit: 'm', basis: 'Both verges; dimensions and fixing to be verified' },
+      { id: 'verge-underflashing', role: 'Verge underflashing / underlay upstand', quantity: vergeLength, unit: 'm', basis: 'Allowance; confirm the selected roof system' }
+    ] : []),
+    { id: 'verge-flashing', role: 'Metal verge flashing', quantity: vergeLength, unit: 'm', basis: roofMaterial === 'tiles' ? 'Cap flashing on both verges' : 'Both sloping roof edges' },
     { id: 'eave-flashing', role: 'Metal eave drip flashing', quantity: edgeLength, unit: 'm', basis: 'Directs water into the gutter' },
     { id: 'wall-abutment', role: 'Standing flashing (ståndskiva) at house wall', quantity: edgeLength, unit: 'm', basis: 'Sealed connection at the high roof edge' },
     { id: 'gutter', role: 'Half-round gutter', quantity: edgeLength, unit: 'm', basis: 'Front eave' },

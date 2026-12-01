@@ -225,10 +225,14 @@ try {
     await new Promise(resolve => win.requestAnimationFrame(resolve));
     const zoomedSvg = field('image-zoom-visual').querySelector('svg');
     const fittedWidth = Number.parseFloat(zoomedSvg.style.width);
+    const zoomedMember = zoomedSvg.querySelector('.frame-member');
+    const memberStroke = Number.parseFloat(win.getComputedStyle(zoomedMember).strokeWidth) * zoomedMember.getScreenCTM().a;
     field('image-zoom-in').click();
     assert(field('image-zoom-level').textContent === '125%' &&
       Number.parseFloat(zoomedSvg.style.width) > fittedWidth,
       'Image zoom controls did not enlarge the preview');
+    near(Number.parseFloat(win.getComputedStyle(zoomedMember).strokeWidth) * zoomedMember.getScreenCTM().a,
+      memberStroke, 'Enlarged framing stroke width');
     field('image-zoom-close').click();
     for (const wall of walls.slice(1)) {
       const heights = [...wall.querySelectorAll('.stud-height-label')].map(label => label.textContent);
@@ -1570,10 +1574,16 @@ try {
     };
     const designer = field('drawing'), model = designer.querySelector('.drawing-layer');
     const baseWidth = model.getScreenCTM().a;
+    const line = model.querySelector('line.slab-edge');
+    const screenStroke = element => Number.parseFloat(win.getComputedStyle(element).strokeWidth) * element.getScreenCTM().a;
+    const slabStroke = screenStroke(line);
     assert(!wheel(designer, 410, 260, { ctrlKey: true }) && model.getScreenCTM().a === baseWidth,
       'Ctrl-wheel should not zoom Designer');
     assert(wheel(designer, 410, 260, { altKey: true }) && model.getScreenCTM().a > baseWidth * 1.9,
       'Alt-wheel did not zoom Designer');
+    near(screenStroke(line), slabStroke, 'Designer zoom stroke width');
+    edit('length',2300);
+    near(screenStroke(field('drawing').querySelector('line.slab-edge')), slabStroke, 'Designer redraw stroke width');
 
     field('show-drawings').click();
     const site = doc.querySelector('[data-sheet="A-1"] svg');
@@ -1585,15 +1595,18 @@ try {
       return [x, y, width, height].join(',');
     };
     const paper = before(site), key = before(legend), frame = before(title), initial = porch.getBoundingClientRect().width;
+    const porchStroke = screenStroke(porch);
     const x = porch.x.baseVal.value + porch.width.baseVal.value / 2;
     const y = porch.y.baseVal.value + porch.height.baseVal.value / 2;
     assert(!wheel(site, x, y), 'Unmodified wheel should not be intercepted');
     assert(!wheel(site, 340, 90, { altKey: true }), 'Wheel over the legend should not be intercepted');
     assert(wheel(site, x, y, { altKey: true }) && porch.getBoundingClientRect().width > initial * 1.9,
       'Alt-wheel did not enlarge the porch');
+    near(screenStroke(porch), porchStroke, 'Sheet preview stroke width');
     assert(before(site) === paper && before(legend) === key && before(title) === frame, 'Zoom changed the page or legend');
     field('reset-permit-zoom').click();
     assert(Math.abs(porch.getBoundingClientRect().width - initial) < .01, 'Reset did not restore the sheet scale');
+    near(screenStroke(porch), porchStroke, 'Reset sheet stroke width');
 
     change(field('permit-sheet'), 'A-2');
     const plan = doc.querySelector('[data-sheet="A-2"] svg');

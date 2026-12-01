@@ -1,6 +1,7 @@
 import { compileDrawings } from './drawings.js';
 import { permitFields, permitSettings } from './permit-settings.js';
 import { wheelZoom } from './wheel-zoom.js';
+import { preserveZoomStrokes } from './zoom-strokes.js';
 
 const storageKey = 'farstu-permit-settings-v1';
 
@@ -101,6 +102,10 @@ export function createDrawingsView($) {
     const y = clamp(next.y, box.y - scale * (box.y + box.height) + box.height * .2,
       box.y + box.height * .8 - scale * box.y);
     const groups = viewport.ownerSVGElement.querySelectorAll(`[data-zoom-view="${viewport.id}"]`);
+    for (const group of groups) {
+      if (scale !== 1) preserveZoomStrokes(group);
+      group.style.setProperty('--detail-zoom-inverse',1/scale);
+    }
     if (scale === 1 && x === 0 && y === 0) {
       zoomByViewport.delete(viewport);
       for (const group of groups) group.removeAttribute('transform');
@@ -226,8 +231,9 @@ export function createDrawingsView($) {
   }
   $('reset-permit-zoom').addEventListener('click', () => {
     const sheet = host.querySelector('.permit-sheet:not([hidden])');
-    for (const viewport of sheet?.querySelectorAll('[data-zoom-viewport]') || []) zoomByViewport.delete(viewport);
-    for (const group of sheet?.querySelectorAll('[data-zoom-view][transform]') || []) group.removeAttribute('transform');
+    for (const viewport of sheet?.querySelectorAll('[data-zoom-viewport]') || []) {
+      transformViewport(viewport, { scale: 1, x: 0, y: 0 });
+    }
     updateZoomLevel();
   });
   $('show-permit-dialog').addEventListener('click', () => {

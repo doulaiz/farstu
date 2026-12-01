@@ -29,7 +29,7 @@ Start with the existing house, then size the porch. Lengths use whole millimetre
 2. **Foundation:** set the slab width, length, thickness and bottom depth below ground, then choose a pier grid, diameter and depth, or **No piers** (the default). The slab depth defaults to 1 mm and must be a positive whole number smaller than the thickness, leaving part of the slab above ground. Changing it does not change slab thickness. Width runs across the front; length runs from the basement face (or the façade if there is no concrete base). The foundation requires verification even without piers.
 3. **Openings:** configure the left-side door and the front and right windows. Window sizes describe rough openings, not finished frames. Bottom clearance is above the slab; left clearance is from the inside corner of the clear wall span as viewed from outside (the left wall for the front window, the front wall for the right). Choose door glazing, handing, window muntins and shared opening trim. Bargeboards use the trim colour.
 4. **Walls:** choose wall thickness, cladding, framing sections and spacing. Each window has doubled studs beneath both sill ends; its bottom clearance must exceed twice the stud width.
-5. **Roof:** choose standing-seam metal or concrete tiles, pitch, total width and overhangs. Left and right overhangs need not be equal. Adjust the height of the roof-to-house standing flashing (*ståndskiva*); a warning appears if it or its apron touches an existing house window or its surround.
+5. **Roof:** choose standing-seam metal or concrete tiles, pitch, total width and overhangs. Left and right overhangs need not be equal. Tile covering includes a schematic timber-capped verge detail and corresponding schedule allowances. Adjust the height of the roof-to-house standing flashing (*ståndskiva*); a warning appears if it or its apron touches an existing house window or its surround.
 
 Use the drawing controls to inspect your design:
 
@@ -41,6 +41,8 @@ Use the drawing controls to inspect your design:
 - **Hide ground / Show ground** toggles the ground and vertical roof-footprint projection, which is not a sunlight simulation. The 3D view stays in position when toggled; elevations show the footprint edge-on as a green ground segment.
 - Open a parameter section or focus a dimension for temporary measurement arrows. Use **Alt + mouse wheel** to zoom and **R** to reset when not typing.
 - Click a Designer drawing or Wall framing elevation, or focus it and press **Enter**, for an enlarged preview.
+
+Zoom keeps drawing line widths constant in the preview.
 
 Invalid dimensions are highlighted; correct them to update the drawing and estimates. Normally the last valid design remains visible. The flashing-contact warning is advisory and does not block editing.
 
@@ -110,6 +112,7 @@ Static HTML, CSS and JavaScript, with SVG drawings and browser storage. There is
 | [js/bom.js](./js/bom.js), [js/roofing.js](./js/roofing.js), [js/derome.js](./js/derome.js) | Lumber takeoff, roof calculations and catalogue data. |
 | [js/construction-steps.js](./js/construction-steps.js) | Model-driven wall-frame elevations and key dimensions. |
 | [js/image-zoom.js](./js/image-zoom.js) | Accessible enlarged drawing preview and zoom controls. |
+| [js/zoom-strokes.js](./js/zoom-strokes.js) | Preview stroke-width compensation during zoom. |
 | [js/foundation.js](./js/foundation.js) | Shared pier layout geometry. |
 | [js/bom-view.js](./js/bom-view.js) | Materials estimate workspace. |
 | [js/drawings.js](./js/drawings.js), [js/drawing-svg.js](./js/drawing-svg.js) | Four sheet generators and shared SVG projection, layers, annotations and title blocks. |

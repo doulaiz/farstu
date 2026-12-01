@@ -67,6 +67,11 @@ try {
       const schedule = buildRoofSchedule(recessed);
       close(schedule.find(row => row.id === 'roof-deck').quantity,roofArea*1.05);
       close(schedule.find(row => row.id === 'bargeboards-145').quantity,2*length/1000);
+      assert(!schedule.some(row => row.id === 'verge-cap'), 'Metal roof includes tile verge materials');
+      const tileSchedule = buildRoofSchedule({...recessed,roofMaterial:'tiles'});
+      for (const id of ['verge-cap','verge-fillet','verge-underflashing','verge-flashing']) {
+        close(tileSchedule.find(row => row.id === id).quantity,2*length/1000);
+      }
       const cuts = buildBom(recessed).filter(row => row.role === 'Rafters').flatMap(row => row.cuts);
       assert(cuts.length === rafterStarts(model.roofWidth,model.doorSideOverhang,
         model.rafterWidth,model.rafterSpacing).length && cuts.every(cut => cut === Math.ceil(length-1e-8)),
@@ -91,6 +96,17 @@ try {
   assert(field('roof-layout-guidance').textContent.includes('Opposite (right) overhang: 60 mm'),'Wrong opposite overhang');
   edit('roof-material','tiles','change');
   valid();
+  for (const view of ['3d','front','left','right']) {
+    doc().querySelector(`[data-view="${view}"]`).click();
+    const panels = [...doc().querySelectorAll('.roof-bargeboard-panel, .roof-verge-cap')];
+    assert(panels.length === 6 && panels.every(panel => panel.getAttribute('fill') === field('trim-colour').value),
+      `Tile verge timber is missing or does not match the trim in ${view}`);
+    assert(doc().querySelectorAll('.roof-verge-flashing').length === 6,
+      `Tile verge cap flashing is missing in ${view}`);
+  }
+  assert(doc().querySelector('.verge-detail') && doc().querySelector('.verge-detail').closest('details').textContent.includes('not to scale'),
+    'Schematic tile verge detail or its limitation is missing');
+  doc().querySelector('[data-view="3d"]').click();
   close(Number(field('width').value),2800);
   close(Number(field('roofWidth').value),3300);
   close(Number(field('doorSideOverhang').value),300);

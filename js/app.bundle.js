@@ -241,7 +241,12 @@
       { id: "eave-soffit", role: "Vented eaves soffit / rafter-tail protection", quantity: widthWithOverhang * frontOverhang / 1e6, unit: "m\xB2", basis: "Front overhang area; coordinate ventilation with the roof system" },
       { id: "bargeboards-145", role: "Bargeboards, 22 \xD7 145 mm", quantity: vergeLength, unit: "m", basis: "Both sloping roof edges" },
       { id: "bargeboards-120", role: "Bargeboards, 22 \xD7 120 mm", quantity: vergeLength, unit: "m", basis: "Second board on both roof edges" },
-      { id: "verge-flashing", role: "Metal verge flashing", quantity: vergeLength, unit: "m", basis: "Both sloping roof edges" },
+      ...roofMaterial === "tiles" ? [
+        { id: "verge-cap", role: "Timber verge cap", quantity: vergeLength, unit: "m", basis: "Both verges; dimensions to be verified" },
+        { id: "verge-fillet", role: "Verge support fillet", quantity: vergeLength, unit: "m", basis: "Both verges; dimensions and fixing to be verified" },
+        { id: "verge-underflashing", role: "Verge underflashing / underlay upstand", quantity: vergeLength, unit: "m", basis: "Allowance; confirm the selected roof system" }
+      ] : [],
+      { id: "verge-flashing", role: "Metal verge flashing", quantity: vergeLength, unit: "m", basis: roofMaterial === "tiles" ? "Cap flashing on both verges" : "Both sloping roof edges" },
       { id: "eave-flashing", role: "Metal eave drip flashing", quantity: edgeLength, unit: "m", basis: "Directs water into the gutter" },
       { id: "wall-abutment", role: "Standing flashing (st\xE5ndskiva) at house wall", quantity: edgeLength, unit: "m", basis: "Sealed connection at the high roof edge" },
       { id: "gutter", role: "Half-round gutter", quantity: edgeLength, unit: "m", basis: "Front eave" },
@@ -1603,6 +1608,22 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     return Math.max(1, Math.min(4, scale * Math.exp(-event.deltaY * unit * 2e-3)));
   }
 
+  // js/zoom-strokes.js
+  function preserveZoomStrokes(root) {
+    const strokes = [];
+    for (const element of root.querySelectorAll("path, line, polyline, polygon, rect, circle, ellipse, text")) {
+      if (element.hasAttribute("data-zoom-stroke")) continue;
+      const style = getComputedStyle(element);
+      if (style.stroke === "none") continue;
+      strokes.push([element, style.strokeWidth]);
+    }
+    for (const [element, width] of strokes) {
+      element.style.setProperty("--original-stroke-width", width);
+      element.style.strokeWidth = "calc(var(--original-stroke-width) * var(--detail-zoom-inverse, 1) * var(--preview-zoom-inverse, 1))";
+      element.setAttribute("data-zoom-stroke", "");
+    }
+  }
+
   // js/drawings-view.js
   var storageKey2 = "farstu-permit-settings-v1";
   function createDrawingsView($) {
@@ -1708,6 +1729,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         box.y + box.height * 0.8 - scale * box.y
       );
       const groups = viewport.ownerSVGElement.querySelectorAll(`[data-zoom-view="${viewport.id}"]`);
+      for (const group of groups) {
+        if (scale !== 1) preserveZoomStrokes(group);
+        group.style.setProperty("--detail-zoom-inverse", 1 / scale);
+      }
       if (scale === 1 && x === 0 && y === 0) {
         zoomByViewport.delete(viewport);
         for (const group of groups) group.removeAttribute("transform");
@@ -1847,8 +1872,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     }
     $("reset-permit-zoom").addEventListener("click", () => {
       const sheet = host.querySelector(".permit-sheet:not([hidden])");
-      for (const viewport of sheet?.querySelectorAll("[data-zoom-viewport]") || []) zoomByViewport.delete(viewport);
-      for (const group of sheet?.querySelectorAll("[data-zoom-view][transform]") || []) group.removeAttribute("transform");
+      for (const viewport of sheet?.querySelectorAll("[data-zoom-viewport]") || []) {
+        transformViewport(viewport, { scale: 1, x: 0, y: 0 });
+      }
       updateZoomLevel();
     });
     $("show-permit-dialog").addEventListener("click", () => {
@@ -2147,6 +2173,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const availableWidth = Math.max(100, viewport.clientWidth - 32);
       const availableHeight = Math.max(100, viewport.clientHeight - 32);
       const fitScale = Math.min(availableWidth / box.width, availableHeight / box.height);
+      preserveZoomStrokes(svg);
+      svg.style.setProperty("--preview-zoom-inverse", 1 / scale);
       svg.style.width = `${box.width * fitScale * scale}px`;
       svg.style.height = `${box.height * fitScale * scale}px`;
       level2.textContent = `${Math.round(scale * 100)}%`;
@@ -2330,7 +2358,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     let drawingLayer;
     let zoom = 1, zoomX = 0, zoomY = 0;
     function applyZoom() {
-      drawingLayer?.setAttribute("transform", `translate(${zoomX} ${zoomY}) scale(${zoom})`);
+      if (!drawingLayer) return;
+      if (zoom !== 1) preserveZoomStrokes(drawingLayer);
+      drawingLayer.style.setProperty("--detail-zoom-inverse", 1 / zoom);
+      drawingLayer.setAttribute("transform", `translate(${zoomX} ${zoomY}) scale(${zoom})`);
     }
     function setZoom(next, x, y) {
       const ratio = next / zoom;
@@ -3357,18 +3388,37 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           roofAt(end, eave, -10),
           roofAt(start, eave, -10)
         ], metal, { class: "face roof-eave-flashing" });
-        face([
-          roofAt(start, housePlanRecession, -10),
-          roofAt(start + 22, housePlanRecession, -10),
-          roofAt(start + 22, eave, -10),
-          roofAt(start, eave, -10)
-        ], metal, { class: "face roof-verge-flashing" });
-        face([
-          roofAt(end - 22, housePlanRecession, -10),
-          roofAt(end, housePlanRecession, -10),
-          roofAt(end, eave, -10),
-          roofAt(end - 22, eave, -10)
-        ], metal, { class: "face roof-verge-flashing" });
+        if (material === "tiles") {
+          const top = tileRise + 35, capWidth = 100;
+          for (const [edge, direction] of [[start, 1], [end, -1]]) {
+            const at = (x, y, z) => roofAt(edge + direction * x, y, z);
+            const panel2 = (a, b, colour, kind) => face([
+              at(a[0], housePlanRecession, a[1]),
+              at(a[0], eave, a[1]),
+              at(b[0], eave, b[1]),
+              at(b[0], housePlanRecession, b[1])
+            ], colour, { class: `face ${kind}` });
+            panel2([0, -145], [0, top], trimColour.value, "roof-bargeboard-panel");
+            panel2([22, -200], [22, top - 22], trimColour.value, "roof-bargeboard-panel");
+            panel2([0, top - 22], [capWidth, top - 22], trimColour.value, "roof-verge-cap");
+            panel2([-10, top], [capWidth, top], metal, "roof-verge-flashing");
+            panel2([-10, top], [-10, top - 25], metal, "roof-verge-flashing");
+            panel2([capWidth, top], [capWidth + 30, top - 25], metal, "roof-verge-flashing");
+          }
+        } else {
+          face([
+            roofAt(start, housePlanRecession, -10),
+            roofAt(start + 22, housePlanRecession, -10),
+            roofAt(start + 22, eave, -10),
+            roofAt(start, eave, -10)
+          ], metal, { class: "face roof-verge-flashing" });
+          face([
+            roofAt(end - 22, housePlanRecession, -10),
+            roofAt(end, housePlanRecession, -10),
+            roofAt(end, eave, -10),
+            roofAt(end - 22, eave, -10)
+          ], metal, { class: "face roof-verge-flashing" });
+        }
         drawStandingFlashing();
         for (const x of rafterStarts(roofWidth, doorSideOverhang, rafterWidth, rafterSpacing)) {
           face([
@@ -3379,10 +3429,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           ], "#c18a5f", { class: "face roof-rafter-tail" });
         }
         const bargeboardColour = { stroke: trimColour.value };
-        line(roofAt(start, housePlanRecession, -15), roofAt(start, eave, -15), "roof-bargeboard", bargeboardColour);
-        line(roofAt(start + 25, housePlanRecession, -18), roofAt(start + 25, eave, -18), "roof-bargeboard-secondary", bargeboardColour);
-        line(roofAt(end, housePlanRecession, -15), roofAt(end, eave, -15), "roof-bargeboard", bargeboardColour);
-        line(roofAt(end - 25, housePlanRecession, -18), roofAt(end - 25, eave, -18), "roof-bargeboard-secondary", bargeboardColour);
+        if (material !== "tiles") {
+          line(roofAt(start, housePlanRecession, -15), roofAt(start, eave, -15), "roof-bargeboard", bargeboardColour);
+          line(roofAt(start + 25, housePlanRecession, -18), roofAt(start + 25, eave, -18), "roof-bargeboard-secondary", bargeboardColour);
+          line(roofAt(end, housePlanRecession, -15), roofAt(end, eave, -15), "roof-bargeboard", bargeboardColour);
+          line(roofAt(end - 25, housePlanRecession, -18), roofAt(end - 25, eave, -18), "roof-bargeboard-secondary", bargeboardColour);
+        }
         line(roofAt(start, eave, -15), roofAt(end, eave, -15), "roof-eave-fascia");
         line(roofAt(start, housePlanRecession, -20), roofAt(end, housePlanRecession, -20), "roof-underlayment-edge");
       }
@@ -4508,6 +4560,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           orderFraming(polygons, ordered, eye);
           leaf.replaceChildren();
           for (const { points, original, attrs } of ordered) drawShape("polygon", points, attrs, original, leaf);
+          if (zoom !== 1 && leaf.isConnected) preserveZoomStrokes(leaf);
         };
         paintDoor();
       }
@@ -4568,8 +4621,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }
       group.append(layer);
       drawingLayer = layer;
-      applyZoom();
       svg.replaceChildren(group);
+      applyZoom();
       paintMeasurements = drawMeasurements;
       paintMeasurements();
       groundButton.textContent = groundHidden ? "Show ground" : "Hide ground";
