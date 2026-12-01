@@ -2801,6 +2801,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         roofMaterial: roofMaterial.value,
         roofFinish: roofFinish.value
       };
+      $("pier-legend").hidden = noPiers;
       for (const opening of houseOpenings) {
         const output = document.querySelector(`[data-window-centre="${opening.key}"]`);
         if (output) output.textContent = millimetres.format((opening.left + opening.right) / 2 - origin);

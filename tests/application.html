@@ -1224,6 +1224,7 @@ try {
 
   await check('No-pier layout persists and removes piers from all views and sheets',async () => {
     await load(true);
+    assert(field('pier-legend').hidden,'Default no-pier design shows the pier legend');
     edit('footing-layout','0x0');
     assert(!field('status').textContent && field('assembly').textContent.includes('No piers'),
       'No-pier layout was rejected or described incorrectly');
@@ -1235,6 +1236,7 @@ try {
       doc.querySelector(`[data-view="${view}"]`).click();
       for (const id of ['footingDiameter','footingDepth']) field(id).focus();
       assert(!doc.querySelector('.pier'), `Piers remain in ${view}`);
+      assert(field('pier-legend').hidden, `Pier legend remains in ${view}`);
       assert(!doc.querySelector('.drawing-layer').outerHTML.includes('NaN'), `Invalid geometry in ${view}`);
     }
     doc.querySelector('[data-view="front"]').click();
@@ -1260,6 +1262,11 @@ try {
     edit('footing-layout','2x2');
     assert(!field('status').textContent && doc.querySelectorAll('.pier').length === 4,
       'Switching back to a pier grid did not restore the piers');
+    assert(!field('pier-legend').hidden,'Pier legend did not return with the piers');
+    await load();
+    assert(!field('pier-legend').hidden,'Saved pier layout did not restore its legend');
+    edit('footing-layout','0x0');
+    assert(field('pier-legend').hidden,'Pier legend did not disappear after removing piers');
   });
 
   await check('Legacy centred windows migrate to left and bottom clearances',async () => {

@@ -521,6 +521,7 @@ export function initDesigner() {
     }
     latest = { ...v, houseA, houseB, rightOverhang, windows, houseOpenings, basementOpenings, slope, rear, eave,
       roofMaterial:roofMaterial.value, roofFinish:roofFinish.value };
+    $('pier-legend').hidden = noPiers;
     for (const opening of houseOpenings) {
       const output = document.querySelector(`[data-window-centre="${opening.key}"]`);
       if (output) output.textContent = millimetres.format((opening.left+opening.right)/2-origin);
