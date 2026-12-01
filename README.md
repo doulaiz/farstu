@@ -33,14 +33,14 @@ Start with the existing house, then size the porch. Lengths use whole millimetre
 
 Use the drawing controls to inspect your design:
 
-- **3D, Front, Left, Right and Top view** show different projections. In 3D, the existing entry is schematic: its opening height follows the porch door, limited by the house wall height.
+- **3D, Front, Left, Right and Top view** show different projections. Drag the 3D view or focus it and use the arrow keys to orbit around the porch. X points toward the left side, Y away from the house, and Z upward. The house wall is hidden when the camera is behind it; the slab and piers are hidden when the camera is underground. In 3D, the existing entry is schematic: its opening height follows the porch door, limited by the house wall height.
 - **Top view** shows the existing wall up to 1 m beyond either side of the slab, limited by the house wall, and the configured entry. Its two stair runs each have two schematic 250 mm deep treads; verify actual dimensions and requirements. The slab meets the basement face, while the upper wall projects by the recession. The green roof footprint extends from the façade to the front overhang; flashing and gutter are hidden. The 900 mm deep hedge band is schematic.
 - **Property line** is a schematic Designer overlay. Set its distance from the façade under Existing house. It appears in 3D, Top and side views, but it does not set the boundary distances on the A-1 site plan.
 - **Roof display** switches between the covering, rafters and a hidden roof. **Wall layers** exposes the build-up or timber without changing the estimate.
 - **Open door / Close door** animates the door where visible.
 - **Hide ground / Show ground** toggles the ground and vertical roof-footprint projection, which is not a sunlight simulation. The 3D view stays in position when toggled; elevations show the footprint edge-on as a green ground segment.
-- Open a parameter section or focus a dimension for temporary measurement arrows. Use **Alt + mouse wheel** to zoom and **R** to reset when not typing.
-- Click a Designer drawing or Wall framing elevation, or focus it and press **Enter**, for an enlarged preview.
+- Open a parameter section or focus a dimension for temporary measurement arrows. Use **Alt + mouse wheel** to zoom and **R** to reset the camera and zoom when not typing.
+- Click a Wall framing elevation, or focus it and press **Enter**, for an enlarged preview.
 
 Zoom keeps drawing line widths constant in the preview.
 

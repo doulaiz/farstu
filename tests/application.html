@@ -30,6 +30,9 @@ async function load(clear = false) {
   doc = frame.contentDocument;
   win = frame.contentWindow;
   assert(doc.getElementById('app-error').hidden,'Application startup failed');
+  const matchMedia = win.matchMedia.bind(win);
+  win.matchMedia = query => query === '(prefers-reduced-motion: reduce)'
+    ? {matches:true} : matchMedia(query);
 }
 const field = id => doc.getElementById(id);
 function change(input, value) {
@@ -165,10 +168,8 @@ try {
         `${panel} did not open`);
     }
     field('drawing').dispatchEvent(new win.MouseEvent('click',{bubbles:true}));
-    assert(field('image-zoom-dialog').open &&
-      field('image-zoom-title').textContent === field('drawing-title').textContent,
-      'Clicking the Designer image did not open its enlarged preview');
-    field('image-zoom-close').click();
+    field('drawing').dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    assert(!field('image-zoom-dialog').open,'Clicking the Designer image opened a modal');
     field('show-construction').click();
     const walls = [...doc.querySelectorAll('#construction-drawings .construction-wall')];
     assert(walls.length === 3, 'Wall framing did not render all three wall elevations');
@@ -737,6 +738,57 @@ try {
         }
       }
     }
+  });
+
+  await check('3D camera orbits, hides obstructing geometry, and resets',async () => {
+    await load(true);
+    const svg = field('drawing');
+    const key = name => svg.dispatchEvent(new win.KeyboardEvent('keydown',{
+      key:name,bubbles:true,cancelable:true
+    }));
+    const points = () => doc.querySelector('.slab-top')?.getAttribute('points');
+    const original = points();
+    assert(original && doc.querySelector('.house-facade') &&
+      doc.querySelector('.camera-axes')?.textContent === 'XYZ','Initial camera scene is incomplete');
+    edit('footing-layout','3x2');
+    field('toggle-ground').click();
+    assert(doc.querySelector('.pier'),'Visible footings are missing');
+    for (let i=0;i<15;i++) key('ArrowRight');
+    assert(!doc.querySelector('.house-facade') && points() !== original,
+      'Orbiting behind the house did not hide the wall or move the camera');
+    for (let i=0;i<8;i++) key('ArrowUp');
+    assert(!doc.querySelector('.slab-top, .slab-edge, .pier'),
+      'The slab or piers remained visible with the camera underground');
+    svg.dispatchEvent(new win.WheelEvent('wheel',{bubbles:true,cancelable:true,altKey:true,deltaY:-300}));
+    assert(!svg.querySelector('.drawing-layer').getAttribute('transform').endsWith('scale(1)'),
+      'Camera zoom did not change');
+    key('r');
+    assert(doc.querySelector('.house-facade') && points() === original &&
+      doc.querySelector('.pier') && svg.dataset.orbit === 'true' &&
+      svg.querySelector('.drawing-layer').getAttribute('transform') === 'translate(0 0) scale(1)',
+      'Reset did not restore the default camera and visible foundation');
+  });
+
+  await check('View buttons animate the camera before restoring detailed elevations',async () => {
+    await load(true);
+    const svg = field('drawing');
+    const before = svg.querySelector('.slab-top').getAttribute('points');
+    win.matchMedia = () => ({matches:false});
+    const frames = [];
+    win.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
+    win.cancelAnimationFrame = () => {};
+    const started = win.performance.now();
+    doc.querySelector('[data-view="left"]').click();
+    assert(frames.length === 1,'View change did not schedule an animation');
+    frames.shift()(started+225);
+    assert(svg.dataset.orbit === 'true' &&
+      svg.querySelector('.slab-top')?.getAttribute('points') !== before,
+      'View change did not animate the 3D camera');
+    assert(frames.length === 1,'View animation did not schedule the next frame');
+    frames.shift()(started+1000);
+    assert(svg.dataset.orbit === 'false' && field('drawing-title').textContent === 'Left elevation' &&
+      doc.querySelector('[data-view="left"]').getAttribute('aria-pressed') === 'true',
+      'View change did not finish on the detailed left elevation');
   });
 
   await check('Property line follows the house and appears in every view',async () => {

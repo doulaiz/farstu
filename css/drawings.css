@@ -29,7 +29,11 @@ main.drawings:not([hidden]) { display:block; padding:18px; }
 .construction-wall svg .stud-spacing-tick { fill:none; stroke:#25343d; stroke-width:.8; }
 .construction-wall svg .stud-spacing-label { paint-order:stroke; stroke:#fff; stroke-width:2px; stroke-linejoin:round; }
 .construction-wall svg .stud-spacing-caption { fill:#17252e; font-size:8px; font-weight:700; }
-.construction-wall svg[tabindex], #drawing[tabindex] { cursor:zoom-in; }
+.construction-wall svg[tabindex] { cursor:zoom-in; }
+#drawing[data-orbit="true"] { cursor:grab; touch-action:none; }
+#drawing[data-orbit="true"]:active { cursor:grabbing; }
+.stage { position:relative; }
+.stage .camera-transition { position:absolute; inset:0; pointer-events:none; }
 .construction-wall svg[tabindex]:focus-visible, #drawing[tabindex]:focus-visible { outline:3px solid #287960; outline-offset:3px; }
 .image-zoom-dialog {
   width:min(96vw, 1600px);

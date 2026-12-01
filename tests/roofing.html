@@ -24,6 +24,10 @@ async function load() {
   frame.src = '../?roofing-regression';
   document.body.append(frame);
   await ready;
+  const win = frame.contentWindow;
+  const matchMedia = win.matchMedia.bind(win);
+  win.matchMedia = query => query === '(prefers-reduced-motion: reduce)'
+    ? {matches:true} : matchMedia(query);
 }
 try {
   for (const step of [1,250,300]) {

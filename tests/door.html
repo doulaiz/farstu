@@ -64,6 +64,12 @@ try {
   };
   win.cancelAnimationFrame = id => frames.delete(id);
   win.matchMedia = () => ({matches:false});
+  const selectView = view => {
+    const matchMedia = win.matchMedia;
+    win.matchMedia = () => ({matches:true});
+    doc.querySelector(`[data-view="${view}"]`).click();
+    win.matchMedia = matchMedia;
+  };
   const tick = time => {
     const callbacks = [...frames.values()];
     frames.clear();
@@ -109,7 +115,7 @@ try {
     for (const [width,height] of [[800,2000],[1100,2200]]) {
       edit('doorWidth',width);
       edit('doorHeight',height);
-      doc.querySelector('[data-view="left"]').click();
+      selectView('left');
       const glass = doc.querySelector('polygon[data-door-part="glass"]');
       const rim = doc.querySelector('polygon[data-door-part="glazing-frame"]');
       if (style === 'none') {
@@ -145,7 +151,7 @@ try {
   edit('doorHeight',2100);
   passed.push('Four glazing styles, frame containment, handle clearance and mirrored proportions at door module limits');
 
-  doc.querySelector('[data-view="3d"]').click();
+  selectView('3d');
   for (const handing of ['ltr','rtl']) {
     edit('door-handing',handing,'change');
     let overlapsDuringSwing = 0;
@@ -171,7 +177,7 @@ try {
     edit('door-handing',handing,'change');
     edit('doorThickness',thickness);
     for (const view of ['3d','left','plan']) {
-      doc.querySelector(`[data-view="${view}"]`).click();
+      selectView(view);
       checkDrawing();
       if (view === '3d') checkOcclusion(false);
       const start = win.performance.now();
@@ -196,7 +202,7 @@ try {
     }
     passed.push(`${style}, ${handing}, ${thickness} mm: trim occlusion and full animation in 3D, Left and Plan`);
   }
-  doc.querySelector('[data-view="3d"]').click();
+  selectView('3d');
   for (const width of [70,195]) {
     edit('trimWidth',width);
     checkOcclusion(false);

@@ -43,13 +43,13 @@ export function createImageZoomView($) {
 
   document.addEventListener('click', event => {
     if (!(event.target instanceof Element)) return;
-    const source = event.target.closest('#drawing, .construction-wall svg');
+    const source = event.target.closest('.construction-wall svg');
     if (source && !dialog.contains(source)) open(source);
   });
 
   document.addEventListener('keydown', event => {
     if (!['Enter', ' '].includes(event.key) || !(event.target instanceof Element)) return;
-    const source = event.target.closest('#drawing, .construction-wall svg');
+    const source = event.target.closest('.construction-wall svg');
     if (!source || dialog.contains(source)) return;
     event.preventDefault();
     open(source);

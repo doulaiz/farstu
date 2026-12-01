@@ -70,6 +70,17 @@ export function initDesigner() {
   let paintMeasurements;
   let drawingLayer;
   let zoom = 1, zoomX = 0, zoomY = 0;
+  const defaultCamera = { azimuth: Math.PI/4, elevation: Math.atan(.66/Math.SQRT2) };
+  const cameraViews = {
+    '3d': defaultCamera,
+    front: { azimuth: 0, elevation: 0 },
+    left: { azimuth: Math.PI/2, elevation: 0 },
+    right: { azimuth: -Math.PI/2, elevation: 0 },
+    plan: { azimuth: 0, elevation: Math.PI/2 }
+  };
+  let cameraAngle = { ...defaultCamera };
+  let cameraAnimation = 0;
+  let cameraTransition = false;
 
   function applyZoom() {
     if (!drawingLayer) return;
@@ -562,7 +573,7 @@ export function initDesigner() {
     return true;
   }
 
-  function render() {
+  function render(persist = true) {
     if (!latest) return;
     const { width: W, length: L, frontWallHeight: H, rear: R, eave: E, frontOverhang: F,
       roofWidth, doorSideOverhang, rightOverhang,
@@ -589,12 +600,19 @@ export function initDesigner() {
       ? ['#292c2d','#45494a']
       : finish === 'classicRed' ? ['#7a3028','#a44437'] : ['#a14f3d','#c0755a'];
     const timberOnly = visible('studs') && wallLayers.every(([key]) => key === 'studs' || !visible(key));
-    const iso = view === '3d';
+    const iso = view === '3d' || cameraTransition;
     const side = iso || view === 'left' ? 'left' : 'right';
-    const plan = view === 'plan';
-    const front = view === 'front';
-    const sideElevation = view === 'left' || view === 'right';
-    const raw = iso ? ([x,y,z]) => [.866 * (x+y), .33 * (y-x)-z]
+    const plan = !iso && view === 'plan';
+    const front = !iso && view === 'front';
+    const sideElevation = !iso && (view === 'left' || view === 'right');
+    const { azimuth, elevation } = cameraAngle;
+    const sinA = Math.sin(azimuth), cosA = Math.cos(azimuth);
+    const sinE = Math.sin(elevation), cosE = Math.cos(elevation);
+    const camera = [-sinA*cosE,cosA*cosE,sinE];
+    const raw = iso ? ([x,y,z]) => [
+      .866*Math.SQRT2*(cosA*x+sinA*y),
+      (sinE*(-sinA*x+cosA*y)-cosE*z)/Math.cos(defaultCamera.elevation)
+    ]
       : plan ? ([x,y]) => [x,y]
       : front ? ([x,,z]) => [x,-z]
       : ([,y,z]) => [side === 'left' ? y : -y,-z];
@@ -635,6 +653,11 @@ export function initDesigner() {
     const entryHead = Math.min(doorHeight,houseWallHeight);
     const entryBack = housePlanRecession-houseEntryDepth;
     const footingBase = slabBase - footingDepth;
+    const cameraTarget = [W/2,(housePlanRecession+L)/2,H/2];
+    const cameraDistance = 3*Math.max(W,L,H);
+    const eyePosition = cameraTarget.map((value,i) => value+camera[i]*cameraDistance);
+    const behindHouse = iso && eyePosition[1] < housePlanRecession;
+    const underground = iso && eyePosition[2] < groundLevel;
     const { radius: pierRadius, rows: pierRows, columns: pierColumns } = pierLayout(latest);
     const gradeMargin = Math.min(350,W*.2,L*.2);
     const planA = Math.max(houseA,-1000), planB = Math.min(houseB,W+1000);
@@ -678,7 +701,6 @@ export function initDesigner() {
     const wallColour = Object.fromEntries(wallLayers.map(([key,,colour]) => [key,colour]));
     const lumber = (points, kind, color = '#d9ab76', extra = {}) =>
       face(points,color,{class:`face lumber ${kind}`, ...extra});
-    const camera = [-1,1,.66];
     const subtract = (a,b) => a.map((v,i) => v-b[i]);
     const dot = (a,b) => a.reduce((sum,v,i) => sum+v*b[i],0);
     const cross = ([x,y,z],[a,b,c]) => [y*c-z*b,z*a-x*c,x*b-y*a];
@@ -876,12 +898,13 @@ export function initDesigner() {
     }
 
     function foundation(at, end, slabColor) {
+      if (underground) return;
       const bottom = groundHidden ? slabBase : groundLevel;
       face([at(0,bottom),at(end,bottom),at(end,0),at(0,0)], slabColor, {class:'face slab-edge'});
     }
 
     function drawEntryStep() {
-      if (view === 'right') return;
+      if (!iso && view === 'right') return;
       const a = Math.max(0,door.start-100), b = Math.min(L,door.end+100);
       const tread = groundLevel/2, outer = -300;
       const top = [[outer,a,tread],[outer,b,tread],[0,b,tread],[0,a,tread]];
@@ -1057,13 +1080,13 @@ export function initDesigner() {
       });
       if (iso || plan) {
         const centres = pierColumns.flatMap(x => pierRows.map(y => [x,y]));
-        centres.sort(([x,y],[a,b]) => (y-x)-(b-a));
+        centres.sort(([x,y],[a,b]) => camera[0]*(x-a)+camera[1]*(y-b));
         for (const [x,y] of centres) {
           if (plan) {
             pier(ring(x,y,slabBase,0,2*Math.PI,36));
           } else {
             // The near half of the base traces the rounded edge visible beneath the slab.
-            const base = ring(x,y,footingBase,Math.PI/4,Math.PI,18);
+            const base = ring(x,y,footingBase,Math.atan2(camera[1],camera[0])-Math.PI/2,Math.PI,18);
             const top = base.map(([u,v]) => [u,v,slabBase]);
             pier([top[0],...base,top[top.length-1],...top.slice(1,-1).reverse()]);
           }
@@ -1467,15 +1490,16 @@ export function initDesigner() {
       shapes.push(['door-leaf', []]);
       if (planA < planB && !entryVisible) note(ground((planA+planB)/2,(houseFace-T)/2),'Existing house',-7);
     } else {
-      if (iso || front) drawHouseFacade();
-      if (groundHidden) drawPiers();
+      if ((iso && !behindHouse) || front) drawHouseFacade();
+      if (groundHidden && !underground) drawPiers();
       const wallScene = shapes.length;
       if (iso) {
-        face(slab,'#cbd0cc',{class:'face slab-top'});
+        if (!underground) face(slab,'#cbd0cc',{class:'face slab-top'});
         drawWall(sideSection('right'),L,wallTop,windows.right,'right');
       }
       if (iso || front) {
-        foundation(frontAt,W,'#aab4aa');
+        if (!iso || camera[1] >= 0) foundation(frontAt,W,'#aab4aa');
+        else foundation((x,z) => [x,0,z],W,'#aab4aa');
         drawWall(frontSection,W,frontTop,windows.front,'front');
         if (front) {
           const baseline = groundHidden ? (pierColumns.length ? footingBase : slabBase) : groundLevel;
@@ -1498,13 +1522,16 @@ export function initDesigner() {
             {style:'stroke:#778a7b;stroke-width:1.7;stroke-dasharray:5 4'});
           note([0,housePlanRecession,houseWallHeight],'Existing house',-9);
         }
-        foundation(sideAt(side === 'right' ? W : 0),L,'#8e9b92');
+        foundation(sideAt(iso ? (camera[0] >= 0 ? W : 0) : (side === 'right' ? W : 0)),L,'#8e9b92');
         drawWall(sideSection(side),L,wallTop,side === 'left' ? door : windows.right,side === 'left' ? 'door' : 'right');
       }
       if (sideElevation) drawSideWallBasementJunction(side);
       orderScene(wallScene);
+      const stepStart = shapes.length;
       drawEntryStep();
       if (doorVisible) shapes.push(['door-leaf', []]);
+      if (iso && camera[0] > 0) shapes.splice(wallScene,0,...shapes.splice(stepStart));
+      const roofStart = shapes.length;
       if (roofFraming) {
         const rafters = shapes.length;
         drawRafters();
@@ -1524,6 +1551,9 @@ export function initDesigner() {
         }
       }
       if (roofTiles) drawGutter();
+      if (iso && eyePosition[2] < Math.min(R,E)) {
+        shapes.splice(wallScene,0,...shapes.splice(roofStart));
+      }
       if (sideElevation) {
         drawHedge();
         drawHedgePlanting();
@@ -1550,14 +1580,24 @@ export function initDesigner() {
         }
       }
     }
-    const unscaled = bounds.map(raw);
+    const defaultRaw = ([x,y,z]) => [.866*(x+y),.33*(y-x)-z];
+    const fitBounds = iso ? [
+      ...grade, ...roof, [houseA,housePlanRecession,houseWallHeight],
+      [houseB,housePlanRecession,houseWallHeight], [0,0,footingBase], [W,L,footingBase]
+    ] : bounds;
+    const unscaled = fitBounds.map(iso ? defaultRaw : raw);
     const xs = unscaled.map(([x]) => x), ys = unscaled.map(([,y]) => y);
     const minX = Math.min(...xs), maxX = Math.max(...xs);
     const minY = Math.min(...ys), maxY = Math.max(...ys);
-    const scale = Math.min(620/Math.max(1,maxX-minX), 375/Math.max(1,maxY-minY));
+    const fitCentre = iso ? defaultRaw(cameraTarget) : [(minX+maxX)/2,(minY+maxY)/2];
+    const scale = iso
+      ? Math.min(310/Math.max(1,Math.abs(minX-fitCentre[0]),Math.abs(maxX-fitCentre[0])),
+        187.5/Math.max(1,Math.abs(minY-fitCentre[1]),Math.abs(maxY-fitCentre[1])))
+      : Math.min(620/Math.max(1,maxX-minX), 375/Math.max(1,maxY-minY));
+    const projectedCentre = iso ? raw(cameraTarget) : fitCentre;
     const project = (point) => {
       const [x,y] = raw(point);
-      return [410 + (x-(minX+maxX)/2)*scale, 246 + (y-(minY+maxY)/2)*scale];
+      return [410 + (x-projectedCentre[0])*scale, 246 + (y-projectedCentre[1])*scale];
     };
     const ns = 'http://www.w3.org/2000/svg';
     const group = document.createDocumentFragment();
@@ -1917,7 +1957,21 @@ export function initDesigner() {
       node('text',{x,y:y+dy,'text-anchor':anchor,class:'annotation'},text);
     }
     group.append(layer);
+    if (iso) {
+      const axis = node('g',{'class':'camera-axes','aria-hidden':'true'},undefined,group);
+      const origin = [765,465];
+      for (const [label,vector,colour] of [
+        ['X',[-1,0,0],'#b04b44'],['Y',[0,1,0],'#438653'],['Z',[0,0,1],'#366ba4']
+      ]) {
+        const [x,y] = raw(vector);
+        const end = [origin[0]+x*30,origin[1]+y*30];
+        stroke(origin,end,{stroke:colour,'stroke-width':2.5},axis);
+        node('text',{x:end[0],y:end[1]-4,fill:colour,'text-anchor':'middle',
+          'font-size':13,'font-weight':'bold'},label,axis);
+      }
+    }
     drawingLayer = layer;
+    svg.dataset.orbit = String(iso);
     svg.replaceChildren(group);
     applyZoom();
     paintMeasurements = drawMeasurements;
@@ -1928,7 +1982,7 @@ export function initDesigner() {
     if (roofFraming) framingNotes.push(`Rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at ${mm(rafterSpacing)} centres.`);
     $('framing-summary').hidden = !framingNotes.length;
     $('framing-summary').textContent = [...framingNotes,'Framing is schematic; member sizes and spans are not structurally verified.'].join(' ');
-    if (persistenceEnabled && settingsValid) persistSettings();
+    if (persist && persistenceEnabled && settingsValid) persistSettings();
   }
 
   form.addEventListener('toggle', () => {
@@ -1983,7 +2037,12 @@ export function initDesigner() {
     roofMaterial.value = [...roofMaterial.options].find(option => option.defaultSelected).value;
     roofFinish.value = [...roofFinish.options].find(option => option.defaultSelected).value;
     groundHidden = false;
-    if (resetView) view = '3d';
+    if (resetView) {
+      cancelAnimationFrame(cameraAnimation);
+      cameraTransition = false;
+      cameraAngle = { ...defaultCamera };
+      view = '3d';
+    }
     for (const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.view === view));
     clearTimeout(guideTimer);
     guideTimer = undefined;
@@ -1991,6 +2050,95 @@ export function initDesigner() {
     doorWindow.value = [...doorWindow.options].find(option => option.defaultSelected).value;
     setDoor(false,false);
   }
+  function fadePreviousView() {
+    const stage = svg.parentElement;
+    stage.querySelector('.camera-transition')?.remove();
+    const previous = svg.cloneNode(true);
+    previous.removeAttribute('id');
+    previous.removeAttribute('tabindex');
+    previous.setAttribute('aria-hidden','true');
+    previous.classList.add('camera-transition');
+    for (const element of previous.querySelectorAll('[id]')) element.removeAttribute('id');
+    stage.append(previous);
+    const animation = previous.animate([{opacity:1},{opacity:0}],{duration:180,easing:'ease-out'});
+    animation.onfinish = () => previous.remove();
+    animation.oncancel = () => previous.remove();
+  }
+  function selectView(target) {
+    cancelAnimationFrame(cameraAnimation);
+    const start = { ...cameraAngle };
+    const desired = cameraViews[target];
+    const delta = Math.atan2(Math.sin(desired.azimuth-start.azimuth),Math.cos(desired.azimuth-start.azimuth));
+    const startZoom = zoom, startX = zoomX, startY = zoomY;
+    for (const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.view === target));
+    const finish = (fade = false) => {
+      if (fade && target !== '3d') fadePreviousView();
+      cameraAngle = { ...desired };
+      cameraTransition = false;
+      view = target;
+      zoom = 1;
+      zoomX = zoomY = 0;
+      render();
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finish();
+      return;
+    }
+    if (!cameraTransition && view !== '3d') fadePreviousView();
+    cameraTransition = true;
+    const started = performance.now();
+    const animate = (now) => {
+      const progress = Math.max(0,Math.min(1,(now-started)/450));
+      const ease = progress*progress*(3-2*progress);
+      cameraAngle = {
+        azimuth:start.azimuth+delta*ease,
+        elevation:start.elevation+(desired.elevation-start.elevation)*ease
+      };
+      zoom = startZoom+(1-startZoom)*ease;
+      zoomX = startX*(1-ease);
+      zoomY = startY*(1-ease);
+      if (progress === 1) finish(true);
+      else {
+        render(false);
+        cameraAnimation = requestAnimationFrame(animate);
+      }
+    };
+    cameraAnimation = requestAnimationFrame(animate);
+  }
+  function orbit(dx,dy) {
+    cameraAngle.azimuth += dx*.01;
+    cameraAngle.elevation = Math.max(-Math.PI/2,Math.min(Math.PI/2,cameraAngle.elevation+dy*.01));
+    render(false);
+  }
+  let pointer;
+  svg.addEventListener('pointerdown', (event) => {
+    if (view !== '3d' || cameraTransition || event.button !== 0 || !event.isPrimary) return;
+    pointer = { id:event.pointerId, x:event.clientX, y:event.clientY };
+    svg.setPointerCapture(event.pointerId);
+  });
+  svg.addEventListener('pointermove', (event) => {
+    if (!pointer || event.pointerId !== pointer.id) return;
+    const dx = event.clientX-pointer.x, dy = event.clientY-pointer.y;
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+    if (dx || dy) orbit(dx,dy);
+  });
+  function endOrbit(event) {
+    if (!pointer || event.pointerId !== pointer.id) return;
+    pointer = undefined;
+  }
+  svg.addEventListener('pointerup', endOrbit);
+  svg.addEventListener('pointercancel', endOrbit);
+  svg.addEventListener('lostpointercapture', endOrbit);
+  svg.addEventListener('keydown', (event) => {
+    if (view !== '3d' || cameraTransition || event.altKey || event.ctrlKey || event.metaKey) return;
+    const direction = {
+      ArrowLeft:[-15,0], ArrowRight:[15,0], ArrowUp:[0,-15], ArrowDown:[0,15]
+    }[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    orbit(...direction);
+  });
   svg.addEventListener('wheel', (event) => {
     if (!event.altKey || !event.deltaY) return;
     event.preventDefault();
@@ -1999,13 +2147,14 @@ export function initDesigner() {
     const ctm = svg.getScreenCTM();
     if (!ctm) return;
     const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(ctm.inverse());
-    setZoom(next,Math.max(0,Math.min(drawingWidth,point.x)),Math.max(0,Math.min(drawingHeight,point.y)));
+    if (view === '3d') setZoom(next,410,246);
+    else setZoom(next,Math.max(0,Math.min(drawingWidth,point.x)),Math.max(0,Math.min(drawingHeight,point.y)));
   },{passive:false});
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
       event.key.toLowerCase() !== 'r' || event.target.isContentEditable ||
       event.target.closest?.('input, textarea, select')) return;
-    setZoom(1,0,0);
+    selectView('3d');
   });
   layerMenu.addEventListener('change', () => {
     persistenceEnabled = true;
@@ -2052,13 +2201,12 @@ export function initDesigner() {
   });
   for (const tab of tabs) tab.addEventListener('click', () => {
     persistenceEnabled = true;
-    view = tab.dataset.view;
-    for (const option of tabs) option.setAttribute('aria-pressed',String(option === tab));
-    render();
+    selectView(tab.dataset.view);
   });
   const saved = loadSettings();
   storageStatus.textContent = saved.error;
   const restored = saved.value ? restoreSettings(saved.value) : false;
+  cameraAngle = { ...cameraViews[view] };
   if (saved.error || (saved.value && !restored)) {
     persistenceEnabled = false;
   }
