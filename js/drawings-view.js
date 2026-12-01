@@ -179,7 +179,7 @@ export function createDrawingsView($) {
     actions[event.key]();
   });
   host.addEventListener('wheel', event => {
-    if (!event.altKey || !event.deltaY) return;
+    if (!event.ctrlKey || !event.deltaY) return;
     const svg = event.target.closest('svg');
     const point = svg && sheetPoint(svg, event);
     const viewport = point && viewportAt(svg, point);

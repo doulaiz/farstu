@@ -1825,7 +1825,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       actions[event.key]();
     });
     host.addEventListener("wheel", (event) => {
-      if (!event.altKey || !event.deltaY) return;
+      if (!event.ctrlKey || !event.deltaY) return;
       const svg = event.target.closest("svg");
       const point = svg && sheetPoint(svg, event);
       const viewport = point && viewportAt(svg, point);
@@ -4876,7 +4876,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       orbit(...direction);
     });
     svg.addEventListener("wheel", (event) => {
-      if (!event.altKey || !event.deltaY) return;
+      if (!event.deltaY || event.ctrlKey || event.metaKey || view !== "3d" && !event.altKey) return;
       event.preventDefault();
       const next = wheelZoom(event, zoom);
       if (next === zoom) return;

@@ -2155,7 +2155,7 @@ export function initDesigner() {
     orbit(...direction);
   });
   svg.addEventListener('wheel', (event) => {
-    if (!event.altKey || !event.deltaY) return;
+    if (!event.deltaY || event.ctrlKey || event.metaKey || (view !== '3d' && !event.altKey)) return;
     event.preventDefault();
     const next = wheelZoom(event, zoom);
     if (next === zoom) return;

@@ -39,7 +39,7 @@ Use the drawing controls to inspect your design:
 - **Roof display** switches between the covering, rafters and a hidden roof. **Wall layers** exposes the build-up or timber without changing the estimate.
 - **Open door / Close door** animates the door where visible.
 - **Hide ground / Show ground** toggles the ground and vertical roof-footprint projection, which is not a sunlight simulation. The 3D view stays in position when toggled; elevations show the footprint edge-on as a green ground segment.
-- Open a parameter section or focus a dimension for temporary measurement arrows. Use **Alt + mouse wheel** to zoom and **R** to reset the camera and zoom when not typing.
+- Open a parameter section or focus a dimension for temporary measurement arrows. Use the **mouse wheel** over the 3D drawing to zoom, or **Alt + mouse wheel** in the other views. Press **R** to reset the camera and zoom when not typing.
 - Click a Wall framing elevation, or focus it and press **Enter**, for an enlarged preview.
 
 Zoom keeps drawing line widths constant in the preview.
@@ -55,7 +55,7 @@ Expand cut lists and follow **Derome article** links to check stock and request 
 
 The four A3 SVG sheets follow the latest valid Designer model. If an edit is invalid, the last valid set remains visible and exports are disabled.
 
-Select a drawing in the toolbar or on the sheet. Zoom and pan with the controls, mouse, touch or keyboard; **Alt + mouse wheel** zooms under the pointer. **Reset sheet zoom** restores the selected sheet. Navigation affects only the preview: PDF and SVG exports retain their original scales and positions.
+Select a drawing in the toolbar or on the sheet. Zoom and pan with the controls, mouse, touch or keyboard; **Ctrl + mouse wheel** over a drawing zooms under the pointer instead of zooming the browser page. **Reset sheet zoom** restores the selected sheet. Navigation affects only the preview: PDF and SVG exports retain their original scales and positions.
 
 | Sheet | Contents | Scale |
 | --- | --- | --- |
