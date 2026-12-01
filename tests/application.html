@@ -1758,6 +1758,32 @@ try {
       'Ctrl-wheel down did not restore the base scale');
   });
 
+  await check('A zoomed site plan stays fully visible when it fits inside its drawing area', async () => {
+    await load(true);
+    field('show-drawings').click();
+    const svg = doc.querySelector('[data-sheet="A-1"] svg');
+    const viewport = svg.querySelector('[data-zoom-viewport]');
+    const clip = viewport.firstElementChild;
+    const edgeX = clip.x.baseVal.value, edgeY = clip.y.baseVal.value;
+    const width = clip.width.baseVal.value, height = clip.height.baseVal.value;
+    const groups = [...svg.querySelectorAll(`[data-zoom-view="${viewport.id}"]`)];
+    for (let i=0;i<8;i++) field('permit-zoom-in').click();
+    for (let i=0;i<12;i++) {
+      field('permit-pan-up').click();
+      field('permit-pan-left').click();
+    }
+    assert(field('permit-zoom-level').textContent === '400%', 'Site-plan detail zoom was reduced');
+    for (const group of groups) {
+      const box = group.getBBox();
+      const matrix = group.transform.baseVal.consolidate().matrix;
+      const topLeft = new win.DOMPoint(box.x,box.y).matrixTransform(matrix);
+      const bottomRight = new win.DOMPoint(box.x+box.width,box.y+box.height).matrixTransform(matrix);
+      assert(topLeft.x > edgeX && topLeft.y > edgeY &&
+        bottomRight.x < edgeX+width && bottomRight.y < edgeY+height,
+        'Part of the zoomed site plan is hidden by the preview boundary');
+    }
+  });
+
   await check('Drawing preview supports buttons, keyboard, touch pan and pinch without moving the sheet', async () => {
     await load(true);
     field('show-drawings').click();

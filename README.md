@@ -55,7 +55,7 @@ Expand cut lists and follow **Derome article** links to check stock and request 
 
 The four A3 SVG sheets follow the latest valid Designer model. If an edit is invalid, the last valid set remains visible and exports are disabled.
 
-Select a drawing in the toolbar or on the sheet. Zoom and pan with the controls, mouse, touch or keyboard; **Ctrl + mouse wheel** over a drawing zooms under the pointer instead of zooming the browser page. **Reset sheet zoom** restores the selected sheet. Navigation affects only the preview: PDF and SVG exports retain their original scales and positions.
+Select a drawing in the toolbar or on the sheet. Zoom and pan with the controls, mouse, touch or keyboard; **Ctrl + mouse wheel** over a drawing zooms under the pointer. Drawings stay fully visible while they fit in their preview area; pan to see the edges of larger views. **Reset sheet zoom** restores the selected sheet. PDF and SVG exports retain their original scales and positions.
 
 | Sheet | Contents | Scale |
 | --- | --- | --- |

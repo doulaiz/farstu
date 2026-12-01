@@ -1643,6 +1643,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const viewportSelector = $("permit-viewport"), zoomLevel = $("permit-zoom-level");
     const dialog = $("permit-dialog"), form = $("permit-form"), fieldset = $("permit-fields");
     const zoomByViewport = /* @__PURE__ */ new WeakMap();
+    const drawingBoundsByViewport = /* @__PURE__ */ new WeakMap();
     const selectedBySheet = /* @__PURE__ */ new Map();
     let values = {}, model, valid = false, renderedModel, renderedValues, storageStatus = "", exportStatus = "";
     let compiledSheets = [], gesture;
@@ -1726,20 +1727,31 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const viewport = activeViewport();
       zoomLevel.textContent = `${Math.round((viewport ? state(viewport).scale : 1) * 100)}%`;
     }
+    function drawingBounds(viewport, groups) {
+      let box = drawingBoundsByViewport.get(viewport);
+      if (!box) {
+        const boxes = [...groups].map((group) => group.getBBox());
+        box = {
+          left: Math.min(...boxes.map((b) => b.x)),
+          right: Math.max(...boxes.map((b) => b.x + b.width)),
+          top: Math.min(...boxes.map((b) => b.y)),
+          bottom: Math.max(...boxes.map((b) => b.y + b.height))
+        };
+        drawingBoundsByViewport.set(viewport, box);
+      }
+      return box;
+    }
     function transformViewport(viewport, next) {
       const box = bounds(viewport), scale = Math.max(1, Math.min(4, next.scale));
-      const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-      const x = clamp(
-        next.x,
-        box.x - scale * (box.x + box.width) + box.width * 0.2,
-        box.x + box.width * 0.8 - scale * box.x
-      );
-      const y = clamp(
-        next.y,
-        box.y - scale * (box.y + box.height) + box.height * 0.2,
-        box.y + box.height * 0.8 - scale * box.y
-      );
       const groups = viewport.ownerSVGElement.querySelectorAll(`[data-zoom-view="${viewport.id}"]`);
+      let { x, y } = next;
+      if (scale !== 1 || x !== 0 || y !== 0) {
+        const drawing = drawingBounds(viewport, groups);
+        const clamp = (value, start, end) => Math.max(Math.min(start, end), Math.min(Math.max(start, end), value));
+        const inset = 1;
+        x = clamp(x, box.x + inset - scale * drawing.left, box.x + box.width - inset - scale * drawing.right);
+        y = clamp(y, box.y + inset - scale * drawing.top, box.y + box.height - inset - scale * drawing.bottom);
+      }
       for (const group of groups) {
         if (scale !== 1) preserveZoomStrokes(group);
         group.style.setProperty("--detail-zoom-inverse", 1 / scale);
