@@ -8,7 +8,7 @@ import { preserveZoomStrokes } from './zoom-strokes.js';
 import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
 import { clippedHeight, rafterStarts, wallCourses as courses, wallMembers, wallPosts as posts } from './framing.js';
-import { drawWindow, sillExtension, sillProjection, windowProfile } from './windows.js';
+import { drawWindow, sillExtension, sillProjection, windowHeadFlashing, windowProfile } from './windows.js';
 import { roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
@@ -560,6 +560,19 @@ export function initDesigner() {
     });
     $('flashing-warning').textContent = touching.length
       ? `Warning: the standing flashing (ståndskiva) or its apron touches or overlaps the existing ${touching.map(window => houseWindows[window.key].label.toLowerCase().replace(' house','')).join(', ')} or its surround. Adjust the roof or window layout and consult a roofer.`
+      : '';
+    const windowWarnings = windowSides.flatMap(side => {
+      const wall = side === 'front'
+        ? {start:0,end:v.width,top:() => v.frontWallHeight}
+        : {start:0,end:v.length,top:u => rear-slope*(u-planRecession)};
+      const head = windowHeadFlashing(windows[side],wall,v.trimWidth);
+      const issues = [];
+      if (!head.visible) issues.push('no room for the schematic head flashing');
+      if (head.clipped) issues.push('head flashing or casing is clipped at the wall edge');
+      return issues.length ? [`${side} window: ${issues.join('; ')}`] : [];
+    });
+    $('window-flashing-warning').textContent = windowWarnings.length
+      ? `Warning: ${windowWarnings.join('. ')}. Adjust the opening, trim or roof; have the full weatherproofing detail designed by a professional.`
       : '';
     bom.update(latest, true);
     updateDrawings();

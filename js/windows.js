@@ -8,6 +8,17 @@ export const muntinPatterns = {
 export const sillProjection = 35;
 export const sillExtension = width => Math.min(25,width*.1);
 
+export function windowHeadFlashing(op, wall, trim) {
+  const start = Math.max(wall.start,op.start-trim-8);
+  const end = Math.min(wall.end,op.end+trim+8);
+  const top = Math.min(op.top+trim+12,wall.top(start),wall.top(end));
+  return {
+    start, end, top,
+    visible: end > start && top >= op.top+trim+10,
+    clipped: start > op.start-trim-8 || end < op.end+trim+8
+  };
+}
+
 export function windowProfile(op, wallThickness) {
   const size = Math.min(op.end-op.start,op.top-op.bottom);
   const gap = Math.min(12,size*.08);
@@ -81,10 +92,9 @@ export function drawWindow(face, section, op, wall, options) {
   for (const u of [sillA,sillB]) {
     draw([[u,setBack,c],[u,-sillProjection,drip],[u,-sillProjection,drip+lip],[u,setBack,c+lip]],'#83989b','end-dam');
   }
-  const headA = Math.max(wall.start,a-trim-8), headB = Math.min(wall.end,b+trim+8);
-  const head = Math.min(d+trim+12,wall.top(headB));
-  if (headB>headA && head>=d+trim+10) {
-    draw([[headA,0,head],[headB,0,head],[headB,-sillProjection,head-3],[headA,-sillProjection,head-3]],'#bccacc','head');
-    rect(headA,headB,head-10,head-3,-sillProjection,'#76898e','head');
+  const head = windowHeadFlashing(op,wall,trim);
+  if (head.visible) {
+    draw([[head.start,0,head.top],[head.end,0,head.top],[head.end,-sillProjection,head.top-3],[head.start,-sillProjection,head.top-3]],'#bccacc','head');
+    rect(head.start,head.end,head.top-10,head.top-3,-sillProjection,'#76898e','head');
   }
 }

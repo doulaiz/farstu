@@ -45,6 +45,7 @@ Use the drawing controls to inspect your design:
 Zoom keeps drawing line widths constant in the preview.
 
 Invalid dimensions are highlighted; correct them to update the drawing and estimates. Normally the last valid design remains visible. The flashing-contact warning is advisory and does not block editing.
+An additional warning identifies porch window heads whose schematic flashing is omitted for lack of height or clipped at a wall edge. It is not a weatherproofing check; absence of a warning does not establish that a flashing fits or works.
 
 #### Lumber BOM & prices
 
@@ -87,6 +88,16 @@ Settings and quotes are saved in the current browser when storage is available, 
 - **Costs:** catalogue snapshots are not live stock or prices. Foundations, insulation, labour, window units and installation accessories need separate costing. Lumber allocation is approximate, with a 3 mm saw kerf and no general waste allowance; roof allowances are listed separately.
 - **Components:** listed sizes do not guarantee supplier availability. Porch windows use 100 mm modules; existing-house windows accept measured dimensions.
 - **Roofs:** minimum pitch is 14 degrees for tiles and 6 degrees for metal; low pitches need additional detailing. Tile modules omit finished verge allowances and special pieces. Snow guards and roof-access equipment are excluded. Flashing warnings do not approve weatherproofing or clearance.
+
+### Swedish construction review
+
+The model is not a verified construction detail or a confirmation of regulatory compliance. Boverket's current regulations specify performance requirements, not one mandatory arrangement of boards or flashings. Requirements also apply to permit-exempt work. Rules and transitional provisions depend on the project and its dates; check the municipality's applicable permit and notification route.
+
+- **Vindskivor and roof edges:** the two overlapping board sizes are examples of a common Swedish detail, not required dimensions. The tile verge is schematic and the metal-roof verge is simplified. Have the roofer detail the boards' support, end grain, verge flashing and overlaps, tile or metal edge termination, underlay, drainage, ventilation and junction with the house and eaves for the selected products. The schedule contains allowances, not a verified cutting or installation plan.
+- **Window and door casings and flashings:** the windows show schematic head and sloping sill flashings; actual connections to the frame, end returns, drainage, slope, drip projection, membrane and cladding are not designed. A door head flashing is not drawn. The head warning only checks the space used by the illustration, not minimum installation dimensions. Coordinate complete window and door details with the product suppliers and roofer, including the house-side junctions and the wall's airtight and moisture-control layers.
+- **Framing:** the members and opening headers are illustrative. In particular, the drawing does not establish header bearing or fixings, load transfer, bracing, uplift resistance, rafter sizing, roof-to-house attachment or foundation capacity. A structural engineer must design and check these for the actual spans, openings, site snow and wind loads, existing house and ground. Do not construct directly from the framing elevations or lumber estimate.
+
+Sources: [Boverket: new building regulations](https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/nya-byggregler/), [structural requirements](https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/barformaga-stadga-bestandighet/), [health and moisture requirements](https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/hygien-halsa-och-miljo/), [Byggmax: verge and fascia boards](https://www.byggmax.se/montera-vindskiva-och-fotbrada), and [Byggmax: window installation](https://www.byggmax.se/montera-fonster). The supplier guides illustrate common practice; they are not legislation or a substitute for project-specific details.
 
 Useful supplier references:
 

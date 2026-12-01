@@ -8,6 +8,7 @@ import { deromeCatalogue } from '../js/derome.js';
 import { clippedHeight, wallMembers, wallPosts } from '../js/framing.js';
 import { buildBom } from '../js/bom.js';
 import { createNumberFormat } from '../js/number-format.js';
+import { windowHeadFlashing } from '../js/windows.js';
 
 const results = document.querySelector('#results');
 const settingsKey = 'farstu-designer-settings-v1';
@@ -91,6 +92,29 @@ try {
   function near(actual, expected, message) {
     assert(Math.abs(actual-expected) < .01,`${message}: ${actual} != ${expected}`);
   }
+
+  await check('Window head flashing detects restricted height and clipped ends',() => {
+    const opening = {start:150,end:500,top:1000};
+    const wall = {start:0,end:700,top:() => 1200};
+    const normal = windowHeadFlashing(opening,wall,95);
+    assert(normal.visible && !normal.clipped,'A clear head should fit');
+    assert(!windowHeadFlashing(opening,{...wall,top:() => 1104},95).visible,
+      'A head without clearance should not be drawn');
+    assert(windowHeadFlashing(opening,{...wall,start:50},95).clipped,
+      'A head extending beyond a wall edge should be flagged');
+    assert(!windowHeadFlashing(opening,{...wall,top:u => u < 100 ? 1100 : 1200},95).visible,
+      'The head must fit at both ends on a sloping wall');
+  });
+
+  await check('Window flashing warnings follow the design',async () => {
+    await load(true);
+    assert(!field('window-flashing-warning').textContent,'Default window head unexpectedly restricted');
+    edit('frontBottom',1250);
+    assert(field('window-flashing-warning').textContent.includes('front window: no room'),
+      'Missing head-flashing warning');
+    edit('frontBottom',900);
+    assert(!field('window-flashing-warning').textContent,'Resolved warning remained visible');
+  });
 
   await check('Doubled sill studs avoid grid overlaps and feed the lumber estimate',() => {
     const top = () => 2350;

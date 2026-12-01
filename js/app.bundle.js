@@ -8,6 +8,18 @@
   };
   var sillProjection = 35;
   var sillExtension = (width) => Math.min(25, width * 0.1);
+  function windowHeadFlashing(op, wall, trim) {
+    const start = Math.max(wall.start, op.start - trim - 8);
+    const end = Math.min(wall.end, op.end + trim + 8);
+    const top = Math.min(op.top + trim + 12, wall.top(start), wall.top(end));
+    return {
+      start,
+      end,
+      top,
+      visible: end > start && top >= op.top + trim + 10,
+      clipped: start > op.start - trim - 8 || end < op.end + trim + 8
+    };
+  }
   function windowProfile(op, wallThickness) {
     const size = Math.min(op.end - op.start, op.top - op.bottom);
     const gap = Math.min(12, size * 0.08);
@@ -85,11 +97,10 @@
     for (const u of [sillA, sillB]) {
       draw([[u, setBack, c], [u, -sillProjection, drip], [u, -sillProjection, drip + lip], [u, setBack, c + lip]], "#83989b", "end-dam");
     }
-    const headA = Math.max(wall.start, a - trim - 8), headB = Math.min(wall.end, b + trim + 8);
-    const head = Math.min(d + trim + 12, wall.top(headB));
-    if (headB > headA && head >= d + trim + 10) {
-      draw([[headA, 0, head], [headB, 0, head], [headB, -sillProjection, head - 3], [headA, -sillProjection, head - 3]], "#bccacc", "head");
-      rect(headA, headB, head - 10, head - 3, -sillProjection, "#76898e", "head");
+    const head = windowHeadFlashing(op, wall, trim);
+    if (head.visible) {
+      draw([[head.start, 0, head.top], [head.end, 0, head.top], [head.end, -sillProjection, head.top - 3], [head.start, -sillProjection, head.top - 3]], "#bccacc", "head");
+      rect(head.start, head.end, head.top - 10, head.top - 3, -sillProjection, "#76898e", "head");
     }
   }
 
@@ -2864,6 +2875,15 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         return surround.some(([left, right, bottom, top2, projection]) => flashing.left <= right && flashing.right >= left && flashing.bottom - slope * projection <= top2 && flashing.top >= bottom);
       });
       $("flashing-warning").textContent = touching.length ? `Warning: the standing flashing (st\xE5ndskiva) or its apron touches or overlaps the existing ${touching.map((window2) => houseWindows[window2.key].label.toLowerCase().replace(" house", "")).join(", ")} or its surround. Adjust the roof or window layout and consult a roofer.` : "";
+      const windowWarnings = windowSides.flatMap((side) => {
+        const wall = side === "front" ? { start: 0, end: v.width, top: () => v.frontWallHeight } : { start: 0, end: v.length, top: (u) => rear - slope * (u - planRecession) };
+        const head = windowHeadFlashing(windows[side], wall, v.trimWidth);
+        const issues = [];
+        if (!head.visible) issues.push("no room for the schematic head flashing");
+        if (head.clipped) issues.push("head flashing or casing is clipped at the wall edge");
+        return issues.length ? [`${side} window: ${issues.join("; ")}`] : [];
+      });
+      $("window-flashing-warning").textContent = windowWarnings.length ? `Warning: ${windowWarnings.join(". ")}. Adjust the opening, trim or roof; have the full weatherproofing detail designed by a professional.` : "";
       bom.update(latest, true);
       updateDrawings();
       $("area").textContent = `${fmt(v.width * v.length / 1e6)} m\xB2`;
