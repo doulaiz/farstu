@@ -600,6 +600,7 @@ try {
     edit('houseBaseRecession',270);
     checkSpans([[-1000,400],[2400,3800]],[[0,400],[2400,2800]]);
     edit('houseBaseRecession',500);
+    edit('footing-layout','3x2');
     field('toggle-ground').click();
     const floor = doc.querySelector('.house-entry-floor');
     const piers = [...doc.querySelectorAll('.pier')];
@@ -711,7 +712,7 @@ try {
       for (const roof of ['tiles','rafters','none']) {
         change(field('roof-display'),roof);
         for (const footings of ['3x2','0x0']) {
-          change(field('footing-layout'),footings);
+          edit('footing-layout',footings);
           const before = snapshot();
           field('toggle-ground').click();
           assert(!doc.querySelector('.ground-plane'),'Ground remained visible');
@@ -1138,16 +1139,16 @@ try {
       field('show-designer').click();
     }
     await load(true);
-    verify(3,2,251,400);
+    verify(0,0,251,400);
     change(field('footing-layout'),'2x3');
     edit('footingDiameter',403);
     edit('footingDepth',900);
     await load();
     verify(2,3,403,900);
     field('settings').reset();
-    verify(3,2,251,400);
+    verify(0,0,251,400);
     await load();
-    verify(3,2,251,400);
+    verify(0,0,251,400);
   });
 
   await check('No-pier layout persists and removes piers from all views and sheets',async () => {
