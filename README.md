@@ -61,6 +61,8 @@ Select a drawing in the toolbar or on the sheet. Zoom and pan with the controls,
 | **A-3 Fasadritningar** | Three affected elevations with roof heights and existing/proposed grade | 1:100 |
 | **A-4 Sektionsritning & konstruktionsdetaljer** | Section, frost-depth comparison and schematic house-connection and pier details | 1:50 / 1:20 |
 
+The existing house roof is schematic; the front elevation assumes its ridge runs parallel to the façade.
+
 1. Set the address, property ID, drawn-by name, orientation, boundary distances from slab edges, house dimensions, ground offsets relative to finished floor (FG), frost depth and snow load under **Site & Permit Details**. Blank measurements use the displayed assumptions; blank ground offsets follow the Designer slab depth, while entered offsets remain independent.
 2. Before submitting, use the **KONTROLLERAS** clouds and **Komplettering** notes to identify what still needs verification. Replace the schematic site plan with the municipality's required base map and confirm the applicable permit route and area rules. The 4.5 m and 15 m² warnings are not approvals or evidence of neighbour consent.
 3. Choose **Download All Sheets as PDF** to print all four sheets, regardless of which is selected. In the browser dialog, choose **Save as PDF**, **A3 landscape**, **100% / actual size**, and turn off headers and footers. Check the printed scale bar. **Download All Sheets as SVG** downloads four separate A3 SVG files; allow multiple downloads if the browser asks.

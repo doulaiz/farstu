@@ -1496,6 +1496,34 @@ try {
     assert(!doc.body.classList.contains('printing-permit'), 'Print view was not cleaned up');
   });
 
+  await check('Front elevation shows the existing roof along its ridge as a rectangle', async () => {
+    await load(true);
+    field('show-drawings').click();
+    const front = () => doc.querySelector('[data-sheet="A-3"] [data-layer="WALLS_EXISTING"] [data-zoom-view="A-3-clip-0"]');
+    const verify = (ridge, grade) => {
+      const wall = front().querySelector('rect[fill="#f0f0ef"]');
+      const roof = front().querySelector('rect[stroke-dasharray="2 1"]');
+      assert(roof && !front().querySelector('polyline[stroke-dasharray="2 1"]'), 'Existing roof is not rectangular');
+      near(Number(roof.getAttribute('x')), Number(wall.getAttribute('x')), 'Roof left edge');
+      near(Number(roof.getAttribute('width')), Number(wall.getAttribute('width')), 'Roof width');
+      near(Number(roof.getAttribute('y')) + Number(roof.getAttribute('height')), Number(wall.getAttribute('y')), 'Roof eaves');
+      const ground = -Number(field('slabThickness').value) + Number(field('slabDepth').value);
+      near(Number(roof.getAttribute('height')), (grade + ridge - ground - Number(field('houseWallHeight').value)) / 100,
+        'Roof height at 1:100');
+    };
+    verify(6500, -Number(field('slabThickness').value) + Number(field('slabDepth').value));
+    field('show-permit-dialog').click();
+    const form = field('permit-form');
+    form.elements.ridge.value = '7500';
+    form.elements.existingGrade.value = '100';
+    form.requestSubmit();
+    verify(7500, 100);
+    field('show-permit-dialog').click();
+    form.elements.ridge.value = '3000';
+    form.requestSubmit();
+    assert(!front().querySelector('rect[stroke-dasharray="2 1"]'), 'Roof should not extend below the wall top');
+  });
+
   await check('Site settings persist, escape titles and flag assumptions and threshold crossings', async () => {
     await load(true);
     field('show-drawings').click();

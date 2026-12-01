@@ -239,7 +239,7 @@ export function elevations(m, site, date) {
     front.rect(existing, m.houseA, baseTop, m.houseB - m.houseA, houseTop - baseTop, 'fill="#f0f0ef"');
     if (m.houseBaseHeight) front.rect(existing, m.houseA, m.groundLevel, m.houseB - m.houseA, m.houseBaseHeight, gray);
     if (ridge > houseTop) {
-      front.poly(existing, [[m.houseA, houseTop], [(m.houseA + m.houseB) / 2, ridge], [m.houseB, houseTop]], dashed);
+      front.rect(existing, m.houseA, houseTop, m.houseB - m.houseA, ridge - houseTop, dashed);
     }
     for (const { left, right, sill, head } of m.houseOpenings) {
       front.rect(existing, left, sill, right - left, head - sill, glass);
