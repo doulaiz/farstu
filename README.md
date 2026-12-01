@@ -33,7 +33,7 @@ Start with the existing house, then size the porch. Lengths use whole millimetre
 
 Use the drawing controls to inspect your design:
 
-- **3D, Front, Left, Right and Top view** show different projections. Drag the 3D view or focus it and use the arrow keys to orbit around the porch. X points toward the left side, Y away from the house, and Z upward. The house wall is hidden when the camera is behind it; the slab and piers are hidden when the camera is underground. In 3D, the existing entry is schematic: its opening height follows the porch door, limited by the house wall height.
+- **3D, Front, Left, Right and Top view** show different projections. Drag the 3D view or focus it and use the arrow keys to orbit around the porch. The axis indicator points X toward the left side, Y away from the house, and Z upward. The house wall and downspout are hidden when the camera is behind the house; the slab and piers are hidden when the camera is underground. View buttons animate toward the selected projection, unless reduced motion is enabled. The 3D entry is schematic: its opening height follows the porch door, limited by the house wall height.
 - **Top view** shows the existing wall up to 1 m beyond either side of the slab, limited by the house wall, and the configured entry. Its two stair runs each have two schematic 250 mm deep treads; verify actual dimensions and requirements. The slab meets the basement face, while the upper wall projects by the recession. The green roof footprint extends from the façade to the front overhang; flashing and gutter are hidden. The 900 mm deep hedge band is schematic.
 - **Property line** is a schematic Designer overlay. Set its distance from the façade under Existing house. It appears in 3D, Top and side views, but it does not set the boundary distances on the A-1 site plan.
 - **Roof display** switches between the covering, rafters and a hidden roof. **Wall layers** exposes the build-up or timber without changing the estimate.
@@ -122,7 +122,7 @@ Static HTML, CSS and JavaScript, with SVG drawings and browser storage. There is
 
 esbuild bundles ES modules into a classic script so the app also works directly from disk. The generated bundle is checked in; do not edit it by hand.
 
-Geometry uses slab-local coordinates: x across the front, y away from the house and z above the slab. Ground level is at the slab bottom plus its configured depth below ground. The slab starts at the basement face, or the façade if there is no concrete base. With a base, the upper façade and roof's rear support are forward by the basement recession. The roof ends at the slab front plus the configured overhang. House measurements are converted from the fixed house origin. Shared framing calculations feed drawings and estimates.
+Geometry uses slab-local coordinates: x from the door side to the window side, y away from the house and z above the slab. The displayed X axis points in the opposite direction, toward the door side. Ground level is at the slab bottom plus its configured depth below ground. The slab starts at the basement face, or the façade if there is no concrete base. With a base, the upper façade and roof's rear support are forward by the basement recession. The roof ends at the slab front plus the configured overhang. House measurements are converted from the fixed house origin. Shared framing calculations feed drawings and estimates.
 
 ### Local setup and build
 
@@ -153,7 +153,7 @@ Run these browser suites **one at a time** and check the final `PASS` result. Ke
 
 | Local suite | Coverage |
 | --- | --- |
-| [Application](http://127.0.0.1:8000/tests/application.html) | Framing, flashing, validation, storage, quotes, interactions, and drawing scales, warnings and print setup. |
+| [Application](http://127.0.0.1:8000/tests/application.html) | Camera, framing, flashing, validation, storage, quotes, interactions, and drawing scales, warnings and print setup. |
 | [Roofing](http://127.0.0.1:8000/tests/roofing.html) | Roof geometry, views and schedules. |
 | [Door](http://127.0.0.1:8000/tests/door.html) | Glazing, animation, occlusion and persistence. |
 

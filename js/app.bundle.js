@@ -3286,8 +3286,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           at(outlet, L + 35, 35),
           at(outlet, L + 85, 15)
         ];
-        for (let i = 1; i < points.length; i++) line(points[i - 1], points[i], "downspout-outline");
-        for (let i = 1; i < points.length; i++) line(points[i - 1], points[i], "downspout");
+        if (!behindHouse) {
+          for (let i = 1; i < points.length; i++) line(points[i - 1], points[i], "downspout-outline");
+          for (let i = 1; i < points.length; i++) line(points[i - 1], points[i], "downspout");
+        }
         if (iso || front) {
           if (iso) face(
             [at(left, back, lip), at(right, back, lip), at(right, edge, lip), at(left, edge, lip)],

@@ -769,6 +769,51 @@ try {
       'Reset did not restore the default camera and visible foundation');
   });
 
+  await check('Downspout is hidden behind the house but remains in outside views',async () => {
+    await load(true);
+    const svg = field('drawing');
+    const downspout = () => doc.querySelectorAll('.downspout, .downspout-outline').length;
+    const orbit = (name,count) => {
+      for (let i=0;i<count;i++) svg.dispatchEvent(new win.KeyboardEvent('keydown',{
+        key:name,bubbles:true,cancelable:true
+      }));
+    };
+    for (const material of ['standingSeam','tiles']) {
+      change(field('roof-material'),material);
+      assert(downspout() === 8,'Outside 3D view is missing the downspout');
+      for (const [outward,back,count] of [['ArrowRight','ArrowLeft',15],['ArrowLeft','ArrowRight',22]]) {
+        orbit(outward,count);
+        assert(!doc.querySelector('.house-facade') && downspout() === 0 &&
+          doc.querySelector('.eave-gutter'), 'Downspout remained visible behind the house or gutter disappeared');
+        orbit(back,count);
+        assert(downspout() === 8,'Downspout did not return after orbiting outside');
+      }
+    }
+    for (const view of ['front','left','right']) {
+      doc.querySelector(`[data-view="${view}"]`).click();
+      assert(downspout() === 8,`Downspout disappeared from ${view} elevation`);
+    }
+  });
+
+  await check('Dragging the 3D view orbits until the pointer is released',async () => {
+    await load(true);
+    const svg = field('drawing');
+    const points = () => doc.querySelector('.slab-top').getAttribute('points');
+    const pointer = (type,x,y) => svg.dispatchEvent(new win.PointerEvent(type,{
+      bubbles:true,pointerId:1,isPrimary:true,button:0,clientX:x,clientY:y
+    }));
+    svg.setPointerCapture = () => {};
+    const initial = points();
+    pointer('pointerdown',100,100);
+    pointer('pointermove',140,120);
+    const rotated = points();
+    assert(rotated !== initial,'Dragging did not orbit the camera');
+    pointer('pointerup',140,120);
+    pointer('pointermove',180,140);
+    assert(points() === rotated,'Camera continued orbiting after the pointer was released');
+    assert(!field('image-zoom-dialog').open,'Dragging opened the enlarged preview');
+  });
+
   await check('View buttons animate the camera before restoring detailed elevations',async () => {
     await load(true);
     const svg = field('drawing');

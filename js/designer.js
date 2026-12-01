@@ -927,8 +927,10 @@ export function initDesigner() {
       const elbow = Math.max(0,bottom-200);
       const points = [at(outlet,y+55,bottom),at(outlet,y+55,elbow),
         at(outlet,L+35,Math.max(0,elbow-90)),at(outlet,L+35,35),at(outlet,L+85,15)];
-      for (let i=1;i<points.length;i++) line(points[i-1],points[i],'downspout-outline');
-      for (let i=1;i<points.length;i++) line(points[i-1],points[i],'downspout');
+      if (!behindHouse) {
+        for (let i=1;i<points.length;i++) line(points[i-1],points[i],'downspout-outline');
+        for (let i=1;i<points.length;i++) line(points[i-1],points[i],'downspout');
+      }
 
       if (iso || front) {
         if (iso) face([at(left,back,lip),at(right,back,lip),at(right,edge,lip),at(left,edge,lip)],
