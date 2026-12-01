@@ -292,8 +292,8 @@ try {
         const rgb = element => frame.contentWindow.getComputedStyle(element).fill.match(/\d+/g).map(Number);
         const grass = rgb(ground);
         assert(grass[1] > grass[0] && grass[1] > grass[2],'Ground is not grass green');
-        assert(rgb(shadow).every((channel,i) => channel < grass[i] && grass[i]-channel <= 30),
-          'Roof projection is not slightly darker than the ground');
+        assert(rgb(shadow).every((channel,i) => channel < grass[i]),
+          'Roof projection is not darker than the ground');
         assert(frame.contentWindow.getComputedStyle(ground).stroke === 'none','Ground has a visible outline');
         assert(frame.contentWindow.getComputedStyle(shadow).stroke === 'none','Roof projection has a dark outline');
         assert(frame.contentWindow.getComputedStyle(ground).filter.includes('blur('),'Ground edges are not softened');

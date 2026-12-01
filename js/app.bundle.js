@@ -3831,8 +3831,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }
       if (!groundHidden) {
         if (iso || plan) {
-          face(grade, "#a8c987", { class: "ground-plane" });
-          face(roofFootprint, "#94b575", { class: "roof-ground-projection" });
+          face(grade, "#c5dda6", { class: "ground-plane" });
+          face(roofFootprint, "#739c58", { class: "roof-ground-projection" });
           if (iso) propertyLine([gradeLeft, propertyY, slabBase], [gradeRight, propertyY, slabBase]);
         } else {
           if (front) line(frontAt(frontGradeLeft, slabBase), frontAt(frontGradeRight, slabBase), "ground-line");
