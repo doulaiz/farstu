@@ -1,2 +1,8 @@
-  :root { color-scheme: light; --ink:#192d29; --muted:#4b625b; --paper:#f5f6ef; --card:#fff; --line:#d7dfd7; --green:#245a47; --tint:#e7f2eb; }
-  :root { --cladding-hue:46; --house-color:hsl(var(--cladding-hue) 65% 78%); --porch-color:hsl(var(--cladding-hue) 65% 70%); --porch-base-color:hsl(var(--cladding-hue) 50% 62%); --tile-color:#aa6049; }
+  :root {
+    color-scheme:light;
+    --ink:#192d29; --muted:#4b625b; --paper:#f5f6ef; --card:#fff; --line:#d7dfd7;
+    --green:#245a47; --tint:#e7f2eb; --focus-ring:#287960; --drawing-background:#edf2eb;
+    --error-text:#872818; --error-background:#fff4ed;
+    --cladding-hue:46; --house-color:hsl(var(--cladding-hue) 65% 78%);
+    --porch-color:hsl(var(--cladding-hue) 65% 70%); --porch-base-color:hsl(var(--cladding-hue) 50% 62%); --tile-color:#aa6049;
+  }

@@ -18,16 +18,14 @@
   .layer-panel { margin-top:8px; padding:8px; background:var(--paper); border-radius:8px; }
   .layer-options { display:flex; flex-wrap:wrap; gap:8px 14px; margin-block:8px; }
   .roof-display { display:flex; align-items:center; gap:6px; }
-  :focus-visible { outline:2px solid #287960; outline-offset:3px; }
+  :focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
   .face { stroke:#364940; stroke-width:1.3; stroke-linejoin:round; }
-  .cladding-facet { stroke:none; }
+  .cladding-facet, .tile-facet { stroke:none; }
   .tile-joint { fill:none; stroke:#572b20; opacity:.55; stroke-width:.85; }
-  .tile-facet { stroke:none; }
   .verge-detail { display:block; width:100%; max-width:480px; height:auto; font:12px system-ui,sans-serif; }
   .roof-guidance-warning { color:#76501a; font-weight:700; }
   .roof-standing-seam { fill:none; stroke:#e3e7e5; stroke-width:1.7; }
-  .roof-eave-flashing, .roof-verge-flashing, .roof-abutment-flashing { stroke:#454b4d; stroke-width:.5; }
-  .roof-standing-flashing { stroke:#454b4d; stroke-width:.5; }
+  .roof-eave-flashing, .roof-verge-flashing, .roof-abutment-flashing, .roof-standing-flashing { stroke:#454b4d; stroke-width:.5; }
   .roof-standing-flashing-edge { stroke:#555b5c; stroke-width:2.5; }
   .roof-bargeboard, .roof-bargeboard-secondary, .roof-eave-fascia, .roof-underlayment-edge {
     fill:none; stroke-linecap:square; stroke-linejoin:round;
@@ -40,8 +38,8 @@
   .downspout { stroke:#fff; stroke-width:3.4; }
   .downspout-outline { stroke:#626c6e; stroke-width:5.1; }
   .pier { stroke:#5d5a78; }
-  .ground-plane { stroke:none; filter:blur(3px); }
-  .roof-ground-projection { stroke:none; }
+  .ground-plane, .roof-ground-projection { stroke:none; }
+  .ground-plane { filter:blur(3px); }
   .roof-ground-projection-edge { stroke:#739c58; stroke-width:3; stroke-linecap:butt; }
   .ground-line { stroke:#76866b; stroke-width:1.25; stroke-dasharray:6 4; }
   .property-line, .property-line-halo { stroke-dasharray:1 7; stroke-linecap:round; }
@@ -58,16 +56,19 @@
   .window-frame, .window-casing, .window-drip, .window-head {
     stroke:#505d58; stroke-width:.5; stroke-linejoin:round;
   }
-  .settings .fields select {
-    display:block; width:100%; min-height:36px; margin-top:3px; border:1px solid #bccbc1;
-    border-radius:7px; background:#f9fbf8; padding:5px 8px; color:var(--ink); font:inherit;
+  .settings .fields select, .door-handing select, .door-window select, .footing-layout select, input {
+    min-height:36px; border:1px solid #bccbc1; border-radius:7px; background:#f9fbf8; color:var(--ink); font:inherit;
   }
-  .settings .fields select[aria-invalid="true"] { border-color:#a0301f; background:#fff5ee; }
+  .settings .fields select, .door-handing select, .door-window select, .footing-layout select {
+    display:block; margin-top:3px; padding:5px 8px;
+  }
+  .settings .fields select { width:100%; }
+  .door-handing select, .door-window select, .footing-layout select { max-width:100%; }
   .lumber { stroke:#725132; stroke-width:.75; }
   .opening-guide { fill:none; stroke:#4d777f; stroke-width:1; stroke-dasharray:4 3; }
   #framing-summary { margin:4px 0; }
   .dim { stroke:#47665a; stroke-width:.95; }
-  .annotation, .dimension { fill:#264b3e; font:700 15px system-ui,sans-serif; paint-order:stroke; stroke:#edf2eb; stroke-width:4.25px; stroke-linejoin:round; }
+  .annotation, .dimension { fill:#264b3e; font:700 15px system-ui,sans-serif; paint-order:stroke; stroke:var(--drawing-background); stroke-width:4.25px; stroke-linejoin:round; }
   .dimension { font-size:17px; }
   .measurement-guides { pointer-events:none; font:650 13px system-ui,sans-serif; }
   .guide-arrow { fill:none; stroke:#8a3520; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
@@ -86,18 +87,19 @@
   .parameter-group { margin-top:8px; border:1px solid var(--line); border-radius:9px; }
   .parameter-group > summary { cursor:pointer; padding:9px 11px; color:var(--green); font-weight:750; }
   .parameter-group > summary:hover, .parameter-group[open] > summary { background:var(--tint); border-radius:8px; }
-  .parameter-group:has([aria-invalid="true"]) > summary { color:#872818; background:#fff4ed; }
+  .parameter-group:has([aria-invalid="true"]) > summary { color:var(--error-text); background:var(--error-background); }
   .parameter-body { padding:3px 8px 8px; }
   .parameter-section + .parameter-section { border-top:1px solid var(--line); }
   .parameter-section > summary { cursor:pointer; padding:8px 4px; font-size:13px; font-weight:700; }
   .parameter-section > summary:hover { color:var(--green); }
-  .parameter-section:has([aria-invalid="true"]) > summary { color:#872818; }
+  .parameter-section:has([aria-invalid="true"]) > summary { color:var(--error-text); }
   .parameter-content { padding:0 4px 8px; }
   .parameter-content > .hint:last-child { margin-bottom:0; }
   .fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 10px; }
   .window-table-scroll { max-width:100%; overflow-x:auto; }
-  .window-table { width:100%; min-width:280px; table-layout:fixed; border-collapse:collapse; font-size:11px; }
-  .window-table caption { text-align:left; font-weight:700; }
+  .window-table, .bom-table { width:100%; border-collapse:collapse; }
+  .window-table caption, .bom-table caption { text-align:left; font-weight:700; }
+  .window-table { min-width:280px; table-layout:fixed; font-size:11px; }
   .window-table th, .window-table td { padding:3px; text-align:left; vertical-align:middle; }
   .window-table th:first-child { width:64px; }
   .window-table input { width:100%; min-height:32px; padding:4px; font-size:12px; }
@@ -105,25 +107,24 @@
   label { display:block; font-size:12px; font-weight:650; }
   .door-handing, .door-window { margin-top:10px; }
   .footing-layout { margin-bottom:8px; }
-  .door-handing select, .door-window select, .footing-layout select { display:block; max-width:100%; min-height:36px; margin-top:3px; border:1px solid #bccbc1; border-radius:7px; background:#f9fbf8; padding:5px 8px; color:var(--ink); font:inherit; }
-  .footing-layout select[aria-invalid="true"] { border-color:#a0301f; background:#fff5ee; }
   button:disabled { opacity:.55; cursor:default; }
   .number { position:relative; display:block; margin-top:3px; }
   .unit { position:absolute; right:8px; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--muted); font-weight:500; }
-  input { width:100%; min-height:36px; border:1px solid #bccbc1; border-radius:7px; background:#f9fbf8; padding:5px 31px 5px 8px; color:var(--ink); font:inherit; font-size:14px; font-variant-numeric:tabular-nums; appearance:textfield; }
+  input { width:100%; padding:5px 31px 5px 8px; font-size:14px; font-variant-numeric:tabular-nums; appearance:textfield; }
   input::-webkit-inner-spin-button, input::-webkit-outer-spin-button { appearance:none; margin:0; }
+  .settings .fields select[aria-invalid="true"], .footing-layout select[aria-invalid="true"],
   input[aria-invalid="true"] { border-color:#a0301f; background:#fff5ee; }
   input[type="color"] { appearance:auto; padding:3px; margin-top:3px; cursor:pointer; }
-  .status { font-size:13px; color:#872818; background:#fff4ed; padding:8px 10px; border-radius:7px; }
+  .status { font-size:13px; color:var(--error-text); background:var(--error-background); padding:8px 10px; border-radius:7px; }
   .status:empty { display:none; }
   .bom-scroll { max-width:100%; overflow:auto; margin-block:12px; }
-  .bom-table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
-  .bom-table caption { text-align:left; font-weight:700; padding-bottom:6px; }
+  .bom-table { font-size:13px; font-variant-numeric:tabular-nums; }
+  .bom-table caption { padding-bottom:6px; }
   .bom-table th, .bom-table td { border:1px solid var(--line); padding:7px; text-align:left; vertical-align:top; }
   .bom-table thead { background:var(--tint); }
   .bom-table tbody tr:nth-child(even) { background:#f9fbf8; }
   .bom-table .numeric { text-align:right; white-space:nowrap; }
-  .bom-table .bom-flag { color:#872818; font-weight:700; }
+  .bom-table .bom-flag { color:var(--error-text); font-weight:700; }
   .bom-table a { color:var(--green); }
   .bom-table details { min-width:100px; }
   .bom-quote { display:flex; gap:4px; min-width:165px; }
