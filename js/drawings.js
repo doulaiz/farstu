@@ -25,14 +25,15 @@ function drawingModel(m, site) {
   const face = roofRearOffset(m), flashing = standingFlashing(m);
   const door = { start: face + m.offset, end: face + m.offset + m.doorWidth, bottom: 0, top: m.doorHeight };
   const entry = m.houseEntryOffset - m.slabOriginOffset;
+  const groundLevel = -m.slabThickness + (m.slabDepth ?? 0);
   return {
-    ...m, face, flashing, door, entry, roofTop: flashing.bottom - 2,
+    ...m, face, flashing, door, entry, groundLevel, roofTop: flashing.bottom - 2,
     roofFront: flashing.bottom - 2 - m.slope * (m.length + m.frontOverhang - face),
     area: m.width * m.length / 1e6,
     pier: pierLayout(m), pierBottom: -m.slabThickness - m.footingDepth,
     frostLevel: site.newGrade - site.frost,
     ridge: site.existingGrade + site.ridge,
-    tread: { x: -300, start: Math.max(0, door.start - 100), end: Math.min(m.length, door.end + 100), z: -m.slabThickness / 2 }
+    tread: { x: -300, start: Math.max(0, door.start - 100), end: Math.min(m.length, door.end + 100), z: groundLevel / 2 }
   };
 }
 
@@ -218,8 +219,8 @@ export function elevations(m, site, date) {
   const { width: w, length: l, face, door, windows, ridge } = m;
   const dir = orientation(site);
   const roof = `fill="${roofFill[m.roofFinish] || '#92989c'}"`;
-  const houseTop = m.houseWallHeight - m.slabThickness;
-  const baseTop = m.houseBaseHeight - m.slabThickness;
+  const houseTop = m.houseWallHeight + m.groundLevel;
+  const baseTop = m.houseBaseHeight + m.groundLevel;
   const min = Math.min(m.houseA, -m.doorSideOverhang), max = Math.max(m.houseB, w + m.rightOverhang);
   const front = s.view(203 - (min + max) / 200, 125, 100);
   const frontMin = Math.min(site.existingGrade, site.newGrade,
@@ -236,7 +237,7 @@ export function elevations(m, site, date) {
   s.scaleBar(350, 34, 100, 5000);
   s.viewport('Fasad / front', 13, 39, 394, 112, () => {
     front.rect(existing, m.houseA, baseTop, m.houseB - m.houseA, houseTop - baseTop, 'fill="#f0f0ef"');
-    if (m.houseBaseHeight) front.rect(existing, m.houseA, -m.slabThickness, m.houseB - m.houseA, m.houseBaseHeight, gray);
+    if (m.houseBaseHeight) front.rect(existing, m.houseA, m.groundLevel, m.houseB - m.houseA, m.houseBaseHeight, gray);
     if (ridge > houseTop) {
       front.poly(existing, [[m.houseA, houseTop], [(m.houseA + m.houseB) / 2, ridge], [m.houseB, houseTop]], dashed);
     }
@@ -244,7 +245,7 @@ export function elevations(m, site, date) {
       front.rect(existing, left, sill, right - left, head - sill, glass);
     }
     if (m.houseBaseHeight) for (const { left, right, sill, head } of m.basementOpenings) {
-      front.rect(existing, left, sill - m.slabThickness, right - left, head - sill, glass);
+      front.rect(existing, left, sill + m.groundLevel, right - left, head - sill, glass);
     }
     piersInElevation(front, m, m.pier.columns, m.frostLevel);
     front.rect(structure, 0, -m.slabThickness, w, m.slabThickness, gray);
@@ -261,7 +262,7 @@ export function elevations(m, site, date) {
     const span = (a, b) => [Math.min(sign * a, sign * b), b - a];
     const a = Math.min(sign * -850, sign * (e + 700)), b = Math.max(sign * -850, sign * (e + 700));
     s.viewport(east ? 'Fasad / right' : 'Fasad / door side', east ? 207 : 13, 156.5, 191, 63.5, () => {
-      v.poly(existing, [[0, -m.slabThickness], [0, baseTop], [sign * face, baseTop], [sign * face, houseTop]]);
+      v.poly(existing, [[0, m.groundLevel], [0, baseTop], [sign * face, baseTop], [sign * face, houseTop]]);
       piersInElevation(v, m, m.pier.rows.map(y => sign * y), m.frostLevel);
       const [slabStart, slabWidth] = span(0, l);
       v.rect(structure, slabStart, -m.slabThickness, slabWidth, m.slabThickness, gray);
@@ -274,7 +275,7 @@ export function elevations(m, site, date) {
       else {
         v.rect(structure, start, 0, width, op.top, 'fill="#e1e4dc"');
         if (m.doorWindow !== 'none') v.rect(structure, start + width * .23, op.top * .49, width * .54, op.top * .39, glass);
-        v.rect(structure, treadSide(m.tread, sign), -m.slabThickness, m.tread.end - m.tread.start, m.slabThickness / 2, gray);
+        v.rect(structure, treadSide(m.tread, sign), m.groundLevel, m.tread.end - m.tread.start, m.tread.z - m.groundLevel, gray);
       }
       groundLines(v, site, a, b);
       v.vertical(0, m.roofFront, sign * e, east ? -5 : 6, `Takfot ${level(m.roofFront)}`);
@@ -354,9 +355,9 @@ export function section(m, site, date) {
   s.heading(14, 35, 'A–A  Sektion genom farstu och husanslutning  /  1:50');
   s.scaleBar(14, 41, 50, 2000);
   s.viewport('Section A–A', 12, 47, 190, 148, () => {
-    const baseTop = m.houseBaseHeight - m.slabThickness;
-    const wallTop = m.houseWallHeight - m.slabThickness;
-    if (m.houseBaseHeight > 0) v.rect(existing, -400, -m.slabThickness, 400, m.houseBaseHeight, gray);
+    const baseTop = m.houseBaseHeight + m.groundLevel;
+    const wallTop = m.houseWallHeight + m.groundLevel;
+    if (m.houseBaseHeight > 0) v.rect(existing, -400, m.groundLevel, 400, m.houseBaseHeight, gray);
     v.rect(existing, -400, baseTop, 400 + m.face, wallTop - baseTop, gray);
     v.rect(structure, 0, -m.slabThickness, m.length, m.slabThickness, s.hatch);
     const window = m.windows.front;
@@ -393,7 +394,7 @@ export function section(m, site, date) {
     'Räcke ej modellerat. Verifiera fallhöjd och krav; 1 100 mm är ett kontrollmått där tillämpligt.',
     'Fastställ gällande byggregler med kommunen (BBR/EKS där tillämpligt); trä enligt SS-EN 1995.'
   ]);
-  if (Math.max(m.flashing.top, m.houseWallHeight - m.slabThickness) > 5200 ||
+  if (Math.max(m.flashing.top, m.houseWallHeight + m.groundLevel) > 5200 ||
       (m.pier.columns.length && Math.min(m.frostLevel, m.pierBottom) < -2050) ||
       m.slope * 610 > 180 || m.flashingHeight + m.rafterDepth * Math.hypot(1, m.slope) > 1150) {
     s.note(213, 209, ['Geometri utanför ritfält kapas; angivna skalor bibehålls.'], 2.55);
@@ -404,7 +405,7 @@ export function section(m, site, date) {
 const sheets = [sitePlan, floorPlan, elevations, section];
 
 export function compileDrawings(model, values = {}, date = new Date().toLocaleDateString('sv-SE')) {
-  const site = permitSettings(values, model.slabThickness);
+  const site = permitSettings(values, model.slabThickness, model.slabDepth);
   const drawing = drawingModel(model, site);
   return sheets.map((generate, i) => ({ id: `A-${i + 1}`, svg: generate(drawing, site, date) }));
 }

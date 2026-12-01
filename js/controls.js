@@ -114,7 +114,8 @@ export function createControls($) {
 
   addFields('slab', [
     ['width', 'Slab width', 2800, 1200, 'mm', 6000, 1], ['length', 'Slab length', 2200, 1200, 'mm', 6000, 1],
-    ['slabThickness', 'Slab thickness', 140, 80, 'mm', 400, 1]
+    ['slabThickness', 'Slab thickness', 140, 80, 'mm', 400, 1],
+    ['slabDepth', 'Slab bottom depth below ground', 1, 1, 'mm', 399, 1]
   ]);
   addFields('footings', [
     stockSize('footingDiameter','Pier diameter',251,[150,190,251,302,403]),

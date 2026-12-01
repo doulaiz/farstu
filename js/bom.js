@@ -10,7 +10,7 @@ const roles = {
 function takeoff(model) {
   const {width, length, wallThickness, studWidth, studDepth, studSpacing, frontWallHeight, rear, slope,
     windows, offset, doorWidth, doorHeight, rafterWidth, rafterDepth, rafterSpacing,
-    roofWidth, doorSideOverhang, slabThickness, claddingSpacing, baseBoardWidth, coverBoardWidth} = model;
+    roofWidth, doorSideOverhang, slabThickness, slabDepth = 0, claddingSpacing, baseBoardWidth, coverBoardWidth} = model;
   const factor = Math.hypot(1,slope);
   const groups = new Map();
   function add(role, family, width, depth, length) {
@@ -36,7 +36,7 @@ function takeoff(model) {
       add(roles[kind],'frame',studWidth,studDepth,cut);
     }
 
-    const drip = Math.max(0,200-slabThickness);
+    const drip = Math.max(0,200-slabThickness+slabDepth);
     for (const [layer,role,stockWidth,depth] of [
       ['base','Base cladding boards',baseBoardWidth,22],
       ['cover','Cover cladding boards',coverBoardWidth,22],

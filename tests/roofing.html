@@ -286,7 +286,7 @@ try {
           for (let i=0;i<4;i++) {
             close(covering[i][0],footprint[i][0]);
             close(covering[i][1],footprint[i][1]-
-              ((i<2 ? rearHeight : eaveHeight)+depth+slabThickness)*scale);
+              ((i<2 ? rearHeight : eaveHeight)+depth+slabThickness-Number(field('slabDepth').value))*scale);
           }
         }
         const rgb = element => frame.contentWindow.getComputedStyle(element).fill.match(/\d+/g).map(Number);

@@ -231,7 +231,7 @@ export function createDrawingsView($) {
     updateZoomLevel();
   });
   $('show-permit-dialog').addEventListener('click', () => {
-    const site = permitSettings(values, model?.slabThickness);
+    const site = permitSettings(values, model?.slabThickness, model?.slabDepth);
     for (const { spec, input } of fields) {
       const assumed = site.defaults.includes(spec.key);
       input.value = assumed ? '' : site[spec.key];

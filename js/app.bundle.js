@@ -376,7 +376,8 @@
     addFields("slab", [
       ["width", "Slab width", 2800, 1200, "mm", 6e3, 1],
       ["length", "Slab length", 2200, 1200, "mm", 6e3, 1],
-      ["slabThickness", "Slab thickness", 140, 80, "mm", 400, 1]
+      ["slabThickness", "Slab thickness", 140, 80, "mm", 400, 1],
+      ["slabDepth", "Slab bottom depth below ground", 1, 1, "mm", 399, 1]
     ]);
     addFields("footings", [
       stockSize("footingDiameter", "Pier diameter", 251, [150, 190, 251, 302, 403]),
@@ -637,6 +638,7 @@
       roofWidth,
       doorSideOverhang,
       slabThickness,
+      slabDepth = 0,
       claddingSpacing,
       baseBoardWidth,
       coverBoardWidth
@@ -664,7 +666,7 @@
         const cut = kind === "stud" ? Math.max(height(a), height(b)) : high(a) === top(a) && high(b) === top(b) && kind === "wall-plate" ? Math.hypot(b - a, top(b) - top(a)) : b - a;
         add(roles[kind], "frame", studWidth, studDepth, cut);
       }
-      const drip = Math.max(0, 200 - slabThickness);
+      const drip = Math.max(0, 200 - slabThickness + slabDepth);
       for (const [layer, role, stockWidth, depth] of [
         ["base", "Base cladding boards", baseBoardWidth, 22],
         ["cover", "Cover cladding boards", coverBoardWidth, 22],
@@ -1154,7 +1156,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     { key: "frost", label: "Frost depth (mm below new grade)", initial: 1100, min: 0, max: 4e3 },
     { key: "snow", label: "Ground snow load (kN/m\xB2; default G\xF6teborg)", initial: 1.5, min: 0, max: 15, step: 0.1 }
   ];
-  function permitSettings(values = {}, slabThickness = 140) {
+  function permitSettings(values = {}, slabThickness = 140, slabDepth = 0) {
     const defaults = [];
     const settings = {};
     for (const { key, initial, min, max, maxLength, options } of permitFields) {
@@ -1167,7 +1169,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       } else if (typeof value === "number" && Number.isFinite(value) && value >= min && value <= max) {
         settings[key] = value;
       } else {
-        settings[key] = key === "existingGrade" || key === "newGrade" ? -slabThickness : initial;
+        settings[key] = key === "existingGrade" || key === "newGrade" ? -slabThickness + slabDepth : initial;
         defaults.push(key);
       }
     }
@@ -1212,12 +1214,14 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const face = roofRearOffset(m), flashing = standingFlashing(m);
     const door = { start: face + m.offset, end: face + m.offset + m.doorWidth, bottom: 0, top: m.doorHeight };
     const entry = m.houseEntryOffset - m.slabOriginOffset;
+    const groundLevel = -m.slabThickness + (m.slabDepth ?? 0);
     return {
       ...m,
       face,
       flashing,
       door,
       entry,
+      groundLevel,
       roofTop: flashing.bottom - 2,
       roofFront: flashing.bottom - 2 - m.slope * (m.length + m.frontOverhang - face),
       area: m.width * m.length / 1e6,
@@ -1225,7 +1229,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       pierBottom: -m.slabThickness - m.footingDepth,
       frostLevel: site.newGrade - site.frost,
       ridge: site.existingGrade + site.ridge,
-      tread: { x: -300, start: Math.max(0, door.start - 100), end: Math.min(m.length, door.end + 100), z: -m.slabThickness / 2 }
+      tread: { x: -300, start: Math.max(0, door.start - 100), end: Math.min(m.length, door.end + 100), z: groundLevel / 2 }
     };
   }
   function sitePlan(m, site, date) {
@@ -1407,8 +1411,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const { width: w, length: l, face, door, windows, ridge } = m;
     const dir = orientation(site);
     const roof = `fill="${roofFill[m.roofFinish] || "#92989c"}"`;
-    const houseTop = m.houseWallHeight - m.slabThickness;
-    const baseTop = m.houseBaseHeight - m.slabThickness;
+    const houseTop = m.houseWallHeight + m.groundLevel;
+    const baseTop = m.houseBaseHeight + m.groundLevel;
     const min = Math.min(m.houseA, -m.doorSideOverhang), max = Math.max(m.houseB, w + m.rightOverhang);
     const front = s.view(203 - (min + max) / 200, 125, 100);
     const frontMin = Math.min(
@@ -1427,7 +1431,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     s.scaleBar(350, 34, 100, 5e3);
     s.viewport("Fasad / front", 13, 39, 394, 112, () => {
       front.rect(existing, m.houseA, baseTop, m.houseB - m.houseA, houseTop - baseTop, 'fill="#f0f0ef"');
-      if (m.houseBaseHeight) front.rect(existing, m.houseA, -m.slabThickness, m.houseB - m.houseA, m.houseBaseHeight, gray);
+      if (m.houseBaseHeight) front.rect(existing, m.houseA, m.groundLevel, m.houseB - m.houseA, m.houseBaseHeight, gray);
       if (ridge > houseTop) {
         front.poly(existing, [[m.houseA, houseTop], [(m.houseA + m.houseB) / 2, ridge], [m.houseB, houseTop]], dashed);
       }
@@ -1435,7 +1439,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         front.rect(existing, left, sill, right - left, head - sill, glass);
       }
       if (m.houseBaseHeight) for (const { left, right, sill, head } of m.basementOpenings) {
-        front.rect(existing, left, sill - m.slabThickness, right - left, head - sill, glass);
+        front.rect(existing, left, sill + m.groundLevel, right - left, head - sill, glass);
       }
       piersInElevation(front, m, m.pier.columns, m.frostLevel);
       front.rect(structure, 0, -m.slabThickness, w, m.slabThickness, gray);
@@ -1452,7 +1456,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const span = (a2, b2) => [Math.min(sign * a2, sign * b2), b2 - a2];
       const a = Math.min(sign * -850, sign * (e + 700)), b = Math.max(sign * -850, sign * (e + 700));
       s.viewport(east ? "Fasad / right" : "Fasad / door side", east ? 207 : 13, 156.5, 191, 63.5, () => {
-        v.poly(existing, [[0, -m.slabThickness], [0, baseTop], [sign * face, baseTop], [sign * face, houseTop]]);
+        v.poly(existing, [[0, m.groundLevel], [0, baseTop], [sign * face, baseTop], [sign * face, houseTop]]);
         piersInElevation(v, m, m.pier.rows.map((y) => sign * y), m.frostLevel);
         const [slabStart, slabWidth] = span(0, l);
         v.rect(structure, slabStart, -m.slabThickness, slabWidth, m.slabThickness, gray);
@@ -1465,7 +1469,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         else {
           v.rect(structure, start, 0, width, op.top, 'fill="#e1e4dc"');
           if (m.doorWindow !== "none") v.rect(structure, start + width * 0.23, op.top * 0.49, width * 0.54, op.top * 0.39, glass);
-          v.rect(structure, treadSide(m.tread, sign), -m.slabThickness, m.tread.end - m.tread.start, m.slabThickness / 2, gray);
+          v.rect(structure, treadSide(m.tread, sign), m.groundLevel, m.tread.end - m.tread.start, m.tread.z - m.groundLevel, gray);
         }
         groundLines(v, site, a, b);
         v.vertical(0, m.roofFront, sign * e, east ? -5 : 6, `Takfot ${level(m.roofFront)}`);
@@ -1543,9 +1547,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     s.heading(14, 35, "A\u2013A  Sektion genom farstu och husanslutning  /  1:50");
     s.scaleBar(14, 41, 50, 2e3);
     s.viewport("Section A\u2013A", 12, 47, 190, 148, () => {
-      const baseTop = m.houseBaseHeight - m.slabThickness;
-      const wallTop = m.houseWallHeight - m.slabThickness;
-      if (m.houseBaseHeight > 0) v.rect(existing, -400, -m.slabThickness, 400, m.houseBaseHeight, gray);
+      const baseTop = m.houseBaseHeight + m.groundLevel;
+      const wallTop = m.houseWallHeight + m.groundLevel;
+      if (m.houseBaseHeight > 0) v.rect(existing, -400, m.groundLevel, 400, m.houseBaseHeight, gray);
       v.rect(existing, -400, baseTop, 400 + m.face, wallTop - baseTop, gray);
       v.rect(structure, 0, -m.slabThickness, m.length, m.slabThickness, s.hatch);
       const window2 = m.windows.front;
@@ -1581,14 +1585,14 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       "R\xE4cke ej modellerat. Verifiera fallh\xF6jd och krav; 1 100 mm \xE4r ett kontrollm\xE5tt d\xE4r till\xE4mpligt.",
       "Fastst\xE4ll g\xE4llande byggregler med kommunen (BBR/EKS d\xE4r till\xE4mpligt); tr\xE4 enligt SS-EN 1995."
     ]);
-    if (Math.max(m.flashing.top, m.houseWallHeight - m.slabThickness) > 5200 || m.pier.columns.length && Math.min(m.frostLevel, m.pierBottom) < -2050 || m.slope * 610 > 180 || m.flashingHeight + m.rafterDepth * Math.hypot(1, m.slope) > 1150) {
+    if (Math.max(m.flashing.top, m.houseWallHeight + m.groundLevel) > 5200 || m.pier.columns.length && Math.min(m.frostLevel, m.pierBottom) < -2050 || m.slope * 610 > 180 || m.flashingHeight + m.rafterDepth * Math.hypot(1, m.slope) > 1150) {
       s.note(213, 209, ["Geometri utanf\xF6r ritf\xE4lt kapas; angivna skalor bibeh\xE5lls."], 2.55);
     }
     return s.svg();
   }
   var sheets = [sitePlan, floorPlan, elevations, section];
   function compileDrawings(model, values = {}, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE")) {
-    const site = permitSettings(values, model.slabThickness);
+    const site = permitSettings(values, model.slabThickness, model.slabDepth);
     const drawing = drawingModel(model, site);
     return sheets.map((generate, i) => ({ id: `A-${i + 1}`, svg: generate(drawing, site, date) }));
   }
@@ -1848,7 +1852,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       updateZoomLevel();
     });
     $("show-permit-dialog").addEventListener("click", () => {
-      const site = permitSettings(values, model?.slabThickness);
+      const site = permitSettings(values, model?.slabThickness, model?.slabDepth);
       for (const { spec, input } of fields) {
         const assumed = site.defaults.includes(spec.key);
         input.value = assumed ? "" : site[spec.key];
@@ -2372,6 +2376,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     let migratedHouseReference = false;
     let addedHouseWindows = false;
     let migratedWindowClearances = false;
+    let addedSlabDepth = false;
     let roundedMillimetres = false;
     function restoreSettings(saved2) {
       if (!saved2 || saved2.version !== 1 || !saved2.fields || !saved2.layers) return false;
@@ -2432,6 +2437,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         savedFields.houseEntryOffset = String(Math.round(Math.max(left, Math.min(right, centre2))));
       }
       if (savedFields.propertyLineDistance === void 0) savedFields.propertyLineDistance = savedFields.hedgeDistance;
+      if (savedFields.slabDepth === void 0) {
+        savedFields.slabDepth = fields.slabDepth.dataset.initial;
+        addedSlabDepth = true;
+      }
       for (const side of windowSides) {
         if (savedFields[side + "Left"] !== void 0) continue;
         const anchor = saved2.anchors?.[side];
@@ -2635,6 +2644,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (v.houseBaseHeight + 1 > v.houseWallHeight) {
         flag("The concrete base must end below the top of the existing house wall.", "houseBaseHeight", "houseWallHeight");
       }
+      if (v.slabDepth >= v.slabThickness) {
+        flag(
+          "Slab bottom depth must be less than the slab thickness so that the slab remains above ground.",
+          "slabDepth",
+          "slabThickness"
+        );
+      }
       if (v.houseBaseBoardThickness + v.houseCoverBoardThickness > v.wallThickness + planRecession) {
         flag(
           "The existing house cladding is thicker than the wall shown in Top view.",
@@ -2720,7 +2736,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const houseOpenings = Object.keys(houseWindows).map((key) => {
         const left = key === "houseLeft" ? origin : key === "houseRight" ? origin + v.houseLeftWidth + v.houseWindowGap : origin + v[key + "Offset"] - v[key + "Width"] / 2;
         const right = left + v[key + "Width"];
-        const sill = v[key + "Sill"] - v.slabThickness;
+        const sill = v[key + "Sill"] - v.slabThickness + v.slabDepth;
         const head = sill + v[key + "Height"];
         if (left < houseA || right > houseB) {
           flag(
@@ -2731,7 +2747,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             key === "houseRight" ? "houseWindowGap" : key + "Offset"
           );
         }
-        if (head > v.houseWallHeight - v.slabThickness) {
+        if (head > v.houseWallHeight - v.slabThickness + v.slabDepth) {
           flag(`${houseWindows[key].label} extends above the house wall.`, "houseWallHeight", key + "Height", key + "Sill");
         }
         return { key, left, right, sill, head };
@@ -2790,7 +2806,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (output) output.textContent = millimetres.format((opening.left + opening.right) / 2 - origin);
       }
       const flashing = standingFlashing(latest);
-      const top = v.houseWallHeight - v.slabThickness;
+      const top = v.houseWallHeight - v.slabThickness + v.slabDepth;
       const touching = houseOpenings.filter((window2) => {
         const extension = sillExtension(window2.right - window2.left);
         const fall = Math.min(16, (window2.head - window2.sill) * 0.1);
@@ -2811,7 +2827,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       $("rear").textContent = mm3(rear);
       $("rise").textContent = mm3(slope * (v.length - planRecession));
       const footingSummary = noPiers ? "No piers; foundation design must be verified." : `${footingColumns * footingRows} piers (${footingColumns} \xD7 ${footingRows}): ${mm3(v.footingDiameter)} diameter by ${mm3(v.footingDepth)} deep below the slab.`;
-      $("assembly").textContent = `Slab: ${mm3(v.slabThickness)} thick. Walls: ${mm3(v.wallThickness)} thick. ${footingSummary}`;
+      $("assembly").textContent = `Slab: ${mm3(v.slabThickness)} thick, bottom ${mm3(v.slabDepth)} below ground. Walls: ${mm3(v.wallThickness)} thick. ${footingSummary}`;
       render();
       return true;
     }
@@ -2828,6 +2844,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         doorSideOverhang,
         rightOverhang,
         slabThickness,
+        slabDepth,
         wallThickness: T,
         footingColumns,
         footingRows,
@@ -2905,7 +2922,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const dimension2 = (a, b, gap, text) => dims.push({ a, b, gap, text });
       const ground = (x, y) => [x, y, 0];
       const roofLeft = -doorSideOverhang, roofRight = roofLeft + roofWidth;
-      const houseWallHeight = houseHeightAboveGround - slabThickness;
+      const groundLevel = -slabThickness + slabDepth;
+      const houseWallHeight = houseHeightAboveGround + groundLevel;
       const housePlanRecession = roofRearOffset(latest);
       const houseAt = (x, z) => [x, housePlanRecession, z];
       const houseBaseAt = (x, z) => [x, 0, z];
@@ -2923,8 +2941,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const frontAt = (x, z) => [x, L, z];
       const sideAt = (x) => (y, z) => [x, y, z];
       const slabBase = -slabThickness;
-      const roofFootprint = roof.map(([x, y]) => [x, y, slabBase]);
-      const houseBaseTop = slabBase + houseBaseHeight;
+      const roofFootprint = roof.map(([x, y]) => [x, y, groundLevel]);
+      const houseBaseTop = groundLevel + houseBaseHeight;
       const houseBaseColor = "#d5d5d5";
       const entryCentre = houseEntryOffset - slabOriginOffset;
       const entryLeft = entryCentre - houseEntryWidth / 2, entryRight = entryCentre + houseEntryWidth / 2;
@@ -2944,10 +2962,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const frontGradeRight = Math.max(W, roofRight) + gradeMargin;
       const gradeEnd = Math.max(L + F, iso || !groundHidden ? propertyY : 0, plan ? topHedgeCentre + hedgeHalfDepth : 0) + gradeMargin;
       const grade = [
-        [gradeLeft, 0, slabBase],
-        [gradeRight, 0, slabBase],
-        [gradeRight, gradeEnd, slabBase],
-        [gradeLeft, gradeEnd, slabBase]
+        [gradeLeft, 0, groundLevel],
+        [gradeRight, 0, groundLevel],
+        [gradeRight, gradeEnd, groundLevel],
+        [gradeLeft, gradeEnd, groundLevel]
       ];
       const door = { start: housePlanRecession + offset, end: housePlanRecession + offset + doorWidth, bottom: 0, top: doorHeight };
       const rtl = doorHanding.value === "rtl";
@@ -3182,18 +3200,19 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
       }
       function foundation(at, end, slabColor) {
-        face([at(0, slabBase), at(end, slabBase), at(end, 0), at(0, 0)], slabColor, { class: "face slab-edge" });
+        const bottom = groundHidden ? slabBase : groundLevel;
+        face([at(0, bottom), at(end, bottom), at(end, 0), at(0, 0)], slabColor, { class: "face slab-edge" });
       }
       function drawEntryStep() {
         if (view === "right") return;
         const a = Math.max(0, door.start - 100), b = Math.min(L, door.end + 100);
-        const tread = slabBase / 2, outer2 = -300;
+        const tread = groundLevel / 2, outer2 = -300;
         const top = [[outer2, a, tread], [outer2, b, tread], [0, b, tread], [0, a, tread]];
         if (iso || view === "left") {
-          face([[outer2, a, slabBase], [outer2, b, slabBase], top[1], top[0]], "#9ba59a", { class: "face step-riser" });
+          face([[outer2, a, groundLevel], [outer2, b, groundLevel], top[1], top[0]], "#9ba59a", { class: "face step-riser" });
         }
         if (iso || front) {
-          face([[outer2, b, slabBase], [0, b, slabBase], top[2], top[1]], "#9ba59a", { class: "face step-riser" });
+          face([[outer2, b, groundLevel], [0, b, groundLevel], top[2], top[1]], "#9ba59a", { class: "face step-riser" });
         }
         if (iso || plan) face(top, "#b98d61", { class: "face step-tread" });
       }
@@ -3470,7 +3489,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           );
         }
         if (houseBaseHeight > 0) {
-          houseSurface(houseBaseAt, slabBase, houseBaseTop, houseBaseColor, "face house-concrete-base");
+          houseSurface(houseBaseAt, groundLevel, houseBaseTop, houseBaseColor, "face house-concrete-base");
           if (houseBaseRecession > 0) {
             const spans = iso && houseBaseTop >= 0 && houseBaseTop < entryHead ? [[houseA, entryLeft], [entryRight, houseB]] : [[houseA, houseB]];
             for (const [left, right] of spans) if (left < right) {
@@ -3487,18 +3506,18 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             }
             face(
               [
-                houseBaseAt(houseA, slabBase),
+                houseBaseAt(houseA, groundLevel),
                 houseBaseAt(houseA, houseBaseTop),
                 houseAt(houseA, houseBaseTop),
-                houseAt(houseA, slabBase)
+                houseAt(houseA, groundLevel)
               ],
               "#b9bbb2",
               { class: "face house-base-return" }
             );
             face(
               [
-                houseBaseAt(houseB, slabBase),
-                houseAt(houseB, slabBase),
+                houseBaseAt(houseB, groundLevel),
+                houseAt(houseB, groundLevel),
                 houseAt(houseB, houseBaseTop),
                 houseBaseAt(houseB, houseBaseTop)
               ],
@@ -3527,8 +3546,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               {
                 start: w.left,
                 end: w.right,
-                bottom: slabBase + w.sill,
-                top: slabBase + w.head
+                bottom: groundLevel + w.sill,
+                top: groundLevel + w.head
               },
               facade,
               { key: w.key, pattern: "cross", thickness: 145, trim: 0, flashing: false }
@@ -3551,10 +3570,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const x = which === "left" ? 0 : W;
         const at = (y, z) => [x, y, z];
         const foundationTop = Math.min(0, houseBaseTop);
-        if (foundationTop > slabBase) {
+        const foundationBottom = groundHidden ? slabBase : groundLevel;
+        if (foundationTop > foundationBottom) {
           face([
-            at(0, slabBase),
-            at(housePlanRecession, slabBase),
+            at(0, foundationBottom),
+            at(housePlanRecession, foundationBottom),
             at(housePlanRecession, foundationTop),
             at(0, foundationTop)
           ], "#8e9b92", { class: "face side-wall-basement-junction", "data-layer": "cover" });
@@ -3573,7 +3593,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           );
         }
         line(
-          at(0, slabBase),
+          at(0, foundationBottom),
           at(0, houseBaseTop),
           "face",
           { "data-layer": "cover" }
@@ -3621,7 +3641,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           const end = isSide ? length - depth : length;
           const strip = wallStrip(at2, 0, end, top, 0, [op]);
           const cladding = key === "cover" || key === "base";
-          const low = cladding ? Math.max(0, slabBase + 200) : 0;
+          const low = cladding ? Math.max(0, groundLevel + 200) : 0;
           const high = top(0);
           const paint = (a, b, l, h, fill = wallColour[key], part = "wall-layer", alpha = 1) => strip(a, b, l, h, fill, part, alpha, key);
           if (cladding || key === "counter") {
@@ -3755,7 +3775,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         partWindow(Math.max(0, opening.start - extension), Math.min(end, opening.end + extension), -sillProjection, 0, "#aebec1", "sill");
       }
       function drawHedge() {
-        const points = (profile) => profile.map(([offset2, height]) => [0, topHedgeCentre + offset2 * hedgeHalfDepth, slabBase + hedgeHeight * height]);
+        const points = (profile) => profile.map(([offset2, height]) => [0, topHedgeCentre + offset2 * hedgeHalfDepth, groundLevel + hedgeHeight * height]);
         face(points([
           [-1, 0],
           [-1, 0.89],
@@ -3789,7 +3809,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       function drawHedgePlanting() {
         const plantScale = 1.2;
         const plant = (centre2, profile, colour, kind) => face(
-          profile.map(([offset2, height]) => [0, topHedgeCentre - hedgeHalfDepth - centre2 + offset2 * plantScale, slabBase + height * plantScale]),
+          profile.map(([offset2, height]) => [0, topHedgeCentre - hedgeHalfDepth - centre2 + offset2 * plantScale, groundLevel + height * plantScale]),
           colour,
           { class: `hedge-plant ${kind}` }
         );
@@ -3833,10 +3853,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (iso || plan) {
           face(grade, "#c5dda6", { class: "ground-plane" });
           face(roofFootprint, "#739c58", { class: "roof-ground-projection" });
-          if (iso) propertyLine([gradeLeft, propertyY, slabBase], [gradeRight, propertyY, slabBase]);
+          if (iso) propertyLine([gradeLeft, propertyY, groundLevel], [gradeRight, propertyY, groundLevel]);
         } else {
-          if (front) line(frontAt(frontGradeLeft, slabBase), frontAt(frontGradeRight, slabBase), "ground-line");
-          else line([0, 0, slabBase], [0, sideGradeEnd, slabBase], "ground-line");
+          if (front) line(frontAt(frontGradeLeft, groundLevel), frontAt(frontGradeRight, groundLevel), "ground-line");
+          else line([0, 0, groundLevel], [0, sideGradeEnd, groundLevel], "ground-line");
           line(roofFootprint[0], roofFootprint[front ? 1 : 3], "roof-ground-projection-edge");
         }
       }
@@ -3939,7 +3959,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           foundation(frontAt, W, "#aab4aa");
           drawWall(frontSection, W, frontTop, windows.front, "front");
           if (front) {
-            const baseline = groundHidden && pierColumns.length ? footingBase : slabBase;
+            const baseline = groundHidden ? pierColumns.length ? footingBase : slabBase : groundLevel;
             dimension2(frontAt(0, baseline), frontAt(W, baseline), [0, 38], mm3(W));
           }
         }
@@ -3947,15 +3967,15 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           if (!iso) {
             if (houseBaseHeight > 0) {
               line(
-                [0, 0, slabBase],
+                [0, 0, groundLevel],
                 [0, 0, houseBaseTop],
                 "house-concrete-base",
                 { stroke: houseBaseColor, "stroke-width": 2.5 }
               );
               if (houseBaseRecession > 0) {
                 line(
-                  [0, 0, slabBase],
-                  [0, housePlanRecession, slabBase],
+                  [0, 0, groundLevel],
+                  [0, housePlanRecession, groundLevel],
                   "house-concrete-base",
                   { stroke: houseBaseColor, "stroke-width": 2.5 }
                 );
@@ -4008,14 +4028,15 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (front) dimension2(frontAt(0, 0), frontAt(0, H), [-43, 0], mm3(H));
       }
       if (sideElevation) {
-        propertyLine([0, propertyY, slabBase], [0, propertyY, slabBase + Math.max(2e3, hedgeHeight + 250)]);
+        propertyLine([0, propertyY, groundLevel], [0, propertyY, groundLevel + Math.max(2e3, hedgeHeight + 250)]);
       } else if (front || plan && !groundHidden) {
-        propertyLine([roofLeft - gradeMargin, propertyY, slabBase], [roofRight + gradeMargin, propertyY, slabBase]);
+        propertyLine([roofLeft - gradeMargin, propertyY, groundLevel], [roofRight + gradeMargin, propertyY, groundLevel]);
       }
       const bounds = [...shapes.flatMap(([, points]) => points), ...roof];
+      if (iso) bounds.push([0, 0, slabBase], [W, 0, slabBase], [W, L, slabBase], [0, L, slabBase]);
       if (iso || plan) bounds.push(...grade);
-      else if (front) bounds.push(frontAt(frontGradeLeft, slabBase), frontAt(frontGradeRight, slabBase));
-      else bounds.push([0, sideGradeEnd, slabBase]);
+      else if (front) bounds.push(frontAt(frontGradeLeft, groundLevel), frontAt(frontGradeRight, groundLevel));
+      else bounds.push([0, sideGradeEnd, groundLevel]);
       if (!plan && pierColumns.length) bounds.push([0, 0, footingBase], [W, L, footingBase], [0, L, footingBase]);
       if (doorVisible) {
         for (let i = 0; i <= 24; i++) {
@@ -4057,7 +4078,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             return [
               m("width", "Slab width", [0, L, 0], [W, L, 0], iso || front || plan, W, [0, 16]),
               m("length", "Slab length", [0, 0, 0], [0, L, 0], !front, L, plan ? [-15, 0] : [0, 28]),
-              m("slabThickness", "Slab thickness", [0, L, slabBase], [0, L, 0], !plan, slabThickness, [-16, 0])
+              m("slabThickness", "Slab thickness", [0, L, slabBase], [0, L, 0], !plan, slabThickness, [-16, 0]),
+              m("slabDepth", "Slab bottom depth", [0, L, slabBase], [0, L, groundLevel], !plan, slabDepth, [16, 0])
             ];
           case "footings":
             return !pierColumns.length ? [] : [
@@ -4233,11 +4255,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
                 [0, 20]
               ),
               m("houseWallWidth", "House wall width", houseAt(houseA, houseWallHeight), houseAt(houseB, houseWallHeight), onFacade),
-              m("houseWallHeight", "House wall height", houseAt(houseB, slabBase), houseAt(houseB, houseWallHeight), onFacade, houseHeightAboveGround, [15, 0]),
+              m("houseWallHeight", "House wall height", houseAt(houseB, groundLevel), houseAt(houseB, houseWallHeight), onFacade, houseHeightAboveGround, [15, 0]),
               m(
                 "houseBaseHeight",
                 "Concrete base height",
-                houseBaseAt(houseA, slabBase),
+                houseBaseAt(houseA, groundLevel),
                 houseBaseAt(houseA, houseBaseTop),
                 onFacade,
                 houseBaseHeight,
@@ -4287,8 +4309,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               m(
                 "hedgeDistance",
                 "Distance from house",
-                [0, housePlanRecession, slabBase],
-                [0, topHedgeCentre, slabBase],
+                [0, housePlanRecession, groundLevel],
+                [0, topHedgeCentre, groundLevel],
                 sideElevation || plan,
                 hedgeDistance,
                 plan ? [-15, 0] : [0, 17]
@@ -4296,8 +4318,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               m(
                 "hedgeHeight",
                 "Hedge height",
-                [0, topHedgeCentre, slabBase],
-                [0, topHedgeCentre, slabBase + hedgeHeight],
+                [0, topHedgeCentre, groundLevel],
+                [0, topHedgeCentre, groundLevel + hedgeHeight],
                 sideElevation,
                 hedgeHeight,
                 side === "left" ? [20, 0] : [-20, 0]
@@ -4308,8 +4330,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               m(
                 "propertyLineDistance",
                 "Property line from house",
-                [0, housePlanRecession, slabBase],
-                [0, propertyY, slabBase],
+                [0, housePlanRecession, groundLevel],
+                [0, propertyY, groundLevel],
                 sideElevation || plan,
                 propertyLineDistance,
                 plan ? [-15, 0] : [0, 17]
@@ -4319,12 +4341,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             const basement = basementOpenings.find((w2) => w2.key === section2);
             if (basement) {
               const centre2 = (basement.left + basement.right) / 2;
-              const sill = slabBase + basement.sill, head = slabBase + basement.head;
+              const sill = groundLevel + basement.sill, head = groundLevel + basement.head;
               return [
                 m(section2 + "Width", "Window width", houseBaseAt(basement.left, head), houseBaseAt(basement.right, head), onFacade),
                 m(section2 + "Height", "Window height", houseBaseAt(basement.left, sill), houseBaseAt(basement.left, head), onFacade, void 0, [-12, 0]),
                 m(section2 + "Offset", "Centre from origin", houseBaseAt(-slabOriginOffset, sill), houseBaseAt(centre2, sill), onFacade, void 0, [0, 13]),
-                m(section2 + "Sill", "Sill height", houseBaseAt(basement.right, slabBase), houseBaseAt(basement.right, sill), onFacade, void 0, [13, 0])
+                m(section2 + "Sill", "Sill height", houseBaseAt(basement.right, groundLevel), houseBaseAt(basement.right, sill), onFacade, void 0, [13, 0])
               ];
             }
             const w = houseOpenings.find((w2) => w2.key === section2);
@@ -4342,7 +4364,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
                 void 0,
                 [0, 13]
               )] : [],
-              m(section2 + "Sill", "Sill height", houseAt(w.right, slabBase), houseAt(w.right, w.sill), onFacade, void 0, [13, 0])
+              m(section2 + "Sill", "Sill height", houseAt(w.right, groundLevel), houseAt(w.right, w.sill), onFacade, void 0, [13, 0])
             ];
           }
         }
@@ -4691,7 +4713,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         storageStatus.textContent = "Saved settings are incompatible; defaults were loaded.";
         update();
       }
-    } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances)) {
+    } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth)) {
       const notices = [];
       if (adjustedStockSizes.length) notices.push(`Saved dimensions adjusted to listed stock sizes: ${adjustedStockSizes.map((key) => `${key} = ${fields[key].value} mm`).join(", ")}. Review these changes before ordering.`);
       if (adjustedRoofSettings) notices.push("Saved roof settings were migrated to total roof width and door-side overhang, or adjusted to the selected tile module and pitch-dependent batten gauge.");
@@ -4699,6 +4721,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (migratedHouseReference) notices.push("Saved house and slab positions were converted to the left-window origin.");
       if (addedHouseWindows) notices.push("Four additional house and basement windows were added with assumed measurements. Review their sizes and positions.");
       if (migratedWindowClearances) notices.push("Porch windows now use left and bottom clearances; former centred positions were rounded to whole millimetres.");
+      if (addedSlabDepth) notices.push("Slab bottom depth was set to 1 mm below ground; review the ground level.");
       if (roundedMillimetres) notices.push("Saved dimensions were rounded to whole millimetres. Review the updated layout.");
       storageStatus.textContent = [...notices, storageStatus.textContent].filter(Boolean).join(" ");
     }

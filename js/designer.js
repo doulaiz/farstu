@@ -122,6 +122,7 @@ export function initDesigner() {
   let migratedHouseReference = false;
   let addedHouseWindows = false;
   let migratedWindowClearances = false;
+  let addedSlabDepth = false;
   let roundedMillimetres = false;
   function restoreSettings(saved) {
     if (!saved || saved.version !== 1 || !saved.fields ||
@@ -189,6 +190,10 @@ export function initDesigner() {
       savedFields.houseEntryOffset = String(Math.round(Math.max(left,Math.min(right,centre))));
     }
     if (savedFields.propertyLineDistance === undefined) savedFields.propertyLineDistance = savedFields.hedgeDistance;
+    if (savedFields.slabDepth === undefined) {
+      savedFields.slabDepth = fields.slabDepth.dataset.initial;
+      addedSlabDepth = true;
+    }
     for (const side of windowSides) {
       if (savedFields[side+'Left'] !== undefined) continue;
       const anchor = saved.anchors?.[side];
@@ -393,6 +398,10 @@ export function initDesigner() {
     if (v.houseBaseHeight + 1 > v.houseWallHeight) {
       flag('The concrete base must end below the top of the existing house wall.', 'houseBaseHeight', 'houseWallHeight');
     }
+    if (v.slabDepth >= v.slabThickness) {
+      flag('Slab bottom depth must be less than the slab thickness so that the slab remains above ground.',
+        'slabDepth','slabThickness');
+    }
     if (v.houseBaseBoardThickness+v.houseCoverBoardThickness > v.wallThickness+planRecession) {
       flag('The existing house cladding is thicker than the wall shown in Top view.',
         'houseBaseBoardThickness','houseCoverBoardThickness','wallThickness','houseBaseRecession','houseBaseHeight');
@@ -461,13 +470,13 @@ export function initDesigner() {
         : key === 'houseRight' ? origin+v.houseLeftWidth+v.houseWindowGap
         : origin+v[key+'Offset']-v[key+'Width']/2;
       const right = left+v[key + 'Width'];
-      const sill = v[key + 'Sill']-v.slabThickness;
+      const sill = v[key + 'Sill']-v.slabThickness+v.slabDepth;
       const head = sill+v[key + 'Height'];
       if (left < houseA || right > houseB) {
         flag(`${houseWindows[key].label} extends beyond the sides of the house wall.`,
           'houseWallLeft','houseWallWidth',key+'Width',key === 'houseRight' ? 'houseWindowGap' : key+'Offset');
       }
-      if (head > v.houseWallHeight-v.slabThickness) {
+      if (head > v.houseWallHeight-v.slabThickness+v.slabDepth) {
         flag(`${houseWindows[key].label} extends above the house wall.`, 'houseWallHeight', key + 'Height', key + 'Sill');
       }
       return { key, left, right, sill, head };
@@ -517,7 +526,7 @@ export function initDesigner() {
       if (output) output.textContent = millimetres.format((opening.left+opening.right)/2-origin);
     }
     const flashing = standingFlashing(latest);
-    const top = v.houseWallHeight-v.slabThickness;
+    const top = v.houseWallHeight-v.slabThickness+v.slabDepth;
     const touching = houseOpenings.filter(window => {
       const extension = sillExtension(window.right-window.left);
       const fall = Math.min(16,(window.head-window.sill)*.1);
@@ -543,7 +552,7 @@ export function initDesigner() {
     $('rise').textContent = mm(slope * (v.length-planRecession));
     const footingSummary = noPiers ? 'No piers; foundation design must be verified.'
       : `${footingColumns * footingRows} piers (${footingColumns} × ${footingRows}): ${mm(v.footingDiameter)} diameter by ${mm(v.footingDepth)} deep below the slab.`;
-    $('assembly').textContent = `Slab: ${mm(v.slabThickness)} thick. Walls: ${mm(v.wallThickness)} thick. ${footingSummary}`;
+    $('assembly').textContent = `Slab: ${mm(v.slabThickness)} thick, bottom ${mm(v.slabDepth)} below ground. Walls: ${mm(v.wallThickness)} thick. ${footingSummary}`;
     render();
     return true;
   }
@@ -552,7 +561,7 @@ export function initDesigner() {
     if (!latest) return;
     const { width: W, length: L, frontWallHeight: H, rear: R, eave: E, frontOverhang: F,
       roofWidth, doorSideOverhang, rightOverhang,
-      slabThickness, wallThickness: T, footingColumns, footingRows, footingDiameter, footingDepth, claddingSpacing, baseBoardWidth, coverBoardWidth,
+      slabThickness, slabDepth, wallThickness: T, footingColumns, footingRows, footingDiameter, footingDepth, claddingSpacing, baseBoardWidth, coverBoardWidth,
       windows, houseOpenings, basementOpenings, houseA, houseB, houseWallHeight: houseHeightAboveGround,
       houseBaseHeight, houseBaseRecession, slabOriginOffset,
       houseBaseBoardWidth, houseBaseBoardThickness, houseCoverBoardWidth, houseCoverBoardThickness,
@@ -598,7 +607,8 @@ export function initDesigner() {
     const dimension = (a, b, gap, text) => dims.push({ a, b, gap, text });
     const ground = (x,y) => [x,y,0];
     const roofLeft = -doorSideOverhang, roofRight = roofLeft+roofWidth;
-    const houseWallHeight = houseHeightAboveGround-slabThickness;
+    const groundLevel = -slabThickness+slabDepth;
+    const houseWallHeight = houseHeightAboveGround+groundLevel;
     const housePlanRecession = roofRearOffset(latest);
     const houseAt = (x,z) => [x,housePlanRecession,z];
     const houseBaseAt = (x,z) => [x,0,z];
@@ -612,8 +622,8 @@ export function initDesigner() {
     const frontAt = (x,z) => [x,L,z];
     const sideAt = (x) => (y,z) => [x,y,z];
     const slabBase = -slabThickness;
-    const roofFootprint = roof.map(([x,y]) => [x,y,slabBase]);
-    const houseBaseTop = slabBase + houseBaseHeight;
+    const roofFootprint = roof.map(([x,y]) => [x,y,groundLevel]);
+    const houseBaseTop = groundLevel + houseBaseHeight;
     const houseBaseColor = '#d5d5d5';
     const entryCentre = houseEntryOffset-slabOriginOffset;
     const entryLeft = entryCentre-houseEntryWidth/2, entryRight = entryCentre+houseEntryWidth/2;
@@ -633,8 +643,8 @@ export function initDesigner() {
     const frontGradeLeft = Math.min(0,roofLeft)-gradeMargin;
     const frontGradeRight = Math.max(W,roofRight)+gradeMargin;
     const gradeEnd = Math.max(L+F,iso || !groundHidden ? propertyY : 0,plan ? topHedgeCentre+hedgeHalfDepth : 0)+gradeMargin;
-    const grade = [[gradeLeft,0,slabBase],[gradeRight,0,slabBase],
-      [gradeRight,gradeEnd,slabBase],[gradeLeft,gradeEnd,slabBase]];
+    const grade = [[gradeLeft,0,groundLevel],[gradeRight,0,groundLevel],
+      [gradeRight,gradeEnd,groundLevel],[gradeLeft,gradeEnd,groundLevel]];
     const door = { start: housePlanRecession+offset, end: housePlanRecession+offset+doorWidth, bottom: 0, top: doorHeight };
     const rtl = doorHanding.value === 'rtl';
     const hingeY = rtl ? door.end : door.start;
@@ -861,19 +871,20 @@ export function initDesigner() {
     }
 
     function foundation(at, end, slabColor) {
-      face([at(0,slabBase),at(end,slabBase),at(end,0),at(0,0)], slabColor, {class:'face slab-edge'});
+      const bottom = groundHidden ? slabBase : groundLevel;
+      face([at(0,bottom),at(end,bottom),at(end,0),at(0,0)], slabColor, {class:'face slab-edge'});
     }
 
     function drawEntryStep() {
       if (view === 'right') return;
       const a = Math.max(0,door.start-100), b = Math.min(L,door.end+100);
-      const tread = slabBase/2, outer = -300;
+      const tread = groundLevel/2, outer = -300;
       const top = [[outer,a,tread],[outer,b,tread],[0,b,tread],[0,a,tread]];
       if (iso || view === 'left') {
-        face([[outer,a,slabBase],[outer,b,slabBase],top[1],top[0]],'#9ba59a',{class:'face step-riser'});
+        face([[outer,a,groundLevel],[outer,b,groundLevel],top[1],top[0]],'#9ba59a',{class:'face step-riser'});
       }
       if (iso || front) {
-        face([[outer,b,slabBase],[0,b,slabBase],top[2],top[1]],'#9ba59a',{class:'face step-riser'});
+        face([[outer,b,groundLevel],[0,b,groundLevel],top[2],top[1]],'#9ba59a',{class:'face step-riser'});
       }
       if (iso || plan) face(top,'#b98d61',{class:'face step-tread'});
     }
@@ -1097,7 +1108,7 @@ export function initDesigner() {
           '#cbd1ce',{class:'face house-entry-floor'});
       }
       if (houseBaseHeight > 0) {
-        houseSurface(houseBaseAt,slabBase,houseBaseTop,houseBaseColor,'face house-concrete-base');
+        houseSurface(houseBaseAt,groundLevel,houseBaseTop,houseBaseColor,'face house-concrete-base');
         if (houseBaseRecession > 0) {
           const spans = iso && houseBaseTop >= 0 && houseBaseTop < entryHead
             ? [[houseA,entryLeft],[entryRight,houseB]] : [[houseA,houseB]];
@@ -1106,10 +1117,10 @@ export function initDesigner() {
               houseAt(right,houseBaseTop),houseAt(left,houseBaseTop)],
             '#c5c6b8',{class:'face house-base-reveal'});
           }
-          face([houseBaseAt(houseA,slabBase),houseBaseAt(houseA,houseBaseTop),
-            houseAt(houseA,houseBaseTop),houseAt(houseA,slabBase)],
+          face([houseBaseAt(houseA,groundLevel),houseBaseAt(houseA,houseBaseTop),
+            houseAt(houseA,houseBaseTop),houseAt(houseA,groundLevel)],
           '#b9bbb2',{class:'face house-base-return'});
-          face([houseBaseAt(houseB,slabBase),houseAt(houseB,slabBase),
+          face([houseBaseAt(houseB,groundLevel),houseAt(houseB,groundLevel),
             houseAt(houseB,houseBaseTop),houseBaseAt(houseB,houseBaseTop)],
           '#b9bbb2',{class:'face house-base-return'});
         }
@@ -1121,7 +1132,7 @@ export function initDesigner() {
       if (houseBaseHeight > 0) {
         for (const w of basementOpenings) {
           drawWindow(houseWindowFace,baseSection,{start:w.left,end:w.right,
-            bottom:slabBase+w.sill,top:slabBase+w.head},facade,
+            bottom:groundLevel+w.sill,top:groundLevel+w.head},facade,
           {key:w.key,pattern:'cross',thickness:145,trim:0,flashing:false});
         }
       }
@@ -1138,9 +1149,10 @@ export function initDesigner() {
       const x = which === 'left' ? 0 : W;
       const at = (y,z) => [x,y,z];
       const foundationTop = Math.min(0,houseBaseTop);
-      if (foundationTop > slabBase) {
+      const foundationBottom = groundHidden ? slabBase : groundLevel;
+      if (foundationTop > foundationBottom) {
         face([
-          at(0,slabBase),at(housePlanRecession,slabBase),
+          at(0,foundationBottom),at(housePlanRecession,foundationBottom),
           at(housePlanRecession,foundationTop),at(0,foundationTop)
         ],'#8e9b92',{class:'face side-wall-basement-junction','data-layer':'cover'});
       }
@@ -1152,7 +1164,7 @@ export function initDesigner() {
         ],visible('cover') ? wallColour.cover : wallColour.studs,
         {class:'face side-wall-basement-junction','data-layer':visible('cover') ? 'cover' : 'studs'});
       }
-      line(at(0,slabBase),at(0,houseBaseTop),
+      line(at(0,foundationBottom),at(0,houseBaseTop),
         'face',{'data-layer':'cover'});
     }
 
@@ -1195,7 +1207,7 @@ export function initDesigner() {
         const end = isSide ? length-depth : length;
         const strip = wallStrip(at,0,end,top,0,[op]);
         const cladding = key === 'cover' || key === 'base';
-        const low = cladding ? Math.max(0,slabBase+200) : 0;
+        const low = cladding ? Math.max(0,groundLevel+200) : 0;
         const high = top(0);
         const paint = (a,b,l,h,fill = wallColour[key],part = 'wall-layer',alpha = 1) =>
           strip(a,b,l,h,fill,part,alpha,key);
@@ -1305,7 +1317,7 @@ export function initDesigner() {
 
     function drawHedge() {
       const points = (profile) => profile.map(([offset,height]) =>
-        [0,topHedgeCentre+offset*hedgeHalfDepth,slabBase+hedgeHeight*height]);
+        [0,topHedgeCentre+offset*hedgeHalfDepth,groundLevel+hedgeHeight*height]);
       face(points([
         [-1,0],[-1,.89],[-.97,.95],[-.88,.98],[-.62,.99],[-.4,.98],
         [-.2,1],[.18,1],[.42,.98],[.68,.99],[.89,.97],[.97,.94],[1,.88],[1,0]
@@ -1320,7 +1332,7 @@ export function initDesigner() {
       const plantScale = 1.2;
       const plant = (centre, profile, colour, kind) => face(
         profile.map(([offset,height]) =>
-          [0,topHedgeCentre-hedgeHalfDepth-centre+offset*plantScale,slabBase+height*plantScale]),
+          [0,topHedgeCentre-hedgeHalfDepth-centre+offset*plantScale,groundLevel+height*plantScale]),
         colour,{class:`hedge-plant ${kind}`});
       for (const [centre,size] of [[200,.85],[460,1]]) {
         for (const [reach,height,colour] of [
@@ -1351,10 +1363,10 @@ export function initDesigner() {
       if (iso || plan) {
         face(grade,'#c5dda6',{class:'ground-plane'});
         face(roofFootprint,'#739c58',{class:'roof-ground-projection'});
-        if (iso) propertyLine([gradeLeft,propertyY,slabBase],[gradeRight,propertyY,slabBase]);
+        if (iso) propertyLine([gradeLeft,propertyY,groundLevel],[gradeRight,propertyY,groundLevel]);
       } else {
-        if (front) line(frontAt(frontGradeLeft,slabBase),frontAt(frontGradeRight,slabBase),'ground-line');
-        else line([0,0,slabBase],[0,sideGradeEnd,slabBase],'ground-line');
+        if (front) line(frontAt(frontGradeLeft,groundLevel),frontAt(frontGradeRight,groundLevel),'ground-line');
+        else line([0,0,groundLevel],[0,sideGradeEnd,groundLevel],'ground-line');
         line(roofFootprint[0],roofFootprint[front ? 1 : 3],'roof-ground-projection-edge');
       }
     }
@@ -1441,17 +1453,17 @@ export function initDesigner() {
         foundation(frontAt,W,'#aab4aa');
         drawWall(frontSection,W,frontTop,windows.front,'front');
         if (front) {
-          const baseline = groundHidden && pierColumns.length ? footingBase : slabBase;
+          const baseline = groundHidden ? (pierColumns.length ? footingBase : slabBase) : groundLevel;
           dimension(frontAt(0,baseline),frontAt(W,baseline),[0,38],mm(W));
         }
       }
       if (iso || !front) {
         if (!iso) {
           if (houseBaseHeight > 0) {
-            line([0,0,slabBase],[0,0,houseBaseTop],
+            line([0,0,groundLevel],[0,0,houseBaseTop],
               'house-concrete-base',{stroke:houseBaseColor,'stroke-width':2.5});
             if (houseBaseRecession > 0) {
-              line([0,0,slabBase],[0,housePlanRecession,slabBase],
+              line([0,0,groundLevel],[0,housePlanRecession,groundLevel],
                 'house-concrete-base',{stroke:houseBaseColor,'stroke-width':2.5});
               line([0,0,houseBaseTop],[0,housePlanRecession,houseBaseTop],
                 'house-base-reveal',{stroke:'#858b81','stroke-width':1.7});
@@ -1495,15 +1507,16 @@ export function initDesigner() {
     }
 
     if (sideElevation) {
-      propertyLine([0,propertyY,slabBase],[0,propertyY,slabBase+Math.max(2000,hedgeHeight+250)]);
+      propertyLine([0,propertyY,groundLevel],[0,propertyY,groundLevel+Math.max(2000,hedgeHeight+250)]);
     } else if (front || (plan && !groundHidden)) {
-      propertyLine([roofLeft-gradeMargin,propertyY,slabBase],[roofRight+gradeMargin,propertyY,slabBase]);
+      propertyLine([roofLeft-gradeMargin,propertyY,groundLevel],[roofRight+gradeMargin,propertyY,groundLevel]);
     }
 
     const bounds = [...shapes.flatMap(([,points]) => points),...roof];
+    if (iso) bounds.push([0,0,slabBase],[W,0,slabBase],[W,L,slabBase],[0,L,slabBase]);
     if (iso || plan) bounds.push(...grade);
-    else if (front) bounds.push(frontAt(frontGradeLeft,slabBase),frontAt(frontGradeRight,slabBase));
-    else bounds.push([0,sideGradeEnd,slabBase]);
+    else if (front) bounds.push(frontAt(frontGradeLeft,groundLevel),frontAt(frontGradeRight,groundLevel));
+    else bounds.push([0,sideGradeEnd,groundLevel]);
     if (!plan && pierColumns.length) bounds.push([0,0,footingBase],[W,L,footingBase],[0,L,footingBase]);
     if (doorVisible) {
       for (let i=0;i<=24;i++) {
@@ -1545,7 +1558,8 @@ export function initDesigner() {
         case 'slab': return [
           m('width','Slab width',[0,L,0],[W,L,0],iso||front||plan, W,[0,16]),
           m('length','Slab length',[0,0,0],[0,L,0],!front,L,plan?[-15,0]:[0,28]),
-          m('slabThickness','Slab thickness',[0,L,slabBase],[0,L,0],!plan,slabThickness,[-16,0])
+          m('slabThickness','Slab thickness',[0,L,slabBase],[0,L,0],!plan,slabThickness,[-16,0]),
+          m('slabDepth','Slab bottom depth',[0,L,slabBase],[0,L,groundLevel],!plan,slabDepth,[16,0])
         ];
         case 'footings': return !pierColumns.length ? [] : [
           m('footingDiameter','Pier diameter',front||plan ? [x-pierRadius,y,slabBase] : [x,y-pierRadius,slabBase],
@@ -1646,8 +1660,8 @@ export function initDesigner() {
           m('houseWallLeft','Wall left edge from origin',houseAt(-slabOriginOffset,slabBase),houseAt(houseA,slabBase),
             onFacade,latest.houseWallLeft,[0,20]),
           m('houseWallWidth','House wall width',houseAt(houseA,houseWallHeight),houseAt(houseB,houseWallHeight),onFacade),
-          m('houseWallHeight','House wall height',houseAt(houseB,slabBase),houseAt(houseB,houseWallHeight),onFacade,houseHeightAboveGround,[15,0]),
-          m('houseBaseHeight','Concrete base height',houseBaseAt(houseA,slabBase),
+          m('houseWallHeight','House wall height',houseAt(houseB,groundLevel),houseAt(houseB,houseWallHeight),onFacade,houseHeightAboveGround,[15,0]),
+          m('houseBaseHeight','Concrete base height',houseBaseAt(houseA,groundLevel),
             houseBaseAt(houseA,houseBaseTop),onFacade,houseBaseHeight,[-15,0]),
           m('houseBaseBoardWidth','House base-board width',
             houseAt(houseA+claddingSpacing/2-houseBaseBoardWidth/2,houseBaseTop),
@@ -1673,26 +1687,26 @@ export function initDesigner() {
           ];
         }
         case 'hedge': return [
-          m('hedgeDistance','Distance from house',[0,housePlanRecession,slabBase],
-            [0,topHedgeCentre,slabBase],sideElevation||plan,hedgeDistance,
+          m('hedgeDistance','Distance from house',[0,housePlanRecession,groundLevel],
+            [0,topHedgeCentre,groundLevel],sideElevation||plan,hedgeDistance,
             plan?[-15,0]:[0,17]),
-          m('hedgeHeight','Hedge height',[0,topHedgeCentre,slabBase],
-            [0,topHedgeCentre,slabBase+hedgeHeight],sideElevation,hedgeHeight,side==='left'?[20,0]:[-20,0])
+          m('hedgeHeight','Hedge height',[0,topHedgeCentre,groundLevel],
+            [0,topHedgeCentre,groundLevel+hedgeHeight],sideElevation,hedgeHeight,side==='left'?[20,0]:[-20,0])
         ];
         case 'propertyLine': return [
-          m('propertyLineDistance','Property line from house',[0,housePlanRecession,slabBase],
-            [0,propertyY,slabBase],sideElevation||plan,propertyLineDistance,plan?[-15,0]:[0,17])
+          m('propertyLineDistance','Property line from house',[0,housePlanRecession,groundLevel],
+            [0,propertyY,groundLevel],sideElevation||plan,propertyLineDistance,plan?[-15,0]:[0,17])
         ];
         default: {
           const basement = basementOpenings.find(w => w.key===section);
           if (basement) {
             const centre = (basement.left+basement.right)/2;
-            const sill = slabBase+basement.sill, head = slabBase+basement.head;
+            const sill = groundLevel+basement.sill, head = groundLevel+basement.head;
             return [
               m(section+'Width','Window width',houseBaseAt(basement.left,head),houseBaseAt(basement.right,head),onFacade),
               m(section+'Height','Window height',houseBaseAt(basement.left,sill),houseBaseAt(basement.left,head),onFacade,undefined,[-12,0]),
               m(section+'Offset','Centre from origin',houseBaseAt(-slabOriginOffset,sill),houseBaseAt(centre,sill),onFacade,undefined,[0,13]),
-              m(section+'Sill','Sill height',houseBaseAt(basement.right,slabBase),houseBaseAt(basement.right,sill),onFacade,undefined,[13,0])
+              m(section+'Sill','Sill height',houseBaseAt(basement.right,groundLevel),houseBaseAt(basement.right,sill),onFacade,undefined,[13,0])
             ];
           }
           const w = houseOpenings.find(w => w.key===section);
@@ -1703,7 +1717,7 @@ export function initDesigner() {
             m(section+'Height','Window height',houseAt(w.left,w.sill),houseAt(w.left,w.head),onFacade,undefined,[-12,0]),
             ...(fields[section+'Offset'] ? [m(section+'Offset','Centre from origin',
               houseAt(-slabOriginOffset,w.sill),houseAt(c,w.sill),onFacade,undefined,[0,13])] : []),
-            m(section+'Sill','Sill height',houseAt(w.right,slabBase),houseAt(w.right,w.sill),onFacade,undefined,[13,0])
+            m(section+'Sill','Sill height',houseAt(w.right,groundLevel),houseAt(w.right,w.sill),onFacade,undefined,[13,0])
           ];
         }
       }
@@ -2031,7 +2045,7 @@ export function initDesigner() {
       storageStatus.textContent = 'Saved settings are incompatible; defaults were loaded.';
       update();
     }
-  } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances)) {
+  } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth)) {
     const notices = [];
     if (adjustedStockSizes.length) notices.push(`Saved dimensions adjusted to listed stock sizes: ${adjustedStockSizes.map(key => `${key} = ${fields[key].value} mm`).join(', ')}. Review these changes before ordering.`);
     if (adjustedRoofSettings) notices.push('Saved roof settings were migrated to total roof width and door-side overhang, or adjusted to the selected tile module and pitch-dependent batten gauge.');
@@ -2039,6 +2053,7 @@ export function initDesigner() {
     if (migratedHouseReference) notices.push('Saved house and slab positions were converted to the left-window origin.');
     if (addedHouseWindows) notices.push('Four additional house and basement windows were added with assumed measurements. Review their sizes and positions.');
     if (migratedWindowClearances) notices.push('Porch windows now use left and bottom clearances; former centred positions were rounded to whole millimetres.');
+    if (addedSlabDepth) notices.push('Slab bottom depth was set to 1 mm below ground; review the ground level.');
     if (roundedMillimetres) notices.push('Saved dimensions were rounded to whole millimetres. Review the updated layout.');
     storageStatus.textContent = [...notices,storageStatus.textContent].filter(Boolean).join(' ');
   }
