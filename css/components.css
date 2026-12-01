@@ -31,8 +31,8 @@
   .roof-bargeboard, .roof-bargeboard-secondary, .roof-eave-fascia, .roof-underlayment-edge {
     fill:none; stroke-linecap:square; stroke-linejoin:round;
   }
-  .roof-bargeboard { stroke:#765738; stroke-width:4.25; }
-  .roof-bargeboard-secondary { stroke:#a17b51; stroke-width:2.1; }
+  .roof-bargeboard { stroke-width:4.25; }
+  .roof-bargeboard-secondary { stroke-width:2.1; }
   .roof-eave-fascia { stroke:#705236; stroke-width:4.25; }
   .roof-underlayment-edge { stroke:#51473d; stroke-width:1.7; stroke-dasharray:5 2; }
   .downspout, .downspout-outline { stroke-linecap:round; }

@@ -1017,10 +1017,11 @@ export function initDesigner() {
           roofAt(x+rafterWidth,eave,-10),roofAt(x,eave,-10)
         ],'#c18a5f',{class:'face roof-rafter-tail'});
       }
-      line(roofAt(start,housePlanRecession,-15),roofAt(start,eave,-15),'roof-bargeboard');
-      line(roofAt(start+25,housePlanRecession,-18),roofAt(start+25,eave,-18),'roof-bargeboard-secondary');
-      line(roofAt(end,housePlanRecession,-15),roofAt(end,eave,-15),'roof-bargeboard');
-      line(roofAt(end-25,housePlanRecession,-18),roofAt(end-25,eave,-18),'roof-bargeboard-secondary');
+      const bargeboardColour = {stroke:trimColour.value};
+      line(roofAt(start,housePlanRecession,-15),roofAt(start,eave,-15),'roof-bargeboard',bargeboardColour);
+      line(roofAt(start+25,housePlanRecession,-18),roofAt(start+25,eave,-18),'roof-bargeboard-secondary',bargeboardColour);
+      line(roofAt(end,housePlanRecession,-15),roofAt(end,eave,-15),'roof-bargeboard',bargeboardColour);
+      line(roofAt(end-25,housePlanRecession,-18),roofAt(end-25,eave,-18),'roof-bargeboard-secondary',bargeboardColour);
       line(roofAt(start,eave,-15),roofAt(end,eave,-15),'roof-eave-fascia');
       line(roofAt(start,housePlanRecession,-20),roofAt(end,housePlanRecession,-20),'roof-underlayment-edge');
     }

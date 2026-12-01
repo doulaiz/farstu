@@ -1024,10 +1024,17 @@ try {
       'polygon[data-trim="door"], polygon[data-window="front"][data-window-part="casing"], polygon[data-window="right"][data-window-part="casing"]'
     )];
     const trimRows = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent === 'Opening trim');
+    const checkBargeboards = colour => {
+      const boards = [...field('drawing').querySelectorAll('.roof-bargeboard, .roof-bargeboard-secondary')];
+      assert(boards.length === 4 && boards.every(board => win.getComputedStyle(board).stroke === colour),
+        'Both bargeboards should match the shared trim colour');
+    };
+    checkBargeboards('rgb(245, 239, 225)');
     edit('trimWidth',145);
     edit('trim-colour','#bf4937');
     for (const view of ['3d','left','front','right','plan']) {
       doc.querySelector(`[data-view="${view}"]`).click();
+      if (view !== 'plan') checkBargeboards('rgb(191, 73, 55)');
       if (view === 'plan') {
         const lines = [...field('drawing').querySelectorAll('line.opening-trim')];
         assert(lines.length === 6 && lines.every(line => line.getAttribute('stroke') === '#bf4937'),
@@ -1047,6 +1054,7 @@ try {
     edit('trimWidth',0);
     doc.querySelector('[data-view="3d"]').click();
     assert(casings().length === 0,'Zero width left a door or window casing visible');
+    checkBargeboards('rgb(191, 73, 55)');
     field('show-bom').click();
     assert(trimRows().length === 0,'Zero width left trim in the lumber estimate');
     field('show-designer').click();
