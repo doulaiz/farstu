@@ -1932,6 +1932,9 @@ export function initDesigner() {
   }
 
   form.addEventListener('toggle', () => {
+    const focused = document.activeElement;
+    if (fields[focused.id] === focused && focused.closest('.parameter-group')?.open &&
+      focused.closest('.parameter-section')?.open) return;
     const section = activeSection();
     if (section !== guideSection) {
       guideSection = section;

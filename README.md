@@ -149,7 +149,7 @@ npx --yes http-server@14.1.1 . -a 127.0.0.1 -p 8000 -c-1
 
 This downloads the server tool if needed. Open [the local app](http://127.0.0.1:8000/index.html); stop the server with **Ctrl+C**.
 
-Run these browser suites **one at a time** and check the final `PASS` result:
+Run these browser suites **one at a time** and check the final `PASS` result. Keep the application test tab focused so its real focus interactions can run; it waits for focus if needed.
 
 | Local suite | Coverage |
 | --- | --- |

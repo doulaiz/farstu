@@ -4634,6 +4634,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (persistenceEnabled && settingsValid) persistSettings();
     }
     form.addEventListener("toggle", () => {
+      const focused = document.activeElement;
+      if (fields[focused.id] === focused && focused.closest(".parameter-group")?.open && focused.closest(".parameter-section")?.open) return;
       const section2 = activeSection();
       if (section2 !== guideSection) {
         guideSection = section2;
