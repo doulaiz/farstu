@@ -697,6 +697,34 @@ try {
     near(ground[1][0]-ground[0][0],facade[1][0]-facade[0][0],'3D ground and façade width');
   });
 
+  await check('3D ground toggle preserves house and slab position and scale',async () => {
+    await load(true);
+    doc.querySelector('[data-view="3d"]').click();
+    const snapshot = () => ['.house-facade','.house-entry-floor','.slab-top','.slab-edge']
+      .map(selector => {
+        const node = doc.querySelector(selector);
+        assert(node,`Missing ${selector}`);
+        return node.getAttribute('points');
+      });
+    for (const distance of [1500,20000]) {
+      edit('propertyLineDistance',distance);
+      for (const roof of ['tiles','rafters','none']) {
+        change(field('roof-display'),roof);
+        for (const footings of ['3x2','0x0']) {
+          change(field('footing-layout'),footings);
+          const before = snapshot();
+          field('toggle-ground').click();
+          assert(!doc.querySelector('.ground-plane'),'Ground remained visible');
+          assert(snapshot().every((points,i) => points === before[i]),
+            `3D drawing moved with ${distance} mm property distance, ${roof} roof and ${footings} piers`);
+          field('toggle-ground').click();
+          assert(doc.querySelector('.ground-plane'),'Ground was not restored');
+          assert(snapshot().every((points,i) => points === before[i]),'3D drawing moved when ground was restored');
+        }
+      }
+    }
+  });
+
   await check('Property line follows the house and appears in every view',async () => {
     await load(true);
     const points = node => node.getAttribute('points').trim().split(/\s+/).map(pair => pair.split(',').map(Number));

@@ -2942,7 +2942,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const sideGradeEnd = Math.max(L + F, topHedgeCentre + hedgeHalfDepth, propertyY) + gradeMargin;
       const frontGradeLeft = Math.min(0, roofLeft) - gradeMargin;
       const frontGradeRight = Math.max(W, roofRight) + gradeMargin;
-      const gradeEnd = Math.max(L + F, groundHidden ? 0 : propertyY, plan ? topHedgeCentre + hedgeHalfDepth : 0) + gradeMargin;
+      const gradeEnd = Math.max(L + F, iso || !groundHidden ? propertyY : 0, plan ? topHedgeCentre + hedgeHalfDepth : 0) + gradeMargin;
       const grade = [
         [gradeLeft, 0, slabBase],
         [gradeRight, 0, slabBase],
@@ -3932,7 +3932,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (groundHidden) drawPiers();
         const wallScene = shapes.length;
         if (iso) {
-          face(slab, "#e1e6de");
+          face(slab, "#cbd0cc", { class: "face slab-top" });
           drawWall(sideSection("right"), L, wallTop, windows.right, "right");
         }
         if (iso || front) {

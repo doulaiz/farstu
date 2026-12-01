@@ -46,7 +46,7 @@ The porch and existing house share a yellow façade hue; the existing house is l
 - **Roof display** switches between the covering and details, rafters, or a hidden roof.
 - **Wall layers** lets you inspect the wall build-up or expose the timber. Hiding layers does not remove materials from the estimate.
 - **Open door / Close door** animates the door where it is visible.
-- **Hide ground / Show ground** toggles the ground and vertical roof-footprint projection, which is not a sunlight simulation. Elevations show the footprint edge-on as a green ground segment.
+- **Hide ground / Show ground** toggles the ground and vertical roof-footprint projection, which is not a sunlight simulation. The 3D view stays in position when toggled; elevations show the footprint edge-on as a green ground segment.
 - Open a parameter section or focus a dimension to display temporary measurement arrows.
 - Use **Alt + mouse wheel** to zoom, and **R** to reset the zoom when you are not typing in a field.
 - Click the Designer drawing or a Wall framing elevation (or focus it and press **Enter**) to open the large preview and its zoom controls.
