@@ -2926,6 +2926,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const roofFootprint = roof.map(([x, y]) => [x, y, slabBase]);
       const houseBaseTop = slabBase + houseBaseHeight;
       const houseBaseColor = "#d5d5d5";
+      const entryCentre = houseEntryOffset - slabOriginOffset;
+      const entryLeft = entryCentre - houseEntryWidth / 2, entryRight = entryCentre + houseEntryWidth / 2;
+      const entryHead = Math.min(doorHeight, houseWallHeight);
+      const entryBack = housePlanRecession - houseEntryDepth;
       const footingBase = slabBase - footingDepth;
       const { radius: pierRadius, rows: pierRows, columns: pierColumns } = pierLayout(latest);
       const gradeMargin = Math.min(350, W * 0.2, L * 0.2);
@@ -3391,23 +3395,96 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const section2 = (u, d, z) => [u, housePlanRecession - d, z];
         const baseSection = (u, d, z) => [u, -d, z];
         const facade = { start: houseA, end: houseB, top: () => houseWallHeight };
-        if (houseBaseHeight > 0) {
-          face(
-            [houseBaseAt(houseA, slabBase), houseBaseAt(houseB, slabBase), houseBaseAt(houseB, houseBaseTop), houseBaseAt(houseA, houseBaseTop)],
-            houseBaseColor,
-            { class: "face house-concrete-base" }
-          );
-          if (houseBaseRecession > 0) {
-            face(
-              [
-                houseBaseAt(houseA, houseBaseTop),
-                houseBaseAt(houseB, houseBaseTop),
-                houseAt(houseB, houseBaseTop),
-                houseAt(houseA, houseBaseTop)
-              ],
-              "#c5c6b8",
-              { class: "face house-base-reveal" }
+        const entryOpening = { start: entryLeft, end: entryRight, bottom: 0, top: entryHead };
+        function houseSurface(at, bottom, top, colour, cls) {
+          const rectangle = (left, right, low2, high2) => {
+            if (left < right && low2 < high2) face(
+              [at(left, low2), at(right, low2), at(right, high2), at(left, high2)],
+              colour,
+              { class: cls }
             );
+          };
+          if (!iso || top <= 0 || bottom >= entryHead) {
+            rectangle(houseA, houseB, bottom, top);
+            return;
+          }
+          rectangle(houseA, houseB, Math.max(bottom, entryHead), top);
+          rectangle(houseA, houseB, bottom, Math.min(top, 0));
+          const low = Math.max(bottom, 0), high = Math.min(top, entryHead);
+          rectangle(houseA, entryLeft, low, high);
+          rectangle(entryRight, houseB, low, high);
+        }
+        function houseWindowFace(points, colour, attrs) {
+          if (!iso || points.every((p) => p[0] <= entryLeft) || points.every((p) => p[0] >= entryRight) || points.every((p) => p[2] <= 0) || points.every((p) => p[2] >= entryHead)) {
+            face(points, colour, attrs);
+            return;
+          }
+          const clip = (polygon, axis, limit, keepLess) => {
+            const result = [];
+            for (let i = 0; i < polygon.length; i++) {
+              const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+              const da = (a[axis] - limit) * (keepLess ? -1 : 1);
+              const db = (b[axis] - limit) * (keepLess ? -1 : 1);
+              if (da >= 0) result.push(a);
+              if (da < 0 && db > 0 || da > 0 && db < 0) {
+                result.push(a.map((value, j) => value + (b[j] - value) * da / (da - db)));
+              }
+            }
+            return result;
+          };
+          const between = clip(clip(points, 0, entryLeft, false), 0, entryRight, true);
+          for (const part of [
+            clip(points, 0, entryLeft, true),
+            clip(points, 0, entryRight, false),
+            clip(between, 2, 0, true),
+            clip(between, 2, entryHead, false)
+          ]) {
+            if (part.length >= 3 && plane(part)) face(part, colour, attrs);
+          }
+        }
+        if (iso) {
+          face(
+            [[entryLeft, entryBack, 0], [entryRight, entryBack, 0], [entryRight, entryBack, entryHead], [entryLeft, entryBack, entryHead]],
+            "#c7ceca",
+            { class: "face house-entry-back" }
+          );
+          face(
+            [
+              [entryRight, entryBack, 0],
+              [entryRight, housePlanRecession, 0],
+              [entryRight, housePlanRecession, entryHead],
+              [entryRight, entryBack, entryHead]
+            ],
+            "#d9dfd9",
+            { class: "face house-entry-side" }
+          );
+          face(
+            [
+              [entryLeft, housePlanRecession, 0],
+              [entryRight, housePlanRecession, 0],
+              [entryRight, entryBack, 0],
+              [entryLeft, entryBack, 0]
+            ],
+            "#cbd1ce",
+            { class: "face house-entry-floor" }
+          );
+        }
+        if (houseBaseHeight > 0) {
+          houseSurface(houseBaseAt, slabBase, houseBaseTop, houseBaseColor, "face house-concrete-base");
+          if (houseBaseRecession > 0) {
+            const spans = iso && houseBaseTop >= 0 && houseBaseTop < entryHead ? [[houseA, entryLeft], [entryRight, houseB]] : [[houseA, houseB]];
+            for (const [left, right] of spans) if (left < right) {
+              face(
+                [
+                  houseBaseAt(left, houseBaseTop),
+                  houseBaseAt(right, houseBaseTop),
+                  houseAt(right, houseBaseTop),
+                  houseAt(left, houseBaseTop)
+                ],
+                "#c5c6b8",
+                { class: "face house-base-reveal" }
+              );
+            }
             face(
               [
                 houseBaseAt(houseA, slabBase),
@@ -3430,23 +3507,22 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             );
           }
         }
-        face(
-          [houseAt(houseA, houseBaseTop), houseAt(houseB, houseBaseTop), houseAt(houseB, houseWallHeight), houseAt(houseA, houseWallHeight)],
-          houseColor,
-          { class: "face house-facade" }
-        );
+        houseSurface(houseAt, houseBaseTop, houseWallHeight, houseColor, "face house-facade");
         houseCladding(
           houseAt,
           houseA,
           houseB,
           () => houseWallHeight,
           houseBaseTop,
-          houseOpenings.map((w) => ({ start: w.left, end: w.right, bottom: w.sill, top: w.head }))
+          [
+            ...houseOpenings.map((w) => ({ start: w.left, end: w.right, bottom: w.sill, top: w.head })),
+            ...iso ? [entryOpening] : []
+          ]
         );
         if (houseBaseHeight > 0) {
           for (const w of basementOpenings) {
             drawWindow(
-              face,
+              houseWindowFace,
               baseSection,
               {
                 start: w.left,
@@ -3461,7 +3537,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
         for (const w of houseOpenings) {
           drawWindow(
-            face,
+            houseWindowFace,
             section2,
             { start: w.left, end: w.right, bottom: w.sill, top: w.head },
             facade,
@@ -3786,8 +3862,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           { class: "face hedge-plan" }
         );
         const houseFace = housePlanRecession;
-        const entryCentre = houseEntryOffset - slabOriginOffset;
-        const entryLeft = entryCentre - houseEntryWidth / 2, entryRight = entryCentre + houseEntryWidth / 2;
         const entryVisible = entryRight > planA && entryLeft < planB && planA < planB;
         const wallSpans = entryVisible ? [[planA, Math.min(planB, entryLeft)], [Math.max(planA, entryRight), planB]] : [[planA, planB]];
         face(slab, "#f8f6e8", { class: "slab-plan" });

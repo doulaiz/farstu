@@ -500,13 +500,71 @@ try {
       geometry();
     }
     doc.querySelector('[data-view="front"]').click();
-    assert(!doc.querySelector('.house-entry-floor'),'Entry was drawn outside plan');
+    assert(!doc.querySelector('.house-entry-floor'),'Entry was drawn in front view');
     const saved = JSON.parse(localStorage.getItem(settingsKey));
     for (const key of ['houseEntryWidth','houseEntryDepth','houseEntryOffset']) delete saved.fields[key];
     localStorage.setItem(settingsKey,JSON.stringify(saved));
     await load();
     assert(field('houseEntryWidth').value === '2000' && field('houseEntryDepth').value === '1200' &&
       field('houseEntryOffset').value === '5094','Older settings did not acquire a centred entry');
+  });
+
+  await check('3D existing entry opens the facade and follows the plan dimensions',async () => {
+    await load(true);
+    doc.querySelector('[data-view="3d"]').click();
+    const points = node => {
+      assert(node,'Missing 3D entry geometry');
+      return node.getAttribute('points').trim().split(/\s+/).map(pair => pair.split(',').map(Number));
+    };
+    const verify = () => {
+      const floor = points(doc.querySelector('.house-entry-floor'));
+      const width = Number(field('houseEntryWidth').value);
+      const depth = Number(field('houseEntryDepth').value);
+      const scale = (floor[1][0]-floor[0][0])/(.866*width);
+      near((floor[1][1]-floor[0][1])/scale,-.33*width,'Entry width projection');
+      near((floor[2][0]-floor[1][0])/scale,-.866*depth,'Entry depth projection');
+      near((floor[2][1]-floor[1][1])/scale,-.33*depth,'Entry depth slope');
+      const head = Math.min(Number(field('doorHeight').value),
+        Number(field('houseWallHeight').value)-Number(field('slabThickness').value));
+      const recession = Number(field('houseBaseHeight').value) > 0 ? Number(field('houseBaseRecession').value) : 0;
+      const checkCut = (selector, dy) => {
+        for (const node of doc.querySelectorAll(selector)) {
+          const coords = points(node).map(([x,y]) => {
+            const u = (x-floor[0][0])/(.866*scale)-dy;
+            const z = (floor[0][1]-y)/scale+.33*(dy-u);
+            return [u,z];
+          });
+          const xs = coords.map(p => p[0]), zs = coords.map(p => p[1]);
+          assert(Math.min(...xs) >= width-.1 || Math.max(...xs) <= .1 ||
+            Math.min(...zs) >= head-.1 || Math.max(...zs) <= .1,
+          `${selector} blocks the entry opening`);
+        }
+      };
+      checkCut('.house-facade, .cladding-facet:not([data-layer])',0);
+      checkCut('polygon.house-concrete-base',-recession);
+      assert(doc.querySelector('.house-entry-back') && doc.querySelector('.house-entry-side'),
+        'The recessed entry is missing its interior');
+    };
+    verify();
+    doc.querySelector('[data-layer-preset="timber"]').click();
+    change(field('roof-display'),'none');
+    edit('houseEntryWidth',2400);
+    edit('houseEntryDepth',1500);
+    edit('houseEntryOffset',5000);
+    edit('houseBaseHeight',1300);
+    verify();
+    edit('houseUpperSill',800);
+    edit('houseBasementExtraRightOffset',5000);
+    for (const key of ['houseUpper','houseBasementExtraRight']) {
+      assert(!doc.querySelector(`.window-detail[data-window="${key}"]`),`${key} blocks the 3D entry`);
+    }
+    doc.querySelector('[data-view="front"]').click();
+    for (const key of ['houseUpper','houseBasementExtraRight']) {
+      assert(doc.querySelector(`.window-detail[data-window="${key}"]`),`${key} disappeared from front view`);
+    }
+    doc.querySelector('[data-view="3d"]').click();
+    edit('houseBaseHeight',0);
+    verify();
   });
 
   await check('Plan wall extends beyond the slab and respects house ends and entry',async () => {
