@@ -5,10 +5,10 @@
 <pre id="results">Running...</pre>
 <script type="module">
 import { deromeCatalogue } from '../js/derome.js';
-import { clippedHeight, wallMembers, wallPosts } from '../js/framing.js';
+import { clippedHeight, openingFrameIssues, wallMembers, wallPosts } from '../js/framing.js';
 import { buildBom } from '../js/bom.js';
 import { createNumberFormat } from '../js/number-format.js';
-import { windowHeadFlashing } from '../js/windows.js';
+import { openingHeadFlashing, windowSillFlashing } from '../js/windows.js';
 
 const results = document.querySelector('#results');
 const settingsKey = 'farstu-designer-settings-v1';
@@ -96,13 +96,13 @@ try {
   await check('Window head flashing detects restricted height and clipped ends',() => {
     const opening = {start:150,end:500,top:1000};
     const wall = {start:0,end:700,top:() => 1200};
-    const normal = windowHeadFlashing(opening,wall,95);
+    const normal = openingHeadFlashing(opening,wall,95);
     assert(normal.visible && !normal.clipped,'A clear head should fit');
-    assert(!windowHeadFlashing(opening,{...wall,top:() => 1104},95).visible,
+    assert(!openingHeadFlashing(opening,{...wall,top:() => 1104},95).visible,
       'A head without clearance should not be drawn');
-    assert(windowHeadFlashing(opening,{...wall,start:50},95).clipped,
+    assert(openingHeadFlashing(opening,{...wall,start:50},95).clipped,
       'A head extending beyond a wall edge should be flagged');
-    assert(!windowHeadFlashing(opening,{...wall,top:u => u < 100 ? 1100 : 1200},95).visible,
+    assert(!openingHeadFlashing(opening,{...wall,top:u => u < 100 ? 1100 : 1200},95).visible,
       'The head must fit at both ends on a sloping wall');
   });
 
@@ -114,6 +114,38 @@ try {
       'Missing head-flashing warning');
     edit('frontBottom',900);
     assert(!field('window-flashing-warning').textContent,'Resolved warning remained visible');
+    const doorHead = '[data-door-part="head-flashing"]';
+    doc.querySelector('[data-view="left"]').click();
+    assert(doc.querySelectorAll(doorHead).length === 2,'Door must have a schematic head and drip');
+    edit('offset',0);
+    assert(field('window-flashing-warning').textContent.includes('door: head flashing or casing is clipped'),
+      'Door flashing cut by the house junction should be flagged');
+  });
+
+  await check('Window sill carries runoff outside the casing and flags clipped ends',() => {
+    const op = {start:150,end:500,bottom:900,top:1900};
+    const wall = {start:0,end:700};
+    const sill = windowSillFlashing(op,wall,200,95);
+    assert(!sill.clipped && sill.start < op.start-95 && sill.end > op.end+95 && sill.drip < op.bottom,
+      'Sill should fall outward and extend past both side casings');
+    assert(windowSillFlashing(op,{...wall,start:50},200,95).clipped,
+      'Sill cut by the wall edge should be flagged');
+  });
+
+  await check('Frame keeps uninterrupted plates and flags missing room at openings',() => {
+    const op = {start:150,end:500,bottom:900,top:1900};
+    const top = () => 2350;
+    const plates = opening => wallMembers(0,2000,top,opening,45,600,opening.bottom > 0)
+      .filter(member => member.kind === 'wall-plate');
+    const windowPlates = plates(op);
+    assert(windowPlates.length === 2 && windowPlates.every(({a,b}) => a === 0 && b === 2000),
+      'Uninterrupted window-wall plates should each be one piece');
+    const doorPlates = plates({...op,bottom:0});
+    assert(doorPlates.length === 3 && !doorPlates.some(p => p.low(0) === 0 && p.a < op.end && p.b > op.start),
+      'A door must interrupt only the bottom plate');
+    assert(!openingFrameIssues(0,2000,top,op,45,600).length,'Opening should fit the schematic frame');
+    assert(openingFrameIssues(0,2000,u => 2400-u,{...op,start:44,top:1850},45,600).length === 2,
+      'Sloping head and missing jamb must both be flagged');
   });
 
   await check('Doubled sill studs avoid grid overlaps and feed the lumber estimate',() => {
@@ -337,7 +369,7 @@ try {
     const top = bottom+number('flashingHeight');
     const warning = () => field('flashing-warning').textContent;
     assert(!warning(),'Default upper window unexpectedly touches the flashing');
-    const gap = Math.floor(top+number('slabThickness')-number('slabDepth')+25);
+    const gap = Math.floor(top+number('slabThickness')-number('slabDepth')+66*Math.tan(14*Math.PI/180)+9);
     edit('houseUpperSill',gap+1);
     assert(!warning(),'A gap above the window sill was treated as contact');
     edit('houseUpperSill',gap);
@@ -361,11 +393,11 @@ try {
     near((flashing.bottom-flashing.top)/scale,number('flashingHeight'),'Flashing height');
     near((slab.top-flashing.bottom)/scale,bottom,'Flashing base height');
     edit('houseUpperSill',Math.floor(bottom+number('slabThickness')-number('slabDepth')));
-    const contactOffset = number('slabOriginOffset')-number('doorSideOverhang')-95-number('houseUpperWidth')/2;
+    const contactOffset = number('slabOriginOffset')-number('doorSideOverhang')-103-number('houseUpperWidth')/2;
     edit('houseUpperOffset',contactOffset-1);
     assert(!warning(),'A horizontal gap beside the window was treated as contact');
     edit('houseUpperOffset',contactOffset);
-    assert(warning().includes('upper window'),'Flashing touching the window casing was not reported');
+    assert(warning().includes('upper window'),'Flashing touching the projecting window sill was not reported');
     edit('houseUpperSill',Math.floor(bottom+number('slabThickness')-number('slabDepth'))-number('houseUpperHeight')-200);
     assert(!warning(),'A window entirely below the flashing was treated as contact');
     edit('houseUpperSill',Math.floor(bottom+number('slabThickness')-number('slabDepth'))-number('houseUpperHeight')-107-4);
@@ -1159,8 +1191,8 @@ try {
     )];
     const trimRows = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent === 'Opening trim');
     const checkBargeboards = colour => {
-      const boards = [...field('drawing').querySelectorAll('.roof-bargeboard, .roof-bargeboard-secondary')];
-      assert(boards.length === 4 && boards.every(board => win.getComputedStyle(board).stroke === colour),
+      const boards = [...field('drawing').querySelectorAll('.roof-bargeboard-panel')];
+      assert(boards.length === 4 && boards.every(board => win.getComputedStyle(board).fill === colour),
         'Both bargeboards should match the shared trim colour');
     };
     checkBargeboards('rgb(245, 239, 225)');
@@ -1669,12 +1701,12 @@ try {
     assert(!front().querySelector('rect[stroke-dasharray="2 1"]'), 'Roof should not extend below the wall top');
   });
 
-  await check('Site settings persist, escape titles and flag assumptions and threshold crossings', async () => {
+  await check('Site settings persist, escape titles and flag assumptions without presuming a permit route', async () => {
     await load(true);
     field('show-drawings').click();
     const sheet = id => doc.querySelector(`[data-sheet="${id}"]`);
     assert(sheet('A-1').textContent.includes('KONTROLLERAS MOT NYBYGGNADSKARTA') &&
-      !sheet('A-1').textContent.includes('grannemedgivande bifogas'), 'Default 4500 is not below the boundary threshold');
+      !sheet('A-1').textContent.includes('grannemedgivande är möjligt'), 'Default 4500 is not below the boundary threshold');
     assert(sheet('A-4').textContent.includes('SNÖZON 1,5 kN/m²'), 'Default snow load was not flagged');
     field('show-permit-dialog').click();
     const form = field('permit-form');
@@ -1684,13 +1716,13 @@ try {
     form.elements.snow.value = '2.5';
     form.requestSubmit();
     assert(!field('permit-dialog').open && sheet('A-1').textContent.includes('Vägen <1> & 2') &&
-      sheet('A-1').textContent.includes('grannemedgivande bifogas'), 'Save did not update site graphics and title');
+      sheet('A-1').textContent.includes('Inget medgivande ingår'), 'Save did not update site graphics and title');
     field('roofWidth').value = '3300';
     edit('width', 3000);
-    for (const [length, flagged] of [[5000, false], [5001, true]]) {
-      edit('length', length);
-      assert(sheet('A-1').textContent.includes('OBS: BTA >') === flagged, 'Area warning threshold is not strictly above 15 m²');
-    }
+    edit('length', 5100);
+    const siteNotes = sheet('A-1').textContent;
+    assert(siteNotes.includes('Plattarea (modell): 15,30 m²') && siteNotes.includes('tidigare tillbyggnader') &&
+      !siteNotes.includes('OBS: BTA >'), 'The area estimate must not imply a permit threshold');
     await load();
     field('show-drawings').click();
     assert(sheet('A-3').textContent.includes('Fasad mot väster / front') &&

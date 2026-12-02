@@ -6,9 +6,11 @@
     cross: { label: "Four lights", columns: 2, rows: 2 },
     six: { label: "Six lights", columns: 2, rows: 3 }
   };
-  var sillProjection = 35;
-  var sillExtension = (width) => Math.min(25, width * 0.1);
-  function windowHeadFlashing(op, wall, trim) {
+  var sillProjection = 40;
+  var sillExtension = (width, trim) => Math.max(trim + 8, Math.min(25, width * 0.1));
+  var casingDepth = 22;
+  var sillSlope = Math.tan(14 * Math.PI / 180);
+  function openingHeadFlashing(op, wall, trim) {
     const start = Math.max(wall.start, op.start - trim - 8);
     const end = Math.min(wall.end, op.end + trim + 8);
     const top = Math.min(op.top + trim + 12, wall.top(start), wall.top(end));
@@ -19,6 +21,32 @@
       visible: end > start && top >= op.top + trim + 10,
       clipped: start > op.start - trim - 8 || end < op.end + trim + 8
     };
+  }
+  function windowSillFlashing(op, wall, thickness, trim) {
+    const { setBack } = windowProfile(op, thickness);
+    const extension = sillExtension(op.end - op.start, trim);
+    const start = Math.max(wall.start, op.start - extension);
+    const end = Math.min(wall.end, op.end + extension);
+    const fall = (setBack + sillProjection) * sillSlope;
+    return {
+      start,
+      end,
+      setBack,
+      drip: op.bottom - fall,
+      lip: 9,
+      clipped: start > op.start - extension || end < op.end + extension
+    };
+  }
+  function drawOpeningHead(draw, op, wall, trim) {
+    const { start, end, top, visible } = openingHeadFlashing(op, wall, trim);
+    if (!visible) return;
+    draw([[start, 0, top], [end, 0, top], [end, -sillProjection, top - 5], [start, -sillProjection, top - 5]], "#bccacc", "head");
+    draw([
+      [start, -sillProjection, top - 5],
+      [end, -sillProjection, top - 5],
+      [end, -sillProjection, top - 10],
+      [start, -sillProjection, top - 10]
+    ], "#76898e", "head");
   }
   function windowProfile(op, wallThickness) {
     const size = Math.min(op.end - op.start, op.top - op.bottom);
@@ -74,34 +102,28 @@
       v = Math.min(wall.end, v);
       if (v <= u || t <= z || wall.top(u) <= z) return;
       if (wall.top(v) < z) v = u + (v - u) * (wall.top(u) - z) / (wall.top(u) - wall.top(v));
-      const corners = [[u, -22, z], [v, -22, z], [v, -22, Math.min(t, wall.top(v))]];
+      const corners = [[u, -casingDepth, z], [v, -casingDepth, z], [v, -casingDepth, Math.min(t, wall.top(v))]];
       if (wall.top(u) > t && wall.top(v) < t) {
-        corners.push([u + (v - u) * (wall.top(u) - t) / (wall.top(u) - wall.top(v)), -22, t]);
+        corners.push([u + (v - u) * (wall.top(u) - t) / (wall.top(u) - wall.top(v)), -casingDepth, t]);
       }
-      corners.push([u, -22, Math.min(t, wall.top(u))]);
+      corners.push([u, -casingDepth, Math.min(t, wall.top(u))]);
       draw(corners, trimColour, "casing");
     }
     if (trim > 0) {
-      casing(a - trim, a, c, d);
-      casing(b, b + trim, c, d);
+      const foot = flashing ? c + 6 : c;
+      casing(a - trim, a, foot, d);
+      casing(b, b + trim, foot, d);
       casing(a - trim, b + trim, d, d + trim);
     }
     if (!flashing) return;
-    const extension = sillExtension(b - a);
-    const sillA = Math.max(wall.start, a - extension), sillB = Math.min(wall.end, b + extension);
-    const fall = Math.min(16, (d - c) * 0.1);
-    const lip = Math.min(9, fall);
-    const drip = c - fall;
+    const { start: sillA, end: sillB, drip, lip } = windowSillFlashing(op, wall, thickness, trim);
     draw([[sillA, setBack, c], [sillB, setBack, c], [sillB, -sillProjection, drip], [sillA, -sillProjection, drip]], "#aebec1", "sill");
+    rect(l, r, c, s, setBack, "#83989b", "sill-upstand");
     rect(sillA, sillB, drip - lip, drip, -sillProjection, "#687d83", "drip");
     for (const u of [sillA, sillB]) {
       draw([[u, setBack, c], [u, -sillProjection, drip], [u, -sillProjection, drip + lip], [u, setBack, c + lip]], "#83989b", "end-dam");
     }
-    const head = windowHeadFlashing(op, wall, trim);
-    if (head.visible) {
-      draw([[head.start, 0, head.top], [head.end, 0, head.top], [head.end, -sillProjection, head.top - 3], [head.start, -sillProjection, head.top - 3]], "#bccacc", "head");
-      rect(head.start, head.end, head.top - 10, head.top - 3, -sillProjection, "#76898e", "head");
-    }
+    drawOpeningHead(draw, op, wall, trim);
   }
 
   // js/derome.js
@@ -185,6 +207,7 @@
     250: { label: "Benders Exklusiv", width: 280, length: 420, waves: 1 },
     300: { label: "Benders Palema", width: 330, length: 420, waves: 2 }
   };
+  var bargeboard = { thickness: 22, lower: 145, upper: 120, overlap: 45 };
   function roofRearOffset({ houseBaseHeight, houseBaseRecession }) {
     return houseBaseHeight > 0 ? houseBaseRecession : 0;
   }
@@ -195,7 +218,14 @@
     const { roofWidth, doorSideOverhang, rear, rafterDepth, slope, roofMaterial, tileRise, flashingHeight } = model;
     const coverRise = roofMaterial === "tiles" ? tileRise : 8;
     const bottom = rear + rafterDepth * Math.hypot(1, slope) + coverRise + 2;
-    return { left: -doorSideOverhang, right: roofWidth - doorSideOverhang, bottom, top: bottom + flashingHeight, coverRise };
+    return {
+      left: -doorSideOverhang,
+      right: roofWidth - doorSideOverhang,
+      bottom,
+      top: bottom + flashingHeight,
+      coverRise,
+      apronRun: Math.min(150, roofRun(model))
+    };
   }
   function tileGaugeLimit(pitch) {
     return pitch < 18 ? 320 : pitch < 22 ? 340 : 375;
@@ -250,8 +280,8 @@
       { id: "roof-fasteners", role: "Roofing fasteners, closures & seals", quantity: 1, unit: "allowance", basis: "System-specific; verify with supplier" },
       { id: "eave-fascia", role: "Eave fascia board", quantity: edgeLength, unit: "m", basis: "Across the front eave" },
       { id: "eave-soffit", role: "Vented eaves soffit / rafter-tail protection", quantity: widthWithOverhang * frontOverhang / 1e6, unit: "m\xB2", basis: "Front overhang area; coordinate ventilation with the roof system" },
-      { id: "bargeboards-145", role: "Bargeboards, 22 \xD7 145 mm", quantity: vergeLength, unit: "m", basis: "Both sloping roof edges" },
-      { id: "bargeboards-120", role: "Bargeboards, 22 \xD7 120 mm", quantity: vergeLength, unit: "m", basis: "Second board on both roof edges" },
+      { id: "bargeboards-145", role: `Lower bargeboards, ${bargeboard.thickness} \xD7 ${bargeboard.lower} mm`, quantity: vergeLength, unit: "m", basis: "Both sloping roof edges" },
+      { id: "bargeboards-120", role: `Upper bargeboards, ${bargeboard.thickness} \xD7 ${bargeboard.upper} mm`, quantity: vergeLength, unit: "m", basis: "Overlaps the lower board on both verges" },
       ...roofMaterial === "tiles" ? [
         { id: "verge-cap", role: "Timber verge cap", quantity: vergeLength, unit: "m", basis: "Both verges; dimensions to be verified" },
         { id: "verge-fillet", role: "Verge support fillet", quantity: vergeLength, unit: "m", basis: "Both verges; dimensions and fixing to be verified" },
@@ -259,7 +289,7 @@
       ] : [],
       { id: "verge-flashing", role: "Metal verge flashing", quantity: vergeLength, unit: "m", basis: roofMaterial === "tiles" ? "Cap flashing on both verges" : "Both sloping roof edges" },
       { id: "eave-flashing", role: "Metal eave drip flashing", quantity: edgeLength, unit: "m", basis: "Directs water into the gutter" },
-      { id: "wall-abutment", role: "Standing flashing (st\xE5ndskiva) at house wall", quantity: edgeLength, unit: "m", basis: "Sealed connection at the high roof edge" },
+      { id: "wall-abutment", role: "Standing flashing (st\xE5ndskiva) at house wall", quantity: edgeLength, unit: "m", basis: "Tie into the wall drainage layer behind the cladding; verify upstand, ends and laps" },
       { id: "gutter", role: "Half-round gutter", quantity: edgeLength, unit: "m", basis: "Front eave" },
       { id: "downpipe", role: "Downpipe and outlet", quantity: 1, unit: "set", basis: "One outlet at the right-hand end" },
       { id: "fascia-fasteners", role: "Corrosion-resistant trim fixings", quantity: 1, unit: "allowance", basis: "For fascia, bargeboards and flashings" }
@@ -599,14 +629,29 @@
       }
     }
     for (const [a, b] of sillStuds) member(a, b, plate, constant(op.bottom - studWidth), "stud");
-    for (const [a, b] of [[start, op.start], [op.end, end]]) member(a, b, zero, plate, "wall-plate");
-    member(op.start, op.end, zero, constant(Math.min(studWidth, op.bottom)), "wall-plate");
-    member(start, op.start, plateTop, top, "wall-plate");
-    member(op.end, end, plateTop, top, "wall-plate");
-    member(op.start, op.end, (u) => Math.max(plateTop(u), op.top), top, "wall-plate");
+    const bottomSpans = op.bottom >= studWidth ? [[start, end]] : [[start, op.start], [op.end, end]];
+    for (const [a, b] of bottomSpans) member(a, b, zero, plate, "wall-plate");
+    if (op.top <= Math.min(plateTop(op.start), plateTop(op.end))) {
+      member(start, end, plateTop, top, "wall-plate");
+    } else {
+      member(start, op.start, plateTop, top, "wall-plate");
+      member(op.end, end, plateTop, top, "wall-plate");
+      member(op.start, op.end, constant(op.top), top, "wall-plate");
+    }
     member(op.start, op.end, constant(Math.max(studWidth, op.bottom - studWidth)), constant(op.bottom), "window-sill");
     member(op.start, op.end, constant(op.top), (u) => Math.min(op.top + studWidth, Math.max(op.top, plateTop(u))), "opening-header");
     return members;
+  }
+  function openingFrameIssues(start, end, top, op, studWidth, studSpacing) {
+    const issues = [];
+    if (Math.min(top(op.start), top(op.end)) - op.top < 2 * studWidth - 1e-8) {
+      issues.push("not enough height for the modeled header and top plate");
+    }
+    const posts = wallPosts(start, end, op, studWidth, studSpacing);
+    if (op.start - studWidth < start || op.end + studWidth > end || !posts.some(([a, b]) => a === op.start - studWidth && b === op.start) || !posts.some(([a, b]) => a === op.end && b === op.end + studWidth)) {
+      issues.push("no full jamb stud on both sides in the modeled layout");
+    }
+    return issues;
   }
   var clippedHeight = (top, fn, u) => Math.max(0, Math.min(top(u), fn(u)));
   function rafterStarts(roofWidth, overhang, rafterWidth, spacing) {
@@ -1111,7 +1156,7 @@
     line(t, 270, 251, 270, 275);
     line(t, 371, 251, 371, 275);
     text(t, 14, 19, title, { size: 6, weight: 700 });
-    text(t, 406, 18, "FARSTU  /  ANM\xC4LAN", { size: 3.2, weight: 700, anchor: "end" });
+    text(t, 406, 18, "FARSTU  /  PRELIMIN\xC4RT UNDERLAG", { size: 3.2, weight: 700, anchor: "end" });
     text(t, 14, 257, `NY FARSTU  \xB7  ${site.address || "Adress ej angiven"}`, { size: 3.5, weight: 700 });
     text(t, 14, 263, `Fastighetsbeteckning: ${site.propertyId || "ej angiven"}`);
     text(t, 14, 270, "M\xE5tt i mm, niv\xE5er i m relativt FG. B\xE4rverk, inf\xE4stning och grundl\xE4ggning verifieras.");
@@ -1119,7 +1164,7 @@
     text(t, 275, 263, `Datum: ${date}`);
     text(t, 275, 270, `Ritad av: ${site.drawnBy || "Farstu Designer"}`);
     text(t, 392, 266, id, { size: 8, weight: 700, anchor: "middle" });
-    text(t, 14, 284, "F\xD6RHANDSKOPIA / UNDERLAG F\xD6R ANM\xC4LAN \u2013 EJ F\xC4RDIGKONSTRUERAD", { size: 3.7, weight: 700 });
+    text(t, 14, 284, "F\xD6RHANDSKOPIA / EJ BYGGHANDLING", { size: 3.7, weight: 700 });
     text(t, 406, 284, "ISO A3", { anchor: "end" });
     return {
       line,
@@ -1221,7 +1266,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const i = directions.indexOf(site.frontDirection);
     return { front: directions[i], left: directions[(i + 1) % 4], rear: directions[(i + 2) % 4], right: directions[(i + 3) % 4] };
   };
-  var grossArea = (area) => decimal(area, area !== 15 && Math.abs(area - 15) < 5e-3 ? 4 : 2);
   var crosshair = (v, x, y, r) => {
     v.line(centre, x - r, y, x + r, y);
     v.line(centre, x, y - r, x, y + r);
@@ -1289,10 +1333,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     s.rect(labels, 295, 35, 109, 93);
     s.heading(300, 43, "Ytor och avst\xE5nd");
     s.note(300, 51, [
-      `BTA ny farstu (modell): ${grossArea(m.area)} m\xB2`,
-      `\xD6A ny farstu: ${decimal(0, 2)} m\xB2 (sluten farstu)`,
-      "BTA ber\xE4knad fr\xE5n plattans ytterm\xE5tt.",
-      "Befintlig byggnads BTA ing\xE5r inte.",
+      `Plattarea (modell): ${decimal(m.area, 2)} m\xB2`,
+      "BTA och eventuell \xD6A verifieras separat.",
       "",
       `Norr ${mm(site.north)} \xB7 S\xF6der ${mm(site.south)}`,
       `\xD6ster ${mm(site.east)} \xB7 V\xE4ster ${mm(site.west)}`,
@@ -1307,14 +1349,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     s.cloud(296, 136, 107, "KONTROLLERAS MOT NYBYGGNADSKARTA");
     const close = Math.min(site.north, site.south, site.east, site.west) < 4500;
     if (close) s.cloud(296, 150, 107, "OBS: TOMTGR\xC4NS N\xC4RMARE \xC4N 4,5 m");
-    if (m.area > 15) s.cloud(296, 164, 107, "OBS: BTA > 15,0 m\xB2 \u2013 PR\xD6VA \xC5TG\xC4RDEN");
     const crosses = houseA < west || houseB > east || site.houseDepth - face > north;
     if (crosses) s.cloud(296, 178, 107, "BEFINTLIG BYGGNAD KORSAR SKISSGR\xC4NS");
-    if (close) s.note(296, 199, ["Avst\xE5nd till tomtgr\xE4ns < 4,5 m \u2013", "skriftligt grannemedgivande bifogas", "Bilaga ej skapad; kontrollera om medgivande \xE4r m\xF6jligt."], 2.6);
+    if (close) s.note(296, 199, ["Kontrollera lovplikt och om skriftligt", "grannemedgivande \xE4r m\xF6jligt.", "Inget medgivande ing\xE5r i denna handling."], 2.6);
     s.pending([
       `Ers\xE4tt skissgr\xE4nser och huskontur med kommunens kartunderlag. Front mot ${swedishDirection[dir.front]}${site.defaults.includes("frontDirection") ? " (antaget)" : ""}.`,
       `${site.defaults.some((key) => ["north", "south", "west", "east", "houseDepth"].includes(key)) ? "Schablonm\xE5tt anv\xE4nds. " : ""}${!site.address || !site.propertyId ? "Adress och fastighetsbeteckning kompletteras. " : ""}${fits ? "Kontrollera utspr\xE5ng, avst\xE5nd och aream\xE4tning." : "Gr\xE4nser utanf\xF6r ritf\xE4lt visas bara som m\xE5tt i tabell."}`,
-      "Kontrollera anm\xE4lnings-/lovplikt och till\xE4mplig areagr\xE4ns med byggnadsn\xE4mnden; 15,0 m\xB2 \xE4r en kontrollsignal."
+      "Kontrollera lov-/anm\xE4lningsplikt, BTA/\xD6A och tidigare tillbyggnader med byggnadsn\xE4mnden."
     ]);
     return s.svg();
   }
@@ -1376,8 +1417,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       v.label(labels, w / 2, 490, "A", { anchor: "middle", weight: 700 });
       v.horizontal(0, w, -l, 15);
       v.vertical(0, -l, w, 17);
-      v.label(labels, w * 0.5, -l * 0.51, `BTA ${grossArea(m.area)} m\xB2`, { anchor: "middle", size: 2.3 });
-      v.label(labels, w * 0.5, -l * 0.51 - 320, "\xD6A 0,00 m\xB2", { anchor: "middle", size: 2.3 });
+      v.label(labels, w * 0.5, -l * 0.51, `Plattarea ${decimal(m.area, 2)} m\xB2`, { anchor: "middle", size: 2.3 });
     });
     const { columns, rows } = m.pier;
     s.viewport("Grundplan", 181, 46, 222, 158, () => {
@@ -1514,10 +1554,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     s.viewport("D1 / wall connection", 213, 40, 54, 75, () => {
       a.rect(existing, -180, -260, 180, 680, gray);
       a.poly(structure, [[0, 0], [run, -fall], [run, -fall + depth], [0, depth]], s.hatch, true);
+      const { apronRun } = m.flashing, base = m.flashing.bottom - m.rear;
       a.poly(structure, [
-        [0, depth + m.flashing.coverRise + m.flashingHeight],
-        [0, depth + m.flashing.coverRise],
-        [170, depth + m.flashing.coverRise - m.slope * 170]
+        [0, base + m.flashingHeight],
+        [0, base],
+        [apronRun, base - m.slope * apronRun]
       ], 'stroke-width=".7"');
       a.rect(hidden, 0, -130, 45, 130);
     });
@@ -1597,9 +1638,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, "KONTROLLERAS: PLINTBOTTEN \xD6VER ANTAGET TJ\xC4LDJUP");
     s.cloud(213, 215, 189, `OBS: VERIFIERA DIMENSIONERING / SN\xD6ZON ${decimal(site.snow)} kN/m\xB2`);
     s.pending([
-      "Verifiera sn\xF6, vind, sp\xE4nnvidder, jord/b\xE4righet, armering, frost, fuktskydd och alla inf\xE4stningar.",
-      "R\xE4cke ej modellerat. Verifiera fallh\xF6jd och krav; 1 100 mm \xE4r ett kontrollm\xE5tt d\xE4r till\xE4mpligt.",
-      "Fastst\xE4ll g\xE4llande byggregler med kommunen (BBR/EKS d\xE4r till\xE4mpligt); tr\xE4 enligt SS-EN 1995."
+      "Dimensionera avv\xE4xlingar, upplag, stabilisering och inf\xE4stningar f\xF6r platsens sn\xF6- och vindlaster.",
+      "Projektera fuktskydd vid tak, f\xF6nster, d\xF6rr och syll samt grundl\xE4ggning, frostskydd och eventuellt r\xE4cke.",
+      "Verifiera till\xE4mpliga regler: bl.a. BFS 2024:6 och BFS 2024:8, eller \xE4ldre regler d\xE4r \xF6verg\xE5ngen medger det."
     ]);
     if (Math.max(m.flashing.top, m.houseWallHeight + m.groundLevel) > 5200 || m.pier.columns.length && Math.min(m.frostLevel, m.pierBottom) < -2050 || m.slope * 610 > 180 || m.flashingHeight + m.rafterDepth * Math.hypot(1, m.slope) > 1150) {
       s.note(213, 209, ["Geometri utanf\xF6r ritf\xE4lt kapas; angivna skalor bibeh\xE5lls."], 2.55);
@@ -2873,29 +2914,42 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }
       const flashing = standingFlashing(latest);
       const top = v.houseWallHeight - v.slabThickness + v.slabDepth;
+      const facade = { start: houseA, end: houseB, top: () => top };
       const touching = houseOpenings.filter((window2) => {
-        const extension = sillExtension(window2.right - window2.left);
-        const fall = Math.min(16, (window2.head - window2.sill) * 0.1);
-        const head = Math.min(window2.head + houseTrim + 12, top);
+        const op = { start: window2.left, end: window2.right, bottom: window2.sill, top: window2.head };
+        const sill = windowSillFlashing(op, facade, 145, houseTrim);
+        const head = openingHeadFlashing(op, facade, houseTrim);
         const surround = [
           [Math.max(houseA, window2.left - houseTrim), Math.min(houseB, window2.right + houseTrim), window2.sill, Math.min(top, window2.head + houseTrim), 22],
-          [Math.max(houseA, window2.left - extension), Math.min(houseB, window2.right + extension), window2.sill - fall - Math.min(9, fall), window2.sill, sillProjection]
+          [sill.start, sill.end, sill.drip - sill.lip, window2.sill + sill.lip, sillProjection]
         ];
-        if (head >= window2.head + houseTrim + 10) {
-          surround.push([Math.max(houseA, window2.left - houseTrim - 8), Math.min(houseB, window2.right + houseTrim + 8), window2.head + houseTrim, head, sillProjection]);
+        if (head.visible) {
+          surround.push([head.start, head.end, head.top - 10, head.top, sillProjection]);
         }
         return surround.some(([left, right, bottom, top2, projection]) => flashing.left <= right && flashing.right >= left && flashing.bottom - slope * projection <= top2 && flashing.top >= bottom);
       });
       $("flashing-warning").textContent = touching.length ? `Warning: the standing flashing (st\xE5ndskiva) or its apron touches or overlaps the existing ${touching.map((window2) => houseWindows[window2.key].label.toLowerCase().replace(" house", "")).join(", ")} or its surround. Adjust the roof or window layout and consult a roofer.` : "";
-      const windowWarnings = windowSides.flatMap((side) => {
-        const wall = side === "front" ? { start: 0, end: v.width, top: () => v.frontWallHeight } : { start: 0, end: v.length, top: (u) => rear - slope * (u - planRecession) };
-        const head = windowHeadFlashing(windows[side], wall, v.trimWidth);
+      const sideWall = { start: planRecession, end: v.length, top: (u) => rear - slope * (u - planRecession) };
+      const openings = [
+        ["front window", windows.front, { start: 0, end: v.width, top: () => v.frontWallHeight }, v.width],
+        ["right window", windows.right, sideWall, sideSpan],
+        ["door", { start: doorEnd - v.doorWidth, end: doorEnd, bottom: 0, top: v.doorHeight }, sideWall, sideSpan]
+      ];
+      const flashingWarnings = [], frameWarnings = [];
+      for (const [label, opening, wall, frameEnd] of openings) {
+        const head = openingHeadFlashing(opening, wall, v.trimWidth);
         const issues = [];
         if (!head.visible) issues.push("no room for the schematic head flashing");
         if (head.clipped) issues.push("head flashing or casing is clipped at the wall edge");
-        return issues.length ? [`${side} window: ${issues.join("; ")}`] : [];
-      });
-      $("window-flashing-warning").textContent = windowWarnings.length ? `Warning: ${windowWarnings.join(". ")}. Adjust the opening, trim or roof; have the full weatherproofing detail designed by a professional.` : "";
+        if (label !== "door" && windowSillFlashing(opening, wall, v.wallThickness, v.trimWidth).clipped) {
+          issues.push("sill flashing is clipped at the wall edge");
+        }
+        if (issues.length) flashingWarnings.push(`${label}: ${issues.join("; ")}`);
+        const frame = openingFrameIssues(0, frameEnd, wall.top, opening, v.studWidth, v.studSpacing);
+        if (frame.length) frameWarnings.push(`${label}: ${frame.join("; ")}`);
+      }
+      $("window-flashing-warning").textContent = flashingWarnings.length ? `Warning: ${flashingWarnings.join(". ")}. Adjust the opening, trim or roof; have the full weatherproofing detail designed by a professional.` : "";
+      $("opening-frame-warning").textContent = frameWarnings.length ? `Framing warning: ${frameWarnings.join(". ")}. Review the opening layout with a structural engineer.` : "";
       bom.update(latest, true);
       updateDrawings();
       $("area").textContent = `${fmt(v.width * v.length / 1e6)} m\xB2`;
@@ -3408,8 +3462,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
       }
       function drawStandingFlashing() {
-        const { left, right, bottom, top, coverRise } = flashing;
-        const apron = housePlanRecession + Math.min(150, L + F - housePlanRecession);
+        const { left, right, bottom, top, coverRise, apronRun } = flashing;
+        const apron = housePlanRecession + apronRun;
         const metal = "#555b5c";
         face(
           [
@@ -3440,41 +3494,37 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const start = roofLeft, end = roofRight, eave = L + F;
         const metal = "#555b5c";
         face([
-          roofAt(start, eave - 35, -10),
-          roofAt(end, eave - 35, -10),
-          roofAt(end, eave, -10),
-          roofAt(start, eave, -10)
+          roofAt(start, eave - 35, 1),
+          roofAt(end, eave - 35, 1),
+          roofAt(end, eave, 1),
+          roofAt(start, eave, 1)
         ], metal, { class: "face roof-eave-flashing" });
-        if (material === "tiles") {
-          const top = tileRise + 35, capWidth = 100;
-          for (const [edge, direction] of [[start, 1], [end, -1]]) {
-            const at = (x, y, z) => roofAt(edge + direction * x, y, z);
-            const panel2 = (a, b, colour, kind) => face([
-              at(a[0], housePlanRecession, a[1]),
-              at(a[0], eave, a[1]),
-              at(b[0], eave, b[1]),
-              at(b[0], housePlanRecession, b[1])
-            ], colour, { class: `face ${kind}` });
-            panel2([0, -145], [0, top], trimColour.value, "roof-bargeboard-panel");
-            panel2([22, -200], [22, top - 22], trimColour.value, "roof-bargeboard-panel");
-            panel2([0, top - 22], [capWidth, top - 22], trimColour.value, "roof-verge-cap");
-            panel2([-10, top], [capWidth, top], metal, "roof-verge-flashing");
-            panel2([-10, top], [-10, top - 25], metal, "roof-verge-flashing");
-            panel2([capWidth, top], [capWidth + 30, top - 25], metal, "roof-verge-flashing");
-          }
-        } else {
-          face([
-            roofAt(start, housePlanRecession, -10),
-            roofAt(start + 22, housePlanRecession, -10),
-            roofAt(start + 22, eave, -10),
-            roofAt(start, eave, -10)
-          ], metal, { class: "face roof-verge-flashing" });
-          face([
-            roofAt(end - 22, housePlanRecession, -10),
-            roofAt(end, housePlanRecession, -10),
-            roofAt(end, eave, -10),
-            roofAt(end - 22, eave, -10)
-          ], metal, { class: "face roof-verge-flashing" });
+        face([
+          roofAt(start, eave, 1),
+          roofAt(end, eave, 1),
+          roofAt(end, eave + 15, -23),
+          roofAt(start, eave + 15, -23)
+        ], metal, { class: "face roof-eave-flashing roof-eave-drip" });
+        const { thickness, lower, upper, overlap } = bargeboard;
+        const tiles = material === "tiles";
+        const top = tiles ? tileRise + 14 : 18;
+        const lowerTop = top - upper + overlap;
+        for (const [edge, direction] of [[start, 1], [end, -1]]) {
+          const at = (x, y, z) => roofAt(edge + direction * x, y, z);
+          const panel2 = (a, b, colour, kind) => face([
+            at(a[0], housePlanRecession, a[1]),
+            at(a[0], eave, a[1]),
+            at(b[0], eave, b[1]),
+            at(b[0], housePlanRecession, b[1])
+          ], colour, { class: `face ${kind}` });
+          const wood = trimColour.value, outer2 = -2 * thickness - 8;
+          const wing = tiles ? 100 : 55;
+          panel2([-thickness, lowerTop - lower], [-thickness, lowerTop], wood, "roof-bargeboard-panel");
+          panel2([-2 * thickness, top - upper], [-2 * thickness, top], wood, "roof-bargeboard-panel");
+          if (tiles) panel2([-2 * thickness, top - 2], [wing, top - 8], wood, "roof-verge-cap");
+          panel2([outer2, top + 2], [wing, top - 4], metal, "roof-verge-flashing");
+          panel2([outer2, top + 2], [outer2, top - 24], metal, "roof-verge-flashing");
+          panel2([wing, top - 4], [wing + 15, tiles ? tileRise + 2 : 8], metal, "roof-verge-flashing");
         }
         drawStandingFlashing();
         for (const x of rafterStarts(roofWidth, doorSideOverhang, rafterWidth, rafterSpacing)) {
@@ -3484,13 +3534,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             roofAt(x + rafterWidth, eave, -10),
             roofAt(x, eave, -10)
           ], "#c18a5f", { class: "face roof-rafter-tail" });
-        }
-        const bargeboardColour = { stroke: trimColour.value };
-        if (material !== "tiles") {
-          line(roofAt(start, housePlanRecession, -15), roofAt(start, eave, -15), "roof-bargeboard", bargeboardColour);
-          line(roofAt(start + 25, housePlanRecession, -18), roofAt(start + 25, eave, -18), "roof-bargeboard-secondary", bargeboardColour);
-          line(roofAt(end, housePlanRecession, -15), roofAt(end, eave, -15), "roof-bargeboard", bargeboardColour);
-          line(roofAt(end - 25, housePlanRecession, -18), roofAt(end - 25, eave, -18), "roof-bargeboard-secondary", bargeboardColour);
         }
         line(roofAt(start, eave, -15), roofAt(end, eave, -15), "roof-eave-fascia");
         line(roofAt(start, housePlanRecession, -20), roofAt(end, housePlanRecession, -20), "roof-underlayment-edge");
@@ -3710,10 +3753,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           { "data-layer": "cover" }
         );
       }
-      function doorTrim(at, key, op, wallLength, wallTop2) {
+      function doorTrim(at, key, op, wall) {
         const width = latest.trimWidth;
         if (!width) return;
-        const start = Math.max(0, op.start - width), end = Math.min(wallLength, op.end + width);
+        const { top: wallTop2 } = wall;
+        const start = Math.max(wall.start, op.start - width), end = Math.min(wall.end, op.end + width);
         const high = op.top + width;
         const colour = trimColour.value;
         function board(a, b, base, top) {
@@ -3787,8 +3831,16 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           drawWallFrame((u, d, z) => section2(u, bands.studs[0] + d, z), 0, isSide ? length - T : length, top, op, name !== "door");
         }
         const at = (u, z) => section2(u, 0, z);
+        const openingWall = { start: isSide ? housePlanRecession : 0, end: length, top };
         if (name === "door") {
-          if (visible("trim")) doorTrim(at, name, op, length, top);
+          if (visible("trim")) {
+            doorTrim(at, name, op, openingWall);
+            drawOpeningHead((points, fill) => face(
+              points.map((point) => section2(...point)),
+              fill,
+              { class: "face window-head", "data-door-part": "head-flashing" }
+            ), op, openingWall, latest.trimWidth);
+          }
           face(
             [at(op.start, 0), at(op.end, 0), at(op.end, op.top), at(op.start, op.top)],
             "none",
@@ -3802,7 +3854,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               { class: "face opening-guide window-opening" }
             );
           } else {
-            drawWindow(face, section2, op, { start: 0, end: length, top }, {
+            drawWindow(face, section2, op, openingWall, {
               key: name,
               pattern: windowMuntins[name].value,
               thickness: T,
@@ -3817,8 +3869,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const spans = [[0, opening.start], [opening.end, end]];
         const posts = wallPosts2(0, end, opening);
         function part(key, a, b, d, e) {
-          for (const [start, finish2] of spans) {
-            const lo = Math.max(a, start), hi = Math.min(b, finish2);
+          for (const [start2, finish2] of spans) {
+            const lo = Math.max(a, start2), hi = Math.min(b, finish2);
             if (hi > lo) face(
               [at(lo, d), at(hi, d), at(hi, e), at(lo, e)],
               wallColour[key],
@@ -3854,7 +3906,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (visible("trim")) {
           const width = latest.trimWidth;
           for (const [edge, dir] of [[opening.start, -1], [opening.end, 1]]) {
-            const u = Math.max(0, Math.min(end, edge + dir * width));
+            const u = Math.max(keyForTrim === "front" ? 0 : housePlanRecession, Math.min(end, edge + dir * width));
             if (u !== edge) line(
               at(edge, 0),
               at(u, 0),
@@ -3882,8 +3934,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         partWindow(l, l + rim, setBack, setBack + jamb, "#ecebe0", "frame");
         partWindow(r - rim, r, setBack, setBack + jamb, "#ecebe0", "frame");
         partWindow(l + rim, r - rim, setBack, glassDepth, glassColor, "glass");
-        const extension = sillExtension(opening.end - opening.start);
-        partWindow(Math.max(0, opening.start - extension), Math.min(end, opening.end + extension), -sillProjection, 0, "#aebec1", "sill");
+        const { start, end: sillEnd } = windowSillFlashing(
+          opening,
+          { start: keyForTrim === "front" ? 0 : housePlanRecession, end },
+          T,
+          visible("trim") ? latest.trimWidth : 0
+        );
+        partWindow(start, sillEnd, -sillProjection, 0, "#aebec1", "sill");
       }
       function drawHedge() {
         const points = (profile) => profile.map(([offset2, height]) => [0, topHedgeCentre + offset2 * hedgeHalfDepth, groundLevel + hedgeHeight * height]);

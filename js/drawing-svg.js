@@ -94,7 +94,7 @@ export function createSheet(id, title, scales, site, date) {
   line(t, 270, 251, 270, 275);
   line(t, 371, 251, 371, 275);
   text(t, 14, 19, title, { size: 6, weight: 700 });
-  text(t, 406, 18, 'FARSTU  /  ANMÄLAN', { size: 3.2, weight: 700, anchor: 'end' });
+  text(t, 406, 18, 'FARSTU  /  PRELIMINÄRT UNDERLAG', { size: 3.2, weight: 700, anchor: 'end' });
   text(t, 14, 257, `NY FARSTU  ·  ${site.address || 'Adress ej angiven'}`, { size: 3.5, weight: 700 });
   text(t, 14, 263, `Fastighetsbeteckning: ${site.propertyId || 'ej angiven'}`);
   text(t, 14, 270, 'Mått i mm, nivåer i m relativt FG. Bärverk, infästning och grundläggning verifieras.');
@@ -102,7 +102,7 @@ export function createSheet(id, title, scales, site, date) {
   text(t, 275, 263, `Datum: ${date}`);
   text(t, 275, 270, `Ritad av: ${site.drawnBy || 'Farstu Designer'}`);
   text(t, 392, 266, id, { size: 8, weight: 700, anchor: 'middle' });
-  text(t, 14, 284, 'FÖRHANDSKOPIA / UNDERLAG FÖR ANMÄLAN – EJ FÄRDIGKONSTRUERAD', { size: 3.7, weight: 700 });
+  text(t, 14, 284, 'FÖRHANDSKOPIA / EJ BYGGHANDLING', { size: 3.7, weight: 700 });
   text(t, 406, 284, 'ISO A3', { anchor: 'end' });
 
   return {

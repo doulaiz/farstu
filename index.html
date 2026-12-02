@@ -83,6 +83,7 @@
       <p class="status" id="storage-status" role="status"></p>
       <p class="status" id="flashing-warning" role="status"></p>
       <p class="status" id="window-flashing-warning" role="status"></p>
+      <p class="status" id="opening-frame-warning" role="status"></p>
       <details class="parameter-group" name="parameters" open>
         <summary>Foundation</summary>
         <div class="parameter-body">
@@ -222,8 +223,8 @@
                   <rect x="12" y="46" width="14" height="126" fill="#f5efe1" stroke="#505d58"/>
                   <rect x="26" y="83" width="14" height="112" fill="#f5efe1" stroke="#505d58"/>
                   <path d="M40 89 L84 133 H40 Z" fill="#d9ab76" stroke="#505d58"/>
-                  <rect x="10" y="31" width="80" height="15" fill="#f5efe1" stroke="#505d58"/>
-                  <path d="M7 48 L7 28 H91 L111 48" fill="none" stroke="#454b4d" stroke-width="4"/>
+                  <path d="M10 31 L90 35 V50 L10 46 Z" fill="#f5efe1" stroke="#505d58"/>
+                  <path d="M7 48 V28 L91 32 L111 52" fill="none" stroke="#454b4d" stroke-width="4"/>
                   <path d="M40 85 L87 132 H280" fill="none" stroke="#51473d" stroke-width="3"/>
                   <rect x="126" y="120" width="30" height="13" fill="#d9ab76" stroke="#505d58"/>
                   <rect x="86" y="107" width="194" height="13" fill="#d9ab76" stroke="#505d58"/>
@@ -325,7 +326,7 @@
     <p class="hint">Three model-driven exterior elevations. All dimensions are in millimetres; openings are rough openings. Leader labels show stud lengths measured at their centrelines.</p>
     <p class="status" id="construction-status" role="status"></p>
     <div id="construction-drawings" class="construction-drawings"></div>
-    <p class="hint">Framing follows the model. Structural adequacy and permanent connections are not verified.</p>
+    <p class="hint">Layout and cut lengths only. The flat stock shown over each opening is not a designed header. Have a structural engineer specify load transfer, header bearing, bracing, sill moisture separation and permanent connections.</p>
   </main>
   <main id="bom-view" class="card bom" aria-labelledby="bom-heading" hidden>
     <h2 id="bom-heading">Lumber bill of materials</h2>
@@ -367,7 +368,7 @@
       <summary>Window installation items to quote separately</summary>
       <ul>
         <li>Window units and manufacturer-specified frame fixings and bearing blocks.</li>
-        <li>Window head and sill flashings, end returns and compatible sill-pan membrane or flashing tape; coordinate the door head flashing separately.</li>
+        <li>Window and door head flashings tied into the wall drainage layer, window sill flashings with end returns, and compatible sill-pan membrane or flashing tape. Detail the door threshold separately.</li>
         <li>Perimeter insulation and a compatible interior airtight seal system, such as tape or backer rod and sealant.</li>
       </ul>
       <p class="hint">Confirm the mounting and exterior drainage details with your window supplier. These items are not included in the lumber total.</p>

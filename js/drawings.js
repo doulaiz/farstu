@@ -15,7 +15,6 @@ const orientation = site => {
   const i = directions.indexOf(site.frontDirection);
   return { front: directions[i], left: directions[(i + 1) % 4], rear: directions[(i + 2) % 4], right: directions[(i + 3) % 4] };
 };
-const grossArea = area => decimal(area, area !== 15 && Math.abs(area - 15) < .005 ? 4 : 2);
 const crosshair = (v, x, y, r) => {
   v.line(centre, x - r, y, x + r, y);
   v.line(centre, x, y - r, x, y + r);
@@ -79,10 +78,8 @@ export function sitePlan(m, site, date) {
   s.rect(labels, 295, 35, 109, 93);
   s.heading(300, 43, 'Ytor och avstånd');
   s.note(300, 51, [
-    `BTA ny farstu (modell): ${grossArea(m.area)} m²`,
-    `ÖA ny farstu: ${decimal(0, 2)} m² (sluten farstu)`,
-    'BTA beräknad från plattans yttermått.',
-    'Befintlig byggnads BTA ingår inte.',
+    `Plattarea (modell): ${decimal(m.area,2)} m²`,
+    'BTA och eventuell ÖA verifieras separat.',
     '',
     `Norr ${mm(site.north)} · Söder ${mm(site.south)}`,
     `Öster ${mm(site.east)} · Väster ${mm(site.west)}`,
@@ -97,14 +94,13 @@ export function sitePlan(m, site, date) {
   s.cloud(296, 136, 107, 'KONTROLLERAS MOT NYBYGGNADSKARTA');
   const close = Math.min(site.north, site.south, site.east, site.west) < 4500;
   if (close) s.cloud(296, 150, 107, 'OBS: TOMTGRÄNS NÄRMARE ÄN 4,5 m');
-  if (m.area > 15) s.cloud(296, 164, 107, 'OBS: BTA > 15,0 m² – PRÖVA ÅTGÄRDEN');
   const crosses = houseA < west || houseB > east || site.houseDepth - face > north;
   if (crosses) s.cloud(296, 178, 107, 'BEFINTLIG BYGGNAD KORSAR SKISSGRÄNS');
-  if (close) s.note(296, 199, ['Avstånd till tomtgräns < 4,5 m –', 'skriftligt grannemedgivande bifogas', 'Bilaga ej skapad; kontrollera om medgivande är möjligt.'], 2.6);
+  if (close) s.note(296, 199, ['Kontrollera lovplikt och om skriftligt', 'grannemedgivande är möjligt.', 'Inget medgivande ingår i denna handling.'], 2.6);
   s.pending([
     `Ersätt skissgränser och huskontur med kommunens kartunderlag. Front mot ${swedishDirection[dir.front]}${site.defaults.includes('frontDirection') ? ' (antaget)' : ''}.`,
     `${site.defaults.some(key => ['north', 'south', 'west', 'east', 'houseDepth'].includes(key)) ? 'Schablonmått används. ' : ''}${!site.address || !site.propertyId ? 'Adress och fastighetsbeteckning kompletteras. ' : ''}${fits ? 'Kontrollera utsprång, avstånd och areamätning.' : 'Gränser utanför ritfält visas bara som mått i tabell.'}`,
-    'Kontrollera anmälnings-/lovplikt och tillämplig areagräns med byggnadsnämnden; 15,0 m² är en kontrollsignal.'
+    'Kontrollera lov-/anmälningsplikt, BTA/ÖA och tidigare tillbyggnader med byggnadsnämnden.'
   ]);
   return s.svg();
 }
@@ -161,8 +157,7 @@ export function floorPlan(m, site, date) {
     v.label(labels, w / 2, 490, 'A', { anchor: 'middle', weight: 700 });
     v.horizontal(0, w, -l, 15);
     v.vertical(0, -l, w, 17);
-    v.label(labels, w * .5, -l * .51, `BTA ${grossArea(m.area)} m²`, { anchor: 'middle', size: 2.3 });
-    v.label(labels, w * .5, -l * .51 - 320, 'ÖA 0,00 m²', { anchor: 'middle', size: 2.3 });
+    v.label(labels, w * .5, -l * .51, `Plattarea ${decimal(m.area,2)} m²`, { anchor: 'middle', size: 2.3 });
   });
 
   const { columns, rows } = m.pier;
@@ -308,8 +303,9 @@ function sectionDetails(s, m) {
   s.viewport('D1 / wall connection', 213, 40, 54, 75, () => {
     a.rect(existing, -180, -260, 180, 680, gray);
     a.poly(structure, [[0, 0], [run, -fall], [run, -fall + depth], [0, depth]], s.hatch, true);
-    a.poly(structure, [[0, depth + m.flashing.coverRise + m.flashingHeight], [0, depth + m.flashing.coverRise],
-      [170, depth + m.flashing.coverRise - m.slope * 170]], 'stroke-width=".7"');
+    const {apronRun} = m.flashing, base = m.flashing.bottom-m.rear;
+    a.poly(structure, [[0, base + m.flashingHeight], [0, base],
+      [apronRun, base - m.slope * apronRun]], 'stroke-width=".7"');
     a.rect(hidden, 0, -130, 45, 130);
   });
   s.note(269, 54, [
@@ -390,9 +386,9 @@ export function section(m, site, date) {
   if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, 'KONTROLLERAS: PLINTBOTTEN ÖVER ANTAGET TJÄLDJUP');
   s.cloud(213, 215, 189, `OBS: VERIFIERA DIMENSIONERING / SNÖZON ${decimal(site.snow)} kN/m²`);
   s.pending([
-    'Verifiera snö, vind, spännvidder, jord/bärighet, armering, frost, fuktskydd och alla infästningar.',
-    'Räcke ej modellerat. Verifiera fallhöjd och krav; 1 100 mm är ett kontrollmått där tillämpligt.',
-    'Fastställ gällande byggregler med kommunen (BBR/EKS där tillämpligt); trä enligt SS-EN 1995.'
+    'Dimensionera avväxlingar, upplag, stabilisering och infästningar för platsens snö- och vindlaster.',
+    'Projektera fuktskydd vid tak, fönster, dörr och syll samt grundläggning, frostskydd och eventuellt räcke.',
+    'Verifiera tillämpliga regler: bl.a. BFS 2024:6 och BFS 2024:8, eller äldre regler där övergången medger det.'
   ]);
   if (Math.max(m.flashing.top, m.houseWallHeight + m.groundLevel) > 5200 ||
       (m.pier.columns.length && Math.min(m.frostLevel, m.pierBottom) < -2050) ||

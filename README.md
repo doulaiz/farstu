@@ -1,6 +1,6 @@
 # Farstu Designer
 
-Plan an enclosed entrance porch (*farstu*) against an existing house: explore the design, estimate materials, and produce preliminary Swedish *Anmälan* drawings.
+Plan an enclosed entrance porch (*farstu*) against an existing house: explore the design, estimate materials, and produce preliminary drawings for discussion with the municipality.
 
 ## Using the app
 
@@ -18,7 +18,7 @@ Use the buttons at the top to switch workspaces; all share the same design.
 | --- | --- |
 | **Designer** | Set dimensions and explore the porch in 3D, elevations and Top view. |
 | **Lumber BOM & prices** | Review a lumber bill of materials, cut lists, stock matches and a separate roofing and drainage schedule. Enter supplier quotes to estimate costs. |
-| **Drawings** | Review four preliminary Swedish Anmälan sheets and print them as an A3 PDF. |
+| **Drawings** | Review four preliminary Swedish drawing sheets and print them as an A3 PDF. |
 | **Wall framing** | Review the three model-driven wall-frame elevations and their key dimensions. |
 
 #### Designer
@@ -45,7 +45,7 @@ Use the drawing controls to inspect your design:
 Zoom keeps drawing line widths constant in the preview.
 
 Invalid dimensions are highlighted; correct them to update the drawing and estimates. Normally the last valid design remains visible. The flashing-contact warning is advisory and does not block editing.
-An additional warning identifies porch window heads whose schematic flashing is omitted for lack of height or clipped at a wall edge. It is not a weatherproofing check; absence of a warning does not establish that a flashing fits or works.
+Separate opening warnings flag omitted or clipped schematic flashings and insufficient room for the modeled header, top plate or jamb studs. These are geometric checks, not evidence that the details are weatherproof or structurally adequate.
 
 #### Lumber BOM & prices
 
@@ -59,7 +59,7 @@ Select a drawing in the toolbar or on the sheet. Zoom and pan with the controls,
 
 | Sheet | Contents | Scale |
 | --- | --- | --- |
-| **A-1 Situationsplan** | Schematic plot and house, boundary distances, north arrow and estimated BTA/ÖA | 1:400 |
+| **A-1 Situationsplan** | Schematic plot and house, boundary distances, north arrow and model slab area | 1:400 |
 | **A-2 Planritning & grundplan** | Openings, door swing, roof outline, concrete slab, piers and entry step | 1:100 / 1:50 |
 | **A-3 Fasadritningar** | Three affected elevations with roof heights and existing/proposed grade | 1:100 |
 | **A-4 Sektionsritning & konstruktionsdetaljer** | Section, frost-depth comparison and schematic house-connection and pier details | 1:50 / 1:20 |
@@ -67,7 +67,7 @@ Select a drawing in the toolbar or on the sheet. Zoom and pan with the controls,
 The existing house roof is schematic; the front elevation assumes its ridge runs parallel to the façade.
 
 1. Set the address, property ID, drawn-by name, orientation, boundary distances from slab edges, house dimensions, ground offsets relative to finished floor (FG), frost depth and snow load under **Site & Permit Details**. Blank measurements use the displayed assumptions; blank ground offsets follow the Designer slab depth, while entered offsets remain independent.
-2. Before submitting, use the **KONTROLLERAS** clouds and **Komplettering** notes to identify what still needs verification. Replace the schematic site plan with the municipality's required base map and confirm the applicable permit route and area rules. The 4.5 m and 15 m² warnings are not approvals or evidence of neighbour consent.
+2. Before submitting, use the **KONTROLLERAS** clouds and **Komplettering** notes to identify what still needs verification. Replace the sketch with the municipality's required base map and verify actual boundary distances, roof projections and gross/open area (BTA/ÖA). The slab area is not a BTA calculation. The 4.5 m check uses distances from the slab and neither grants approval nor implies neighbour consent.
 3. Choose **Download All Sheets as PDF** to print all four sheets, regardless of which is selected. In the browser dialog, choose **Save as PDF**, **A3 landscape**, **100% / actual size**, and turn off headers and footers. Check the printed scale bar. **Download All Sheets as SVG** downloads four separate A3 SVG files; allow multiple downloads if the browser asks.
 
 #### Wall framing
@@ -91,13 +91,13 @@ Settings and quotes are saved in the current browser when storage is available, 
 
 ### Swedish construction review
 
-The model is not a verified construction detail or a confirmation of regulatory compliance. Boverket's current regulations specify performance requirements, not one mandatory arrangement of boards or flashings. Requirements also apply to permit-exempt work. Rules and transitional provisions depend on the project and its dates; check the municipality's applicable permit and notification route.
+The model is not a verified construction detail or a confirmation of regulatory compliance. Boverket's rules set performance requirements, including structural safety (BFS 2024:6) and moisture protection (BFS 2024:8), not one mandatory arrangement of boards or flashings. Technical requirements also apply to permit-exempt work. For a qualifying extension to an ordinary house, the [current permit exemption](https://www.boverket.se/sv/PBL-kunskapsbanken/lov--byggande/anmalningsplikt/byggnader/tillbyggnad/) generally uses a combined 30 m² BTA/ÖA limit including applicable previous extensions, and the extension must not exceed the existing ridge. Location, boundaries and other circumstances can change the permit or notification route. Confirm the applicable rules and any transition provisions with the municipality.
 
-- **Vindskivor and roof edges:** the two overlapping board sizes are examples of a common Swedish detail, not required dimensions. The tile verge is schematic and the metal-roof verge is simplified. Have the roofer detail the boards' support, end grain, verge flashing and overlaps, tile or metal edge termination, underlay, drainage, ventilation and junction with the house and eaves for the selected products. The schedule contains allowances, not a verified cutting or installation plan.
-- **Window and door casings and flashings:** the windows show schematic head and sloping sill flashings; actual connections to the frame, end returns, drainage, slope, drip projection, membrane and cladding are not designed. A door head flashing is not drawn. The head warning only checks the space used by the illustration, not minimum installation dimensions. Coordinate complete window and door details with the product suppliers and roofer, including the house-side junctions and the wall's airtight and moisture-control layers.
-- **Framing:** the members and opening headers are illustrative. In particular, the drawing does not establish header bearing or fixings, load transfer, bracing, uplift resistance, rafter sizing, roof-to-house attachment or foundation capacity. A structural engineer must design and check these for the actual spans, openings, site snow and wind loads, existing house and ground. Do not construct directly from the framing elevations or lumber estimate.
+- **Vindskivor and metal flashings:** both roof types show overlapping 22 × 145 mm lower and 22 × 120 mm upper boards, a metal verge cap (*vindskiveplåt/vattplåt*) falling toward the covering, and an eave flashing (*fotplåt*) turning into the gutter. These are common-practice concepts, not prescribed sizes or profiles. Have the roofer detail the support, end grain, laps, edge termination, underlay drainage and ventilation, and tie the high-side *ståndskiva* into the existing wall's drainage layer behind the cladding. Confirm gutter sizing and where the downpipe discharges.
+- **Window and door casings and flashings:** the model shows *överbleck* above the window and door casings and a sloping *fönsterbleck* with a drip and end returns under each window. The sill extends past the side casings where space permits. Confirm real slopes, projections, laps and upstands, frame connections, membrane drainage and airtightness with the product suppliers and roofer. A weatherproof door threshold is not designed.
+- **Framing:** the layout shows continuous plates where openings do not interrupt them, and checks for room at the openings. The flat stock shown over each opening is not a sized structural header. A structural engineer must design and check header bearing and load transfer, bracing, uplift resistance, rafter sizing, roof-to-house attachment, and foundation and sill details for the actual spans, snow and wind loads, existing house and ground. Do not construct directly from the framing elevations or lumber estimate.
 
-Sources: [Boverket: new building regulations](https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/nya-byggregler/), [structural requirements](https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/barformaga-stadga-bestandighet/), [health and moisture requirements](https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/hygien-halsa-och-miljo/), [Byggmax: verge and fascia boards](https://www.byggmax.se/montera-vindskiva-och-fotbrada), and [Byggmax: window installation](https://www.byggmax.se/montera-fonster). The supplier guides illustrate common practice; they are not legislation or a substitute for project-specific details.
+Sources: [Boverket: new building regulations](https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/nya-byggregler/), [structural requirements](https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/barformaga-stadga-bestandighet/), [health and moisture requirements](https://www.boverket.se/sv/PBL-kunskapsbanken/regler-om-byggande/hygien-halsa-och-miljo/), TräGuiden [roof](https://www.traguiden.se/konstruktion/konstruktionsexempel/tak/) and [wall](https://www.traguiden.se/konstruktion/konstruktionsexempel/vaggar/) details, [Byggmax: verge and fascia boards](https://www.byggmax.se/montera-vindskiva-och-fotbrada), and [Byggmax: window installation](https://www.byggmax.se/montera-fonster). The construction examples and supplier guides illustrate common practice; they are not legislation or a substitute for project-specific details.
 
 Useful supplier references:
 

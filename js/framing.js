@@ -41,14 +41,32 @@ export function wallMembers(start, end, top, op, studWidth, studSpacing, isWindo
     }
   }
   for (const [a,b] of sillStuds) member(a,b,plate,constant(op.bottom-studWidth),'stud');
-  for (const [a,b] of [[start,op.start],[op.end,end]]) member(a,b,zero,plate,'wall-plate');
-  member(op.start,op.end,zero,constant(Math.min(studWidth,op.bottom)),'wall-plate');
-  member(start,op.start,plateTop,top,'wall-plate');
-  member(op.end,end,plateTop,top,'wall-plate');
-  member(op.start,op.end,(u) => Math.max(plateTop(u),op.top),top,'wall-plate');
+  const bottomSpans = op.bottom >= studWidth ? [[start,end]] : [[start,op.start],[op.end,end]];
+  for (const [a,b] of bottomSpans) member(a,b,zero,plate,'wall-plate');
+  if (op.top <= Math.min(plateTop(op.start),plateTop(op.end))) {
+    member(start,end,plateTop,top,'wall-plate');
+  } else {
+    member(start,op.start,plateTop,top,'wall-plate');
+    member(op.end,end,plateTop,top,'wall-plate');
+    member(op.start,op.end,constant(op.top),top,'wall-plate');
+  }
   member(op.start,op.end,constant(Math.max(studWidth,op.bottom-studWidth)),constant(op.bottom),'window-sill');
   member(op.start,op.end,constant(op.top),(u) => Math.min(op.top+studWidth,Math.max(op.top,plateTop(u))),'opening-header');
   return members;
+}
+
+export function openingFrameIssues(start, end, top, op, studWidth, studSpacing) {
+  const issues = [];
+  if (Math.min(top(op.start),top(op.end))-op.top < 2*studWidth-1e-8) {
+    issues.push('not enough height for the modeled header and top plate');
+  }
+  const posts = wallPosts(start,end,op,studWidth,studSpacing);
+  if (op.start-studWidth < start || op.end+studWidth > end ||
+      !posts.some(([a,b]) => a === op.start-studWidth && b === op.start) ||
+      !posts.some(([a,b]) => a === op.end && b === op.end+studWidth)) {
+    issues.push('no full jamb stud on both sides in the modeled layout');
+  }
+  return issues;
 }
 
 export const clippedHeight = (top, fn, u) => Math.max(0,Math.min(top(u),fn(u)));

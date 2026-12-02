@@ -98,6 +98,14 @@ try {
   valid();
   close(Number(field('roofWidth').value),3160);
   assert(field('roof-layout-guidance').textContent.includes('Opposite (right) overhang: 60 mm'),'Wrong opposite overhang');
+  doc().querySelector('[data-view="left"]').click();
+  assert(doc().querySelectorAll('.roof-bargeboard-panel').length === 4 &&
+    doc().querySelectorAll('.roof-verge-flashing').length === 6,
+    'Metal roof must show two capped bargeboards per verge');
+  const drip = doc().querySelector('.roof-eave-drip');
+  assert(drip, 'The eave flashing must have a separate drip');
+  const dripPoints = drip.getAttribute('points').split(/\s+/).map(pair => pair.split(',').map(Number));
+  assert(dripPoints[3][1] > dripPoints[0][1], 'The eave drip must turn down into the gutter');
   edit('roof-material','tiles','change');
   valid();
   for (const view of ['3d','front','left','right']) {

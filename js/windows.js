@@ -5,10 +5,12 @@ export const muntinPatterns = {
   six: { label:'Six lights', columns:2, rows:3 }
 };
 
-export const sillProjection = 35;
-export const sillExtension = width => Math.min(25,width*.1);
+export const sillProjection = 40;
+const sillExtension = (width, trim) => Math.max(trim+8,Math.min(25,width*.1));
+const casingDepth = 22;
+const sillSlope = Math.tan(14*Math.PI/180);
 
-export function windowHeadFlashing(op, wall, trim) {
+export function openingHeadFlashing(op, wall, trim) {
   const start = Math.max(wall.start,op.start-trim-8);
   const end = Math.min(wall.end,op.end+trim+8);
   const top = Math.min(op.top+trim+12,wall.top(start),wall.top(end));
@@ -17,6 +19,24 @@ export function windowHeadFlashing(op, wall, trim) {
     visible: end > start && top >= op.top+trim+10,
     clipped: start > op.start-trim-8 || end < op.end+trim+8
   };
+}
+
+export function windowSillFlashing(op, wall, thickness, trim) {
+  const {setBack} = windowProfile(op,thickness);
+  const extension = sillExtension(op.end-op.start,trim);
+  const start = Math.max(wall.start,op.start-extension);
+  const end = Math.min(wall.end,op.end+extension);
+  const fall = (setBack+sillProjection)*sillSlope;
+  return {start,end,setBack,drip:op.bottom-fall,lip:9,
+    clipped:start > op.start-extension || end < op.end+extension};
+}
+
+export function drawOpeningHead(draw, op, wall, trim) {
+  const {start,end,top,visible} = openingHeadFlashing(op,wall,trim);
+  if (!visible) return;
+  draw([[start,0,top],[end,0,top],[end,-sillProjection,top-5],[start,-sillProjection,top-5]],'#bccacc','head');
+  draw([[start,-sillProjection,top-5],[end,-sillProjection,top-5],
+    [end,-sillProjection,top-10],[start,-sillProjection,top-10]],'#76898e','head');
 }
 
 export function windowProfile(op, wallThickness) {
@@ -69,32 +89,26 @@ export function drawWindow(face, section, op, wall, options) {
     v = Math.min(wall.end,v);
     if (v<=u || t<=z || wall.top(u)<=z) return;
     if (wall.top(v)<z) v = u+(v-u)*(wall.top(u)-z)/(wall.top(u)-wall.top(v));
-    const corners = [[u,-22,z],[v,-22,z],[v,-22,Math.min(t,wall.top(v))]];
+    const corners = [[u,-casingDepth,z],[v,-casingDepth,z],[v,-casingDepth,Math.min(t,wall.top(v))]];
     if (wall.top(u)>t && wall.top(v)<t) {
-      corners.push([u+(v-u)*(wall.top(u)-t)/(wall.top(u)-wall.top(v)),-22,t]);
+      corners.push([u+(v-u)*(wall.top(u)-t)/(wall.top(u)-wall.top(v)),-casingDepth,t]);
     }
-    corners.push([u,-22,Math.min(t,wall.top(u))]);
+    corners.push([u,-casingDepth,Math.min(t,wall.top(u))]);
     draw(corners,trimColour,'casing');
   }
   if (trim>0) {
-    casing(a-trim,a,c,d);
-    casing(b,b+trim,c,d);
+    const foot = flashing ? c+6 : c;
+    casing(a-trim,a,foot,d);
+    casing(b,b+trim,foot,d);
     casing(a-trim,b+trim,d,d+trim);
   }
   if (!flashing) return;
-  const extension = sillExtension(b-a);
-  const sillA = Math.max(wall.start,a-extension), sillB = Math.min(wall.end,b+extension);
-  const fall = Math.min(16,(d-c)*.1);
-  const lip = Math.min(9,fall);
-  const drip = c-fall;
+  const {start:sillA,end:sillB,drip,lip} = windowSillFlashing(op,wall,thickness,trim);
   draw([[sillA,setBack,c],[sillB,setBack,c],[sillB,-sillProjection,drip],[sillA,-sillProjection,drip]],'#aebec1','sill');
+  rect(l,r,c,s,setBack,'#83989b','sill-upstand');
   rect(sillA,sillB,drip-lip,drip,-sillProjection,'#687d83','drip');
   for (const u of [sillA,sillB]) {
     draw([[u,setBack,c],[u,-sillProjection,drip],[u,-sillProjection,drip+lip],[u,setBack,c+lip]],'#83989b','end-dam');
   }
-  const head = windowHeadFlashing(op,wall,trim);
-  if (head.visible) {
-    draw([[head.start,0,head.top],[head.end,0,head.top],[head.end,-sillProjection,head.top-3],[head.start,-sillProjection,head.top-3]],'#bccacc','head');
-    rect(head.start,head.end,head.top-10,head.top-3,-sillProjection,'#76898e','head');
-  }
+  drawOpeningHead(draw,op,wall,trim);
 }
