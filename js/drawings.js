@@ -2,7 +2,7 @@ import { createSheet, decimal, level, mm } from './drawing-svg.js';
 import { permitSettings } from './permit-settings.js';
 import { pierLayout } from './foundation.js';
 import { rafterStarts, wallPosts } from './framing.js';
-import { roofRearOffset, standingFlashing } from './roofing.js';
+import { isLowPitchMetal, roofAssembly, roofLedgerDepth, roofRearOffset, standingFlashing } from './roofing.js';
 
 const existing = 'WALLS_EXISTING', structure = 'STRUCTURE_NEW', hidden = 'HIDDEN_FOUNDATION';
 const centre = 'CENTERLINES', labels = 'ANNOTATIONS';
@@ -280,7 +280,8 @@ export function elevations(m, site, date) {
     ? 'Befintlig marklinje: streckad  ·  Ny marklinje: heldragen  ·  Plintar under mark: streckade; prickat visar bedömt tjäldjup.'
     : 'Befintlig marklinje: streckad  ·  Ny marklinje: heldragen  ·  Inga plintar i modellen.'], 2.55);
   s.note(211, 228, [
-    `Taklutning ${decimal(m.pitch, Number.isInteger(m.pitch) ? 0 : 1)}° · ${m.roofMaterial === 'tiles' ? 'betongpannor' : 'bandtäckt plåt'}, ${roofColor[m.roofFinish] || 'kulör ej angiven'}.`,
+    `Taklutning ${decimal(m.pitch, Number.isInteger(m.pitch) ? 0 : 2)}° · ${m.roofMaterial === 'tiles' ? 'betongpannor' :
+      isLowPitchMetal(m.roofMaterial,m.pitch) ? 'dubbelfalsad bandplåt' : 'bandtäckt plåt'}, ${roofColor[m.roofFinish] || 'kulör ej angiven'}.`,
     'Stående träpanel, kulör och säkerhetsglas verifieras.'
   ], 2.6);
   s.cloud(274, 141, 130, 'KONTROLLERAS: MARK, HUSNOCK OCH VÄDERSTRECK');
@@ -299,21 +300,26 @@ const treadSide = ({ start, end }, sign) => Math.min(sign * start, sign * end);
 function sectionDetails(s, m) {
   const a = s.view(229, 106, 20);
   s.heading(213, 35, 'D1  Upplag mot befintlig vägg  /  1:20');
-  const run = 610, fall = m.slope * run, depth = m.rafterDepth * Math.hypot(1, m.slope);
+  const run = 610, fall = m.slope * run, {rafters:depth,underlay,covering} = roofAssembly(m);
+  const ledgerFall = m.slope*roofLedgerDepth;
   s.viewport('D1 / wall connection', 213, 40, 54, 75, () => {
     a.rect(existing, -180, -260, 180, 680, gray);
-    a.poly(structure, [[0, 0], [run, -fall], [run, -fall + depth], [0, depth]], s.hatch, true);
+    a.poly(structure, [[roofLedgerDepth, -ledgerFall], [run, -fall], [run, depth-fall],
+      [roofLedgerDepth, depth-ledgerFall]], s.hatch, true);
+    a.poly(structure, [[0, 0], [roofLedgerDepth, -ledgerFall], [roofLedgerDepth, depth-ledgerFall], [0, depth]], gray, true);
+    a.poly(structure, [[0, depth], [run, depth-fall], [run, underlay-fall], [0, underlay]], gray, true);
+    if (covering > underlay) a.line(structure, 0, covering, run, covering-fall);
     const {apronRun} = m.flashing, base = m.flashing.bottom-m.rear;
     a.poly(structure, [[0, base + m.flashingHeight], [0, base],
       [apronRun, base - m.slope * apronRun]], 'stroke-width=".7"');
-    a.rect(hidden, 0, -130, 45, 130);
   });
   s.note(269, 54, [
     'Anslutningsplåt / ståndskiva bakom panel.',
     `Plåthöjd i modell: ${mm(m.flashingHeight)} mm.`,
     'Vattenavledning ut på taktäckning.',
+    ...(isLowPitchMetal(m.roofMaterial,m.pitch) ? ['Tät underlagstäckning på råspont.'] : []),
     `Takregel ${mm(m.rafterWidth)} × ${mm(m.rafterDepth)} mm (modell).`,
-    'Bakre upplag och infästning projekteras.'
+    'Bärlina mot vägg. Upplag och infästning projekteras.'
   ]);
   if (!m.pier.columns.length) {
     s.note(213, 124, [

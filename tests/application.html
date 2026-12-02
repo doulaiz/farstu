@@ -365,7 +365,7 @@ try {
     const slope = Math.tan(number('pitch')*Math.PI/180);
     const recession = number('houseBaseHeight') > 0 ? number('houseBaseRecession') : 0;
     const bottom = number('frontWallHeight')+slope*(number('length')-recession)+
-      number('rafterDepth')*Math.hypot(1,slope)+8+2;
+      (number('rafterDepth')+23+3)*Math.hypot(1,slope)+8+2;
     const top = bottom+number('flashingHeight');
     const warning = () => field('flashing-warning').textContent;
     assert(!warning(),'Default upper window unexpectedly touches the flashing');
@@ -426,7 +426,8 @@ try {
     doc.querySelector('[data-view="front"]').click();
     const tileSlab = bounds('.slab-edge'), tileFlashing = bounds('.roof-standing-flashing');
     const tileScale = (bounds('.house-facade').right-bounds('.house-facade').left)/number('houseWallWidth');
-    near((tileSlab.top-tileFlashing.bottom)/tileScale,bottom-8+number('tileRise'),'Tile flashing base height');
+    near((tileSlab.top-tileFlashing.bottom)/tileScale,
+      bottom-8+number('tileRise')+50*Math.hypot(1,slope),'Tile flashing base height');
     change(field('roof-display'),'none');
     assert(warning() && !doc.querySelector('.roof-abutment-flashing'),
       'Hiding the roof removed the warning or retained its flashing');
@@ -883,6 +884,32 @@ try {
       doc.querySelector(`[data-view="${view}"]`).click();
       assert(downspout() === 8,`Downspout disappeared from ${view} elevation`);
     }
+  });
+
+  await check('Grouped wall and roof layers can be isolated and restored',async () => {
+    await load(true);
+    const wall = key => doc.querySelector(`[data-wall-layer="${key}"]`);
+    const roof = key => doc.querySelector(`[data-roof-layer="${key}"]`);
+    const visible = selector => Boolean(field('drawing').querySelector(selector));
+    wall('cover').click();
+    assert(!visible('[data-layer="cover"], [data-layer="base"], [data-layer="nailers"], [data-layer="counter"]') &&
+      visible('[data-layer="studs"]'),'Cladding toggle did not hide the cladding assembly independently');
+    change(field('roof-display'),'rafters');
+    assert(visible('.roof-ledger') && field('drawing').querySelectorAll('polygon.rafter:not(.lumber-return)').length > 1 &&
+      !visible('.roof-covering, .roof-underlay, .roof-insulation, .ceiling-lining'),
+      'The rafter preset did not isolate the timber support');
+    roof('deck').click();
+    roof('ceilingBattens').click();
+    assert(field('roof-display').value === 'custom' && field('drawing').querySelectorAll('.roof-deck-board').length > 1 &&
+      visible('.ceiling-batten') && !visible('.roof-underlay, .ceiling-lining'),
+      'Custom selection did not expose the individual decking and ceiling battens');
+    await load();
+    assert(field('roof-display').value === 'custom' && roof('deck').checked && roof('ceilingBattens').checked &&
+      roof('framing').checked && !roof('covering').checked && !wall('cover').checked &&
+      visible('.roof-deck-board') && !visible('.roof-covering'),'Custom visibility did not survive reloading');
+    change(field('roof-display'),'none');
+    assert(!visible('.roof-ledger, .rafter, .roof-deck-board, .ceiling-batten') && !wall('cover').checked,
+      'Hiding the roof left roof members visible or changed wall settings');
   });
 
   await check('3D roof covers the downspout only when in front of it',async () => {

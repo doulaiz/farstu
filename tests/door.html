@@ -222,8 +222,9 @@ try {
   edit('trimWidth',0);
   assert(doc.querySelectorAll('[data-trim="door"]').length === 0,'Zero-width door trim remains visible');
   edit('trimWidth',95);
-  doc.querySelector('[data-wall-layer="trim"]').checked = false;
-  doc.querySelector('#wall-layers').dispatchEvent(new win.Event('change',{bubbles:true}));
+  const trim = doc.querySelector('[data-wall-layer="trim"]');
+  trim.checked = false;
+  trim.dispatchEvent(new win.Event('change',{bubbles:true}));
   assert(doc.querySelectorAll('[data-trim="door"]').length === 0,'Hidden door trim remains visible');
   passed.push('Trim sizes, colour, reduced motion, zero-width and hidden trim');
   for (const style of styles) {

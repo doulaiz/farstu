@@ -1,6 +1,6 @@
 import { deromeCatalogue } from './derome.js';
 import { clippedHeight, rafterStarts, wallCourses, wallMembers } from './framing.js';
-import { roofRearOffset, roofRun } from './roofing.js';
+import { roofLedgerDepth, roofRearOffset, roofRun } from './roofing.js';
 
 const kerf = 3;
 const roles = {
@@ -73,7 +73,7 @@ function takeoff(model) {
     }
   }
   for (const _ of rafterStarts(roofWidth,doorSideOverhang,rafterWidth,rafterSpacing)) {
-    add('Rafters','frame',rafterWidth,rafterDepth,roofRun(model)*factor);
+    add('Rafters','frame',rafterWidth,rafterDepth,(roofRun(model)-roofLedgerDepth)*factor);
   }
   return [...groups.values()];
 }

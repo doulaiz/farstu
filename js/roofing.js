@@ -1,3 +1,5 @@
+import { rafterStarts } from './framing.js';
+
 export const roofMaterials = {
   tiles: {
     label: 'Benders concrete tiles',
@@ -15,6 +17,18 @@ export const tileSystems = {
 };
 
 export const bargeboard = { thickness:22, lower:145, upper:120, overlap:45 };
+export const roofLedgerDepth = 45;
+
+export function roofAssembly({rafterDepth,slope,roofMaterial}) {
+  const vertical = Math.hypot(1,slope);
+  const rafters = rafterDepth*vertical;
+  const deck = rafters+23*vertical;
+  const underlay = deck+3*vertical;
+  const counterBattens = underlay+(roofMaterial === 'tiles' ? 25*vertical : 0);
+  const covering = counterBattens+(roofMaterial === 'tiles' ? 25*vertical : 0);
+  const baffle = rafters-Math.min(45,rafterDepth/2)*vertical;
+  return {vertical,rafters,deck,underlay,counterBattens,covering,baffle};
+}
 
 export function roofRearOffset({ houseBaseHeight, houseBaseRecession }) {
   return houseBaseHeight > 0 ? houseBaseRecession : 0;
@@ -25,9 +39,9 @@ export function roofRun(model) {
 }
 
 export function standingFlashing(model) {
-   const { roofWidth, doorSideOverhang, rear, rafterDepth, slope, roofMaterial, tileRise, flashingHeight } = model;
+   const { roofWidth, doorSideOverhang, rear, roofMaterial, tileRise, flashingHeight } = model;
    const coverRise = roofMaterial === 'tiles' ? tileRise : 8;
-   const bottom = rear + rafterDepth * Math.hypot(1,slope) + coverRise + 2;
+   const bottom = rear + roofAssembly(model).covering + coverRise + 2;
    return { left:-doorSideOverhang, right:roofWidth-doorSideOverhang, bottom, top:bottom+flashingHeight,
      coverRise, apronRun:Math.min(150,roofRun(model)) };
 }
@@ -41,6 +55,10 @@ export function roofWidthRange(width, doorSideOverhang, step, maxOverhang) {
     min: Math.ceil((width+doorSideOverhang)/step)*step,
     max: Math.floor((width+doorSideOverhang+maxOverhang)/step)*step
   };
+}
+
+export function isLowPitchMetal(material, pitch) {
+  return material === 'standingSeam' && pitch < roofMaterials.tiles.minimumPitch;
 }
 
 export function roofPitchGuidance(material, pitch) {
@@ -64,10 +82,10 @@ export function roofPitchGuidance(material, pitch) {
       message: 'Use a continuous roof underlay beneath the tiles; keep the cavity ventilated and drain the underlay at the eaves.'
     };
   }
-  if (material === 'standingSeam' && pitch < 14) {
+  if (isLowPitchMetal(material, pitch)) {
     return {
       valid: true,
-      message: 'Below 14°, specify double-seamed standing-seam metal over a continuous deck and sealed underlayment.'
+      message: 'Below 14°, use a double-seamed standing-seam metal system rated for the actual pitch, over solid decking and sealed underlayment. Verify seams, flashings and drainage with the supplier.'
     };
   }
   return {
@@ -77,25 +95,38 @@ export function roofPitchGuidance(material, pitch) {
 }
 
 export function buildRoofSchedule(model) {
-  const { roofWidth: widthWithOverhang, frontOverhang, slope, pitch, roofMaterial } = model;
+  const { roofWidth: widthWithOverhang, frontOverhang, slope, pitch, roofMaterial,
+    doorSideOverhang, rafterWidth, rafterSpacing, tileLength } = model;
   const slopedRun = roofRun(model) * Math.hypot(1, slope);
   const area = widthWithOverhang * slopedRun / 1e6;
   const edgeLength = widthWithOverhang / 1000;
   const vergeLength = 2 * slopedRun / 1000;
-  const underlayment = roofMaterial === 'tiles' && pitch < 22
+  const lowPitchMetal = isLowPitchMetal(roofMaterial,pitch);
+  const sealedTiles = roofMaterial === 'tiles' && pitch < 22;
+  const underlayment = sealedTiles
     ? 'High-grade sealed underlayment with taped or welded seams'
-    : 'Continuous roof underlayment over solid sheathing';
+    : lowPitchMetal ? 'Sealed underlayment rated for the low-pitch metal system'
+      : 'Continuous roof underlayment over solid sheathing';
+  const covering = lowPitchMetal ? 'Double-seamed standing-seam metal covering' : `${roofMaterials[roofMaterial].label} covering`;
 
   return [
-    { id: `covering-${roofMaterial}`, role: `${roofMaterials[roofMaterial].label} covering`, quantity: area * 1.1, unit: 'm²', basis: 'Roof area plus 10\u00a0% laps / cuts' },
+    { id: `covering-${roofMaterial}${lowPitchMetal ? '-low-pitch' : ''}`, role: covering,
+      quantity: area * 1.1, unit: 'm²', basis: 'Roof area plus 10\u00a0% laps / cuts' },
     { id: 'roof-deck', role: 'Solid roof deck / sheathing', quantity: area * 1.05, unit: 'm²', basis: 'Net roof area plus 5\u00a0% cuts' },
-    { id: `underlayment-${roofMaterial}-${pitch < 22 ? 'sealed' : 'standard'}`, role: underlayment, quantity: area * 1.1, unit: 'm²', basis: 'Continuous secondary water barrier' },
+    { id: `underlayment-${roofMaterial}-${lowPitchMetal ? 'low-pitch-sealed' : sealedTiles ? 'sealed' : 'standard'}`,
+      role: underlayment, quantity: area * 1.1, unit: 'm²', basis: 'Continuous secondary water barrier' },
+    { id: 'roof-ledger', role: 'Wall ledger (bärlina)', quantity: edgeLength, unit: 'm', basis: 'Model span; section, backing and fixings by structural design' },
     { id: 'roof-fasteners', role: 'Roofing fasteners, closures & seals', quantity: 1, unit: 'allowance', basis: 'System-specific; verify with supplier' },
     { id: 'eave-fascia', role: 'Eave fascia board', quantity: edgeLength, unit: 'm', basis: 'Across the front eave' },
     { id: 'eave-soffit', role: 'Vented eaves soffit / rafter-tail protection', quantity: widthWithOverhang * frontOverhang / 1e6, unit: 'm²', basis: 'Front overhang area; coordinate ventilation with the roof system' },
     { id: 'bargeboards-145', role: `Lower bargeboards, ${bargeboard.thickness} × ${bargeboard.lower} mm`, quantity: vergeLength, unit: 'm', basis: 'Both sloping roof edges' },
     { id: 'bargeboards-120', role: `Upper bargeboards, ${bargeboard.thickness} × ${bargeboard.upper} mm`, quantity: vergeLength, unit: 'm', basis: 'Overlaps the lower board on both verges' },
     ...(roofMaterial === 'tiles' ? [
+      { id: 'roof-counter-battens', role: 'Counter-battens (ströläkt)',
+        quantity: rafterStarts(widthWithOverhang,doorSideOverhang,rafterWidth,rafterSpacing).length*slopedRun/1000,
+        unit: 'm', basis: 'One downslope run per rafter line' },
+      { id: 'roof-tile-battens', role: 'Tile battens (bärläkt)', quantity: Math.ceil(slopedRun/tileLength)*edgeLength,
+        unit: 'm', basis: 'Model tile gauge; confirm eave and high-side spacing with the roofing supplier' },
       { id: 'verge-cap', role: 'Timber verge cap', quantity: vergeLength, unit: 'm', basis: 'Both verges; dimensions to be verified' },
       { id: 'verge-fillet', role: 'Verge support fillet', quantity: vergeLength, unit: 'm', basis: 'Both verges; dimensions and fixing to be verified' },
       { id: 'verge-underflashing', role: 'Verge underflashing / underlay upstand', quantity: vergeLength, unit: 'm', basis: 'Allowance; confirm the selected roof system' }

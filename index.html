@@ -35,23 +35,25 @@
             <button type="button" data-view="right" aria-pressed="false">Right</button>
             <button type="button" data-view="plan" aria-pressed="false">Top view</button>
           </div>
-          <label class="roof-display">Roof display
+          <label class="roof-display">Roof preset
             <select id="roof-display" aria-controls="drawing">
               <option value="tiles">Covering &amp; details</option>
-              <option value="rafters">Rafters</option>
+              <option value="rafters">Rafters &amp; ledger</option>
               <option value="none">Hidden</option>
+              <option value="custom" hidden>Custom layers</option>
             </select>
           </label>
           <button type="button" id="toggle-door" aria-controls="drawing">Open door</button>
           <button type="button" id="toggle-ground" aria-controls="drawing">Hide ground</button>
           <details class="layer-menu" id="wall-layers">
-            <summary>Wall layers</summary>
+            <summary>Wall, roof &amp; ceiling layers</summary>
             <div class="layer-panel">
               <button type="button" data-layer-preset="finished">Finished walls</button>
               <button type="button" data-layer-preset="timber">Wall timber only</button>
               <button type="button" data-layer-preset="none">Hide wall layers</button>
-              <div class="layer-options" role="group" aria-label="Farstu wall layers, outside to inside"></div>
-              <p class="hint">Farstu only, outside to inside. Uncheck outer layers to see what’s behind them. Top view shows the layers side by side. The ventilated gap is the space around the battens; layer thicknesses are schematic.</p>
+              <div class="layer-options" role="group" aria-label="Wall layers"><strong>Walls</strong></div>
+              <div class="layer-options roof-options" role="group" aria-label="Roof and ceiling layers"><strong>Roof &amp; ceiling</strong></div>
+              <p class="hint">Uncheck outer layers to see the pieces underneath. Use 3D or elevations for the roof and ceiling buildup. Top view remains a floor plan. Layer dimensions and fixings are schematic.</p>
             </div>
           </details>
         </div>
@@ -201,7 +203,7 @@
               </div>
               <p class="hint">The shed roof slopes down toward the front. Total roof width is independent of slab width. Door-side overhang is the horizontal distance beyond the left slab edge; the opposite overhang equals roof width minus slab width minus door-side overhang. Both sides must stay within 0–1000 mm, so the roof always covers the slab. The opposite overhang is calculated, not necessarily equal.</p>
               <p class="hint" id="roof-layout-guidance" role="status"></p>
-              <p class="hint">Tiles below 14° are rejected; tiles from 14° to 22° require a fully sealed high-grade underlayment. Standing-seam metal from 6° to 14° uses double-seamed joints. Manufacturer instructions and project-specific snow, wind, drainage, and building requirements take precedence.</p>
+              <p class="hint">The model rejects tiles below 14° and metal below 6°. From 6° up to (but not including) 14°, use a double-seamed metal system rated for the actual pitch, with sealed underlayment on solid decking. Tiles from 14° up to 22° require fully sealed high-grade underlayment. Follow the selected product’s instructions and verify site-specific loads, drainage and moisture design.</p>
               <p class="hint" id="roof-guidance" role="status"></p>
               <p class="hint" id="tile-layout-guidance" role="status" hidden></p>
               <p class="hint">The roof-to-house junction has a standing flashing (ståndskiva); its height is measured above the roof covering. The flashing is hidden in Top view to show the entrance, but remains in the other views. This and the bargeboards and other flashings are schematic; confirm the actual detailing with a roofer. The front eave includes a drip edge, half-round gutter, and right-hand downpipe. Snow retention and roof access equipment are not included; have them specified separately for the site and local requirements.</p>

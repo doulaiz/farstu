@@ -19,7 +19,8 @@ export function createControls($) {
   const roofFinish = $('roof-finish');
   const footingLayout = $('footing-layout');
   const layerOptions = layerMenu.querySelector('.layer-options');
-  if (!layerOptions) throw new Error('The wall layer controls are missing.');
+  const roofOptions = layerMenu.querySelector('.roof-options');
+  if (!layerOptions || !roofOptions) throw new Error('The drawing layer controls are missing.');
   const wallLayers = [
     ['trim','Opening trim','#f7f8ee'],
     ['cover','Cover boards','var(--porch-color)'],
@@ -36,22 +37,46 @@ export function createControls($) {
     ['osb','OSB / plywood','#bd986d'],
     ['gypsum','Gypsum lining','#ecebe3']
   ];
-  const layerInputs = Object.fromEntries(wallLayers.map(([key,label,colour,checked = true]) => {
+  const wallVisibility = Object.fromEntries(wallLayers.map(([key,,,checked = true]) => [key,checked]));
+  const wallGroups = [
+    ['trim','Opening trim',['trim']],
+    ['cover','Cladding & battens',['cover','base','nailers','counter']],
+    ['wind','Wind barrier',['wind']],
+    ['studs','Wall framing',['studs']],
+    ['cavity','Wall insulation',['cavity','serviceFill']],
+    ['exterior','Exterior insulation (optional)',['exterior']],
+    ['gypsum','Interior lining & vapour control',['vapour','service','osb','gypsum']]
+  ];
+  function layerOption(container,key,label,colour,kind) {
     const row = document.createElement('label');
     row.className = 'view-toggle';
     const input = document.createElement('input');
     input.type = 'checkbox';
-    input.dataset.wallLayer = key;
-    input.defaultChecked = checked;
+    input.dataset[kind] = key;
     input.setAttribute('aria-controls','drawing');
     const swatch = document.createElement('i');
     swatch.className = 'swatch';
     swatch.style.background = colour;
     swatch.setAttribute('aria-hidden','true');
     row.append(input,swatch,label);
-    layerOptions.append(row);
-    return [key,input];
+    container.append(row);
+    return input;
+  }
+  const wallInputs = Object.fromEntries(wallGroups.map(([key,label,members]) => {
+    const colour = wallLayers.find(([layer]) => layer === key)[2];
+    return [key,{ input:layerOption(layerOptions,key,label,colour,'wallLayer'),members }];
   }));
+  const roofInputs = Object.fromEntries([
+    ['covering','Roof covering & edge details','#a9573f'],
+    ['battens','Tile battens & counter-battens','#ba8f61'],
+    ['underlay','Roof underlay','#57575a'],
+    ['deck','Roof decking','#d5aa76'],
+    ['framing','Rafters & wall ledger','#d9ab76'],
+    ['insulation','Roof insulation & ventilation baffle','#efd382'],
+    ['vapour','Ceiling vapour control','#8ba8c9'],
+    ['ceilingBattens','Ceiling battens','#c49b71'],
+    ['ceiling','Ceiling lining','#ecebe3']
+  ].map(([key,label,colour]) => [key,layerOption(roofOptions,key,label,colour,'roofLayer')]));
   const doorButton = $('toggle-door');
   const groundButton = $('toggle-ground');
   const doorHanding = $('door-handing');
@@ -254,7 +279,7 @@ export function createControls($) {
   }
   syncTimberSizes();
   return {
-    layerMenu, roofDisplay, footingLayout, wallLayers, layerInputs, doorButton, groundButton,
+    layerMenu, roofDisplay, footingLayout, wallLayers, wallVisibility, wallInputs, roofInputs, doorButton, groundButton,
     doorHanding, doorWindow, roofMaterial, roofFinish, fields, windowSides, trimColour, houseWindows, houseBasementWindows, windowMuntins,
     syncTimberSizes
   };

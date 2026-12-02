@@ -60,7 +60,7 @@ try {
       windows:{front:{start:950.5,end:1850.5,bottom:900,top:1900},right:{start:550.25,end:1450.25,bottom:900,top:1900}},
       offset:550.5, doorWidth:1000, doorHeight:2100, studWidth:45, studDepth:170, studSpacing:600,
       roofWidth:3160+remainder, doorSideOverhang:180, frontOverhang:350+remainder,
-      rafterWidth:45, rafterDepth:170, rafterSpacing:600, roofMaterial:'standingSeam',
+      rafterWidth:45, rafterDepth:170, rafterSpacing:600, roofMaterial:'standingSeam', tileLength:310,
       baseBoardWidth:145, coverBoardWidth:95, claddingSpacing:200, trimWidth:95
     };
     for (const [baseHeight,recession,effective] of [[600,0,0],[600,100,100],[600,500,500],[0,500,0]]) {
@@ -71,15 +71,19 @@ try {
       const schedule = buildRoofSchedule(recessed);
       close(schedule.find(row => row.id === 'roof-deck').quantity,roofArea*1.05);
       close(schedule.find(row => row.id === 'bargeboards-145').quantity,2*length/1000);
-      assert(!schedule.some(row => row.id === 'verge-cap'), 'Metal roof includes tile verge materials');
+      close(schedule.find(row => row.id === 'roof-ledger').quantity,model.roofWidth/1000);
+      assert(!schedule.some(row => ['verge-cap','roof-tile-battens','roof-counter-battens'].includes(row.id)),
+        'Metal roof includes tile-only materials');
       const tileSchedule = buildRoofSchedule({...recessed,roofMaterial:'tiles'});
       for (const id of ['verge-cap','verge-fillet','verge-underflashing','verge-flashing']) {
         close(tileSchedule.find(row => row.id === id).quantity,2*length/1000);
       }
+      close(tileSchedule.find(row => row.id === 'roof-tile-battens').quantity,
+        Math.ceil(length/310)*model.roofWidth/1000);
       const cuts = buildBom(recessed).filter(row => row.role === 'Rafters').flatMap(row => row.cuts);
       assert(cuts.length === rafterStarts(model.roofWidth,model.doorSideOverhang,
-        model.rafterWidth,model.rafterSpacing).length && cuts.every(cut => cut === Math.ceil(length-1e-8)),
-        'Rafter cuts do not use the façade-aligned roof length');
+        model.rafterWidth,model.rafterSpacing).length && cuts.every(cut => cut === Math.ceil(length-45*Math.hypot(1,slope)-1e-8)),
+        'Rafter cuts do not stop at the ledger');
     }
   }
   passed.push('Partial roof increments and basement recession retain the full schedule and rafter cuts');
@@ -93,6 +97,30 @@ try {
     field(id).dispatchEvent(new frame.contentWindow.Event(event,{bubbles:true}));
   };
   const valid = () => assert(!field('status').textContent,field('status').textContent);
+  const polygonPoints = polygon => polygon.getAttribute('points').split(/\s+/).map(pair => pair.split(',').map(Number));
+  doc().querySelector('[data-view="left"]').click();
+  const [sideA,sideB] = polygonPoints(doc().querySelector('.slab-edge'));
+  const sideScale = (sideB[0]-sideA[0])/Number(field('length').value);
+  const slopeAtStart = Math.tan(Number(field('pitch').value)*Math.PI/180);
+  const levels = selector => {
+    const member = doc().querySelector(selector);
+    assert(member,`Missing ${selector} in the heated roof`);
+    const adjusted = polygonPoints(member).map(([x,y]) => (y-slopeAtStart*x)/sideScale);
+    return [Math.min(...adjusted),Math.max(...adjusted)];
+  };
+  const [baffleTop,baffleBottom] = levels('.roof-ventilation-baffle');
+  close(baffleTop-levels('.roof-deck-board')[1],45*Math.hypot(1,slopeAtStart));
+  close(levels('.roof-insulation')[0],baffleBottom);
+  close(levels('.roof-insulation')[1],levels('.ceiling-vapour-control')[0]);
+  close(levels('.ceiling-lining')[0],levels('.ceiling-batten')[1]);
+  assert(field('wall-layers').querySelector('[data-roof-layer="battens"]').disabled &&
+    !doc().querySelector('.roof-counter-batten, .roof-tile-batten'),'Metal roof rendered tile battens');
+  edit('roof-material','tiles','change');
+  assert(doc().querySelector('.roof-counter-batten') && doc().querySelector('.roof-tile-batten'),
+    'Tile roof did not render both batten directions');
+  edit('roof-material','standingSeam','change');
+  edit('roofWidth',3160);
+  passed.push('Heated roof leaves a real ventilation gap and adds battens only for tiles');
   close(Number(field('roofWidth').value),3160);
   edit('doorSideOverhang',300);
   valid();
@@ -202,6 +230,45 @@ try {
   assert(field('tile-layout-guidance').hidden,'Tile guidance shown for metal');
   passed.push('Pitch limits, invalid widths and overhangs, slab coverage and 1 mm metal steps');
 
+  const drawing = field('drawing');
+  doc().querySelector('[data-view="3d"]').click();
+  const standardSeams = drawing.querySelectorAll('.roof-standing-seam').length;
+  field('show-bom').click();
+  assert(standardSeams > 0 && !/Double-seamed/i.test(field('roof-rows').textContent),
+    'Standard metal at 14° was classified as low-pitch metal');
+  field('show-designer').click();
+  for (const pitch of [13.99,6]) {
+    edit('pitch',pitch);
+    valid();
+    assert(drawing.querySelectorAll('.roof-standing-seam').length === 2*standardSeams &&
+      drawing.querySelector('.roof-deck-board') && drawing.querySelector('.roof-underlay') &&
+      !drawing.querySelector('.roof-counter-batten, .roof-tile-batten, .tile-profile'),
+      `The ${pitch}° metal roof did not use the low-pitch assembly`);
+    field('show-bom').click();
+    const schedule = field('roof-rows').textContent;
+    assert(schedule.includes('Double-seamed standing-seam metal') && schedule.includes('Sealed underlayment rated') &&
+      !schedule.includes('Counter-battens'),'The schedule did not specify the low-pitch metal system');
+    field('show-drawings').click();
+    const sheets = field('permit-sheets').textContent;
+    assert(sheets.includes('dubbelfalsad bandplåt') && sheets.includes('Tät underlagstäckning'),
+      'The drawings did not specify the low-pitch metal system');
+    field('show-designer').click();
+  }
+  edit('pitch',5.99);
+  assert(field('pitch').getAttribute('aria-invalid') === 'true','Metal was accepted below 6°');
+  edit('pitch',13.99);
+  valid();
+  edit('roof-material','tiles','change');
+  assert(field('pitch').getAttribute('aria-invalid') === 'true' && !drawing.querySelector('.tile-profile'),
+    'Tiles were accepted below 14° or replaced the last valid preview');
+  edit('pitch',14);
+  valid();
+  assert(drawing.querySelector('.tile-profile') && drawing.querySelector('.roof-tile-batten'),
+    'Tiles were not available at 14°');
+  edit('roof-material','standingSeam','change');
+  edit('roofWidth',3251);
+  passed.push('Low-pitch limits agree in the preview, materials schedule and drawings');
+
   edit('roof-material','tiles','change');
   valid();
   const saved = JSON.parse(localStorage.getItem(key));
@@ -298,8 +365,11 @@ try {
           assert(!doc().querySelector('.eave-gutter, .downspout, .downspout-outline'),
             'Top view contains a gutter or downpipe');
           if (mode === 'rafters') {
+            const ledger = points(doc().querySelector('polygon.roof-ledger'));
+            close((ledger[0][1]-slab[0][1])/scale,recession);
+            close((ledger[2][1]-ledger[0][1])/scale,45);
             for (const rafter of doc().querySelectorAll('polygon.rafter')) {
-              close((points(rafter)[0][1]-slab[0][1])/scale,recession);
+              close((points(rafter)[0][1]-slab[0][1])/scale,recession+45);
             }
           }
         } else if (mode === 'tiles') {
@@ -307,7 +377,8 @@ try {
           const covering = points(doc().querySelector('.roof-covering'));
           const scale = (grade[1][0]-grade[0][0])/(gradeRight-gradeLeft)/.866;
           const slope = Math.tan(pitch*Math.PI/180);
-          const depth = Number(field('rafterDepth').value)*Math.hypot(1,slope);
+          const depth = (Number(field('rafterDepth').value)+23+3+(field('roof-material').value === 'tiles' ? 50 : 0))*
+            Math.hypot(1,slope);
           const slabThickness = Number(field('slabThickness').value);
           const rearHeight = Number(field('frontWallHeight').value)+slope*(1800-recession);
           const eaveHeight = Number(field('frontWallHeight').value)-slope*overhang;

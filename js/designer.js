@@ -9,7 +9,7 @@ import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
 import { clippedHeight, openingFrameIssues, rafterStarts, wallCourses as courses, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowProfile, windowSillFlashing } from './windows.js';
-import { bargeboard, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
+import { bargeboard, isLowPitchMetal, roofAssembly, roofLedgerDepth, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
 
@@ -25,7 +25,7 @@ export function initDesigner() {
   const svg = $('drawing');
   const { width: drawingWidth, height: drawingHeight } = svg.viewBox.baseVal;
   const {
-    layerMenu, roofDisplay, footingLayout, wallLayers, layerInputs, doorButton, groundButton,
+    layerMenu, roofDisplay, footingLayout, wallLayers, wallVisibility, wallInputs, roofInputs, doorButton, groundButton,
     doorHanding, doorWindow, roofMaterial, roofFinish, fields, windowSides, trimColour, houseWindows, houseBasementWindows,
     windowMuntins, syncTimberSizes
   } = createControls($);
@@ -81,6 +81,21 @@ export function initDesigner() {
   let cameraAngle = { ...defaultCamera };
   let cameraAnimation = 0;
   let cameraTransition = false;
+
+  function syncWallInputs() {
+    for (const {input,members} of Object.values(wallInputs)) {
+      input.checked = members.some(key => wallVisibility[key]);
+      input.indeterminate = input.checked && members.some(key => !wallVisibility[key]);
+    }
+  }
+
+  function applyRoofPreset() {
+    for (const [key,input] of Object.entries(roofInputs)) {
+      input.checked = roofDisplay.value === 'tiles' || (roofDisplay.value === 'rafters' && key === 'framing');
+    }
+  }
+  syncWallInputs();
+  applyRoofPreset();
 
   function applyZoom() {
     if (!drawingLayer) return;
@@ -285,9 +300,11 @@ export function initDesigner() {
         adjustedStockSizes.push(prefix+'Depth');
       }
     }
-    for (const [key] of Object.entries(layerInputs)) {
+    for (const key of Object.keys(wallVisibility)) {
       if (typeof saved.layers[key] !== 'boolean') return false;
     }
+    if (saved.roofDisplay === 'custom' && !Object.keys(roofInputs).every(key =>
+      typeof saved.roofLayers?.[key] === 'boolean')) return false;
     if (!hasOption(footingLayout, saved.footingLayout) ||
       !hasOption(roofDisplay, saved.roofDisplay) ||
       !hasOption(roofMaterial, savedRoofMaterial) ||
@@ -311,9 +328,13 @@ export function initDesigner() {
     if (saved.windowMuntins) {
       for (const [key,input] of Object.entries(windowMuntins)) input.value = saved.windowMuntins[key];
     }
-    for (const [key, input] of Object.entries(layerInputs)) input.checked = saved.layers[key];
+    for (const key of Object.keys(wallVisibility)) wallVisibility[key] = saved.layers[key];
+    syncWallInputs();
     footingLayout.value = saved.footingLayout;
     roofDisplay.value = saved.roofDisplay;
+    if (saved.roofDisplay === 'custom') {
+      for (const [key,input] of Object.entries(roofInputs)) input.checked = saved.roofLayers[key];
+    } else applyRoofPreset();
     roofMaterial.value = savedRoofMaterial;
     roofFinish.value = savedRoofFinish;
     doorHanding.value = saved.doorHanding;
@@ -329,9 +350,12 @@ export function initDesigner() {
       fields: Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value])),
       trimColour: trimColour.value,
       windowMuntins: Object.fromEntries(Object.entries(windowMuntins).map(([key,input]) => [key,input.value])),
-      layers: Object.fromEntries(Object.entries(layerInputs).map(([key, input]) => [key, input.checked])),
+      layers: {...wallVisibility},
       footingLayout: footingLayout.value,
       roofDisplay: roofDisplay.value,
+      ...(roofDisplay.value === 'custom' && {
+        roofLayers:Object.fromEntries(Object.entries(roofInputs).map(([key,input]) => [key,input.checked]))
+      }),
       roofMaterial: roofMaterial.value,
       roofFinish: roofFinish.value,
       doorHanding: doorHanding.value,
@@ -398,7 +422,7 @@ export function initDesigner() {
     const pitchGuidance = roofPitchGuidance(roofMaterial.value,v.pitch);
     roofGuidance.textContent = pitchGuidance.valid ? pitchGuidance.message : '';
     roofGuidance.classList.toggle('roof-guidance-warning',
-      pitchGuidance.valid && roofMaterial.value === 'tiles' && v.pitch < 22);
+      pitchGuidance.valid && (isLowPitchMetal(roofMaterial.value,v.pitch) || (roofMaterial.value === 'tiles' && v.pitch < 22)));
     if (!pitchGuidance.valid) flag(pitchGuidance.message,'pitch','roof-material');
     if (roofMaterial.value === 'tiles' && Number.isFinite(v.pitch) && v.tileLength > tileGaugeLimit(v.pitch)) {
       flag(`At ${fmt(v.pitch)}° these tiles need a batten gauge from 310 to ${tileGaugeLimit(v.pitch)} mm. Reduce the exposed tile length.`,
@@ -611,9 +635,10 @@ export function initDesigner() {
       hedgeDistance, hedgeHeight, propertyLineDistance, offset, doorWidth, doorHeight, doorThickness, pitch, slope,
       studSpacing, studWidth, studDepth, rafterSpacing, rafterWidth, rafterDepth, tileWidth, tileLength, tileRise,
       roofMaterial:material, roofFinish:finish } = latest;
-    const visible = (key) => layerInputs[key].checked;
-    const roofTiles = roofDisplay.value === 'tiles';
-    const roofFraming = roofDisplay.value === 'rafters';
+    const visible = key => wallVisibility[key];
+    const roofTiles = roofInputs.covering.checked;
+    const roofFraming = roofInputs.framing.checked;
+    roofInputs.battens.disabled = material !== 'tiles';
     const roofPaint = ({
       terracotta:'#a9573f', classicRed:'#96362e', darkGray:'#45494a', matteBlack:'#292c2d'
     })[finish];
@@ -661,8 +686,11 @@ export function initDesigner() {
     const housePlanRecession = roofRearOffset(latest);
     const houseAt = (x,z) => [x,housePlanRecession,z];
     const houseBaseAt = (x,z) => [x,0,z];
-    const roofDepth = rafterDepth * Math.hypot(1,slope);
-    const tileRun = tileLength/Math.hypot(1,slope);
+    const assembly = roofAssembly({rafterDepth,slope,roofMaterial:material});
+    const roofDepth = assembly.covering;
+    const tileRun = tileLength/assembly.vertical;
+    const eaveY = L+F;
+    const rafterStart = housePlanRecession+roofLedgerDepth;
     const roof = [[roofLeft,housePlanRecession,R+roofDepth],[roofRight,housePlanRecession,R+roofDepth],
       [roofRight,L+F,E+roofDepth],[roofLeft,L+F,E+roofDepth]];
     const roofAt = (x,y,offset = 0) => [x,y,R-slope*(y-housePlanRecession)+roofDepth+offset];
@@ -742,7 +770,7 @@ export function initDesigner() {
       }
     }
 
-    function timberPrism(outer, inner, kind, colour, extra) {
+    function timberPrism(outer, inner, kind, colour, extra, returnColours = ['#f1cb9a','#b3875c']) {
       const centre = outer[0].map((_,i) => (outer[0][i]+outer[2][i]+inner[0][i]+inner[2][i])/4);
       const sides = outer.map((p,i) => {
         const j = (i+1)%outer.length;
@@ -752,7 +780,7 @@ export function initDesigner() {
         const n = plane(points);
         if (!n || dot(n,camera)*dot(n,subtract(points[0],centre))<=epsilon) continue;
         lumber(points,i<2 ? kind : `${kind} lumber-return`,
-          i<2 ? colour : i===4 ? '#f1cb9a' : '#b3875c',extra);
+          i<2 ? colour : returnColours[i===4 ? 0 : 1],extra);
       }
     }
 
@@ -841,28 +869,59 @@ export function initDesigner() {
       }
     }
 
+    const rafterPositions = rafterStarts(roofWidth,doorSideOverhang,rafterWidth,rafterSpacing);
+    function roofMember(left,right,start,end,low,high,kind,colour) {
+      if (end <= start || right <= left || high <= low) return;
+      const top = [[left,start],[right,start],[right,end],[left,end]]
+        .map(([x,y]) => roofAt(x,y,high-roofDepth));
+      const timber = ['rafter','roof-ledger','roof-deck-board','roof-tile-batten','roof-counter-batten','ceiling-batten'].includes(kind);
+      timberPrism(top,top.map(([x,y,z]) => [x,y,z-(high-low)]),kind,colour,{},timber ? undefined : [colour,colour]);
+    }
+
     function drawRafters() {
-      const starts = rafterStarts(roofWidth,doorSideOverhang,rafterWidth,rafterSpacing);
-      const y = L+F;
-      const start = housePlanRecession;
-      const top = (x) => [[x,start,R+roofDepth],[x+rafterWidth,start,R+roofDepth],[x+rafterWidth,y,E+roofDepth],[x,y,E+roofDepth]];
-      if (!plan && !iso && !front) {
-        const x = side === 'left' ? roofLeft : roofRight;
-        lumber([[x,start,R],[x,y,E],[x,y,E+roofDepth],[x,start,R+roofDepth]],'rafter');
-        return;
+      for (const x of rafterPositions) {
+        roofMember(x,x+rafterWidth,rafterStart,eaveY,0,assembly.rafters,'rafter','#efc693');
       }
-      for (const x of starts.reverse()) {
-        const t = top(x);
-        if (iso) {
-          timberPrism(t,t.map(([u,v,z]) => [u,v,z-roofDepth]),'rafter','#efc693');
-          continue;
+      roofMember(roofLeft,roofRight,housePlanRecession,rafterStart,0,assembly.rafters,'roof-ledger','#b98052');
+    }
+
+    function drawRoofAssembly() {
+      const {vertical,rafters,deck,underlay,counterBattens,covering,baffle} = assembly;
+      if (roofInputs.ceiling.checked) {
+        roofMember(T,W-T,housePlanRecession,L-T,-44*vertical,-31*vertical,'ceiling-lining','#ecebe3');
+      }
+      if (roofInputs.ceilingBattens.checked) {
+        for (let y=housePlanRecession;y<L-T;y+=400) {
+          roofMember(T,W-T,y,Math.min(y+45,L-T),-31*vertical,-3*vertical,'ceiling-batten','#c49b71');
         }
-        if (plan) {
-          lumber(t,'rafter','#e8bd89',{'fill-opacity':'.35'});
-          continue;
+      }
+      if (roofInputs.vapour.checked) {
+        roofMember(0,W,housePlanRecession,L,-3*vertical,0,'ceiling-vapour-control','#8ba8c9');
+      }
+      if (roofInputs.insulation.checked) {
+        for (let i=1;i<rafterPositions.length;i++) {
+          const left = Math.max(0,rafterPositions[i-1]+rafterWidth), right = Math.min(W,rafterPositions[i]);
+          roofMember(left,right,rafterStart,L,0,baffle-3*vertical,'roof-insulation','#efd382');
+          roofMember(left,right,rafterStart,L,baffle-3*vertical,baffle,'roof-ventilation-baffle','#739489');
         }
-        lumber(t,'rafter','#efc693');
-        lumber([[x,y,E],[x+rafterWidth,y,E],t[2],t[3]],'rafter-end');
+      }
+      if (roofFraming) drawRafters();
+      if (roofInputs.deck.checked) {
+        const boardRun = 120/vertical;
+        for (let y=eaveY;y>housePlanRecession;y-=boardRun) {
+          roofMember(roofLeft,roofRight,Math.max(housePlanRecession,y-boardRun),y,rafters,deck,'roof-deck-board','#d5aa76');
+        }
+      }
+      if (roofInputs.underlay.checked) {
+        roofMember(roofLeft,roofRight,housePlanRecession,eaveY,deck,underlay,'roof-underlay','#57575a');
+      }
+      if (material === 'tiles' && roofInputs.battens.checked) {
+        for (const x of rafterPositions) {
+          roofMember(x,x+rafterWidth,housePlanRecession,eaveY,underlay,counterBattens,'roof-counter-batten','#ba8f61');
+        }
+        for (let y=eaveY;y>housePlanRecession;y-=tileRun) {
+          roofMember(roofLeft,roofRight,Math.max(housePlanRecession,y-38/vertical),y,counterBattens,covering,'roof-tile-batten','#c99c68');
+        }
       }
     }
 
@@ -1033,7 +1092,7 @@ export function initDesigner() {
       const spacing = Math.max(350,span/120);
       for (let x=roofLeft+spacing;x<roofRight;x+=spacing) {
         line(roofAt(x,housePlanRecession,8),roofAt(x,L+F,8),'roof-standing-seam');
-        if (pitch < 14 && x+10 < roofRight) {
+        if (isLowPitchMetal(material,pitch) && x+10 < roofRight) {
           line(roofAt(x+10,housePlanRecession,9),roofAt(x+10,L+F,9),'roof-standing-seam');
         }
       }
@@ -1087,11 +1146,10 @@ export function initDesigner() {
       for (const x of rafterStarts(roofWidth,doorSideOverhang,rafterWidth,rafterSpacing)) {
         face([
           roofAt(x,eave,-roofDepth+10),roofAt(x+rafterWidth,eave,-roofDepth+10),
-          roofAt(x+rafterWidth,eave,-10),roofAt(x,eave,-10)
+          roofAt(x+rafterWidth,eave,assembly.rafters-roofDepth-10),roofAt(x,eave,assembly.rafters-roofDepth-10)
         ],'#c18a5f',{class:'face roof-rafter-tail'});
       }
       line(roofAt(start,eave,-15),roofAt(end,eave,-15),'roof-eave-fascia');
-      line(roofAt(start,housePlanRecession,-20),roofAt(end,housePlanRecession,-20),'roof-underlayment-edge');
     }
 
     function drawPiers() {
@@ -1516,7 +1574,7 @@ export function initDesigner() {
       planWall((u,d) => ground(W-d,u),L-T,windows.right,'right');
       planWall((u,d) => ground(u,L-d),W,windows.front,'front');
       drawEntryStep();
-      if (roofFraming) drawRafters();
+      if (roofFraming && !roofTiles) drawRafters();
       shapes.push(['door-leaf', []]);
       if (planA < planB && !entryVisible) note(ground((planA+planB)/2,(houseFace-T)/2),'Existing house',-7);
     } else {
@@ -1564,28 +1622,20 @@ export function initDesigner() {
       if (iso && camera[0] > 0) shapes.splice(wallScene,0,...shapes.splice(stepStart));
       const roofStart = shapes.length;
       // The downspout lies below the sloped roof plane; let the roof cover it from above.
-      const roofInFrontOfDownspout = iso && camera[2]+slope*camera[1] > epsilon;
-      if (roofTiles && roofInFrontOfDownspout) drawDownspout();
-      if (roofFraming) {
-        const rafters = shapes.length;
-        drawRafters();
-        orderScene(rafters);
-      } else if (roofTiles && (iso || front)) {
-        if (iso) face([roof[0],roof[3],[roofLeft,L+F,E],[roofLeft,housePlanRecession,R]],material==='tiles' ? tileEdgeTones[0] : roofPaint);
-        face(roof,roofPaint,{class:'face roof-covering'});
-        face([roof[2],roof[3],[roofLeft,L+F,E],[roofRight,L+F,E]],material==='tiles' ? tileEdgeTones[0] : roofPaint);
+      const aboveRoofPlane = iso && camera[2]+slope*camera[1] > epsilon;
+      if (roofTiles && aboveRoofPlane) drawDownspout();
+      const coveringStart = shapes.length;
+      if (roofTiles) {
+        if (iso || front) face(roof,roofPaint,{class:'face roof-covering'});
         drawRoofCovering();
         drawRoofEdgeDetails();
       }
-      if (!iso && !front) {
-        if (roofTiles) {
-          face([[0,housePlanRecession,R],[0,L+F,E],[0,L+F,E+roofDepth],[0,housePlanRecession,R+roofDepth]],roofPaint);
-          drawRoofCovering();
-          drawRoofEdgeDetails();
-        }
-      }
+      const coveringEnd = shapes.length;
+      drawRoofAssembly();
+      orderScene(coveringEnd);
+      if (!iso || aboveRoofPlane) shapes.splice(coveringStart,0,...shapes.splice(coveringEnd));
       if (roofTiles) {
-        if (!roofInFrontOfDownspout) drawDownspout();
+        if (!aboveRoofPlane) drawDownspout();
         drawGutter();
       }
       if (iso && eyePosition[2] < Math.min(R,E)) {
@@ -1741,7 +1791,7 @@ export function initDesigner() {
           ];
         }
         case 'rafters': {
-          const c = roofLeft+rafterWidth/2, z = E+roofDepth;
+          const c = roofLeft+rafterWidth/2, z = E+assembly.rafters;
           const visible = roofFraming&&(onFacade||plan);
           const perpendicular = rafterDepth/Math.hypot(1,slope);
           const startY = (housePlanRecession+L+F)/2, startZ = wallTop(startY);
@@ -2021,7 +2071,7 @@ export function initDesigner() {
     groundButton.textContent = groundHidden ? 'Show ground' : 'Hide ground';
     const framingNotes = [];
     if (visible('studs') && !visible('cover')) framingNotes.push(`Studs: ${fmt(studWidth)} × ${mm(studDepth)} at ${mm(studSpacing)} centres.`);
-    if (roofFraming) framingNotes.push(`Rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at ${mm(rafterSpacing)} centres.`);
+    if (roofFraming && !roofTiles) framingNotes.push(`Rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at ${mm(rafterSpacing)} centres.`);
     $('framing-summary').hidden = !framingNotes.length;
     $('framing-summary').textContent = [...framingNotes,'Framing is schematic; member sizes and spans are not structurally verified.'].join(' ');
     if (persist && persistenceEnabled && settingsValid) persistSettings();
@@ -2074,8 +2124,10 @@ export function initDesigner() {
     trimColour.value = trimColour.defaultValue;
     for (const input of Object.values(windowMuntins)) input.value = [...input.options].find(option => option.defaultSelected).value;
     footingLayout.value = [...footingLayout.options].find(option => option.defaultSelected).value;
-    for (const input of Object.values(layerInputs)) input.checked = input.defaultChecked;
+    for (const [key,,,checked = true] of wallLayers) wallVisibility[key] = checked;
+    syncWallInputs();
     roofDisplay.selectedIndex = 0;
+    applyRoofPreset();
     roofMaterial.value = [...roofMaterial.options].find(option => option.defaultSelected).value;
     roofFinish.value = [...roofFinish.options].find(option => option.defaultSelected).value;
     groundHidden = false;
@@ -2198,21 +2250,29 @@ export function initDesigner() {
       event.target.closest?.('input, textarea, select')) return;
     selectView('3d');
   });
-  layerMenu.addEventListener('change', () => {
+  layerMenu.addEventListener('change', ({target}) => {
+    const wall = wallInputs[target.dataset.wallLayer];
+    if (wall) {
+      for (const key of wall.members) wallVisibility[key] = wall.input.checked;
+      syncWallInputs();
+    } else if (roofInputs[target.dataset.roofLayer]) roofDisplay.value = 'custom';
+    else return;
     persistenceEnabled = true;
     render();
   });
   for (const button of layerMenu.querySelectorAll('[data-layer-preset]')) {
     button.addEventListener('click', () => {
       persistenceEnabled = true;
-      for (const [key,input] of Object.entries(layerInputs)) {
-        input.checked = button.dataset.layerPreset === 'finished' ? input.defaultChecked :
+      for (const [key,,,checked = true] of wallLayers) {
+        wallVisibility[key] = button.dataset.layerPreset === 'finished' ? checked :
           button.dataset.layerPreset === 'timber' && key === 'studs';
       }
+      syncWallInputs();
       render();
     });
   }
   roofDisplay.addEventListener('change', () => {
+    if (roofDisplay.value !== 'custom') applyRoofPreset();
     persistenceEnabled = true;
     render();
   });
