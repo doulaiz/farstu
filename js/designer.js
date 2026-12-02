@@ -682,7 +682,9 @@ export function initDesigner() {
     const cameraTarget = [W/2,(housePlanRecession+L)/2,H/2];
     const cameraDistance = 3*Math.max(W,L,H);
     const eyePosition = cameraTarget.map((value,i) => value+camera[i]*cameraDistance);
-    const behindHouse = iso && eyePosition[1] < housePlanRecession;
+    const epsilon = 1e-6;
+    // The orthographic projection sees the back of a plane based on direction, not eye position.
+    const behindHouse = iso && camera[1] < -epsilon;
     const underground = iso && eyePosition[2] < groundLevel;
     const { radius: pierRadius, rows: pierRows, columns: pierColumns } = pierLayout(latest);
     const gradeMargin = Math.min(350,W*.2,L*.2);
@@ -730,7 +732,6 @@ export function initDesigner() {
     const subtract = (a,b) => a.map((v,i) => v-b[i]);
     const dot = (a,b) => a.reduce((sum,v,i) => sum+v*b[i],0);
     const cross = ([x,y,z],[a,b,c]) => [y*c-z*b,z*a-x*c,x*b-y*a];
-    const epsilon = 1e-6;
 
     function plane(points) {
       const origin = points[0];
@@ -943,20 +944,24 @@ export function initDesigner() {
       if (iso || plan) face(top,'#b98d61',{class:'face step-tread'});
     }
 
+    function drawDownspout() {
+      if (behindHouse) return;
+      const y = L+F;
+      const bottom = Math.max(0,E+roofDepth-100);
+      const elbow = Math.max(0,bottom-200);
+      const points = [[W,y+55,bottom],[W,y+55,elbow],
+        [W,L+35,Math.max(0,elbow-90)],[W,L+35,35],[W,L+85,15]];
+      for (const cls of ['downspout-outline','downspout']) {
+        for (let i=1;i<points.length;i++) line(points[i-1],points[i],cls);
+      }
+    }
+
     function drawGutter() {
       const y = L+F, lip = E+roofDepth;
       const back = y-20, edge = y+110;
       const bottom = Math.max(0,lip-100);
       const at = (x,u,z) => [x,u,z];
       const left = roofLeft, right = roofRight;
-      const outlet = W;
-      const elbow = Math.max(0,bottom-200);
-      const points = [at(outlet,y+55,bottom),at(outlet,y+55,elbow),
-        at(outlet,L+35,Math.max(0,elbow-90)),at(outlet,L+35,35),at(outlet,L+85,15)];
-      if (!behindHouse) {
-        for (let i=1;i<points.length;i++) line(points[i-1],points[i],'downspout-outline');
-        for (let i=1;i<points.length;i++) line(points[i-1],points[i],'downspout');
-      }
 
       if (iso || front) {
         if (iso) face([at(left,back,lip),at(right,back,lip),at(right,edge,lip),at(left,edge,lip)],
@@ -1431,7 +1436,7 @@ export function initDesigner() {
       }
     }
 
-    if (!groundHidden) {
+    if (!groundHidden && (!iso || camera[2] >= 0)) {
       if (iso || plan) {
         face(grade,'#c5dda6',{class:'ground-plane'});
         face(roofFootprint,'#739c58',{class:'roof-ground-projection'});
@@ -1556,6 +1561,9 @@ export function initDesigner() {
       if (doorVisible) shapes.push(['door-leaf', []]);
       if (iso && camera[0] > 0) shapes.splice(wallScene,0,...shapes.splice(stepStart));
       const roofStart = shapes.length;
+      // The downspout lies below the sloped roof plane; let the roof cover it from above.
+      const roofInFrontOfDownspout = iso && camera[2]+slope*camera[1] > epsilon;
+      if (roofTiles && roofInFrontOfDownspout) drawDownspout();
       if (roofFraming) {
         const rafters = shapes.length;
         drawRafters();
@@ -1574,7 +1582,10 @@ export function initDesigner() {
           drawRoofEdgeDetails();
         }
       }
-      if (roofTiles) drawGutter();
+      if (roofTiles) {
+        if (!roofInFrontOfDownspout) drawDownspout();
+        drawGutter();
+      }
       if (iso && eyePosition[2] < Math.min(R,E)) {
         shapes.splice(wallScene,0,...shapes.splice(roofStart));
       }

@@ -825,10 +825,35 @@ try {
       'Reset did not restore the default camera and visible foundation');
   });
 
-  await check('Downspout is hidden behind the house but remains in outside views',async () => {
+  await check('3D ground and its overlays disappear when viewed from below',async () => {
+    await load(true);
+    const svg = field('drawing');
+    const ground = ['.ground-plane','.roof-ground-projection','.property-line','.property-line-halo'];
+    const groundVisible = () => ground.every(selector => svg.querySelector(selector));
+    const orbit = key => svg.dispatchEvent(new win.KeyboardEvent('keydown',{
+      key,bubbles:true,cancelable:true
+    }));
+    assert(groundVisible(),'Initial 3D view is missing ground or an overlay');
+    for (let i=0;i<2;i++) orbit('ArrowUp');
+    assert(groundVisible(),'Ground disappeared while still looking down');
+    for (let i=0;i<2;i++) {
+      orbit('ArrowUp');
+      assert(!svg.querySelector(ground.join(', ')),'Ground or an overlay remained visible from below');
+    }
+    assert(svg.querySelector('.house-facade'),'Orbiting below ground also hid the front of the house');
+    field('toggle-ground').click();
+    field('toggle-ground').click();
+    assert(!svg.querySelector(ground.join(', ')),'Show ground drew the underside of the ground');
+    for (let i=0;i<2;i++) orbit('ArrowDown');
+    assert(groundVisible(),'Ground or an overlay did not return above ground');
+  });
+
+  await check('Existing house and downspout are hidden just behind the facade',async () => {
     await load(true);
     const svg = field('drawing');
     const downspout = () => doc.querySelectorAll('.downspout, .downspout-outline').length;
+    const house = ['.house-facade','.house-concrete-base','.house-base-reveal','.house-base-return',
+      '.house-entry-back','.house-entry-side','.house-entry-floor','.house-cladding-base','[data-window="houseLeft"]'];
     const orbit = (name,count) => {
       for (let i=0;i<count;i++) svg.dispatchEvent(new win.KeyboardEvent('keydown',{
         key:name,bubbles:true,cancelable:true
@@ -836,18 +861,53 @@ try {
     };
     for (const material of ['standingSeam','tiles']) {
       change(field('roof-material'),material);
-      assert(downspout() === 8,'Outside 3D view is missing the downspout');
-      for (const [outward,back,count] of [['ArrowRight','ArrowLeft',15],['ArrowLeft','ArrowRight',22]]) {
-        orbit(outward,count);
-        assert(!doc.querySelector('.house-facade') && downspout() === 0 &&
-          doc.querySelector('.eave-gutter'), 'Downspout remained visible behind the house or gutter disappeared');
+      for (const [outward,back,count] of [['ArrowRight','ArrowLeft',6],['ArrowLeft','ArrowRight',16]]) {
+        orbit(outward,count-1);
+        assert(house.every(selector => svg.querySelector(selector)) && downspout() === 8,
+          'House details or downspout disappeared before the camera passed the facade');
+        orbit(outward,1);
+        assert(!svg.querySelector(house.join(', ')) && downspout() === 0 &&
+          svg.querySelector('.eave-gutter'),'House or downspout remained visible from behind, or gutter disappeared');
         orbit(back,count);
-        assert(downspout() === 8,'Downspout did not return after orbiting outside');
+        assert(svg.querySelector('.house-facade') && downspout() === 8,
+          'House or downspout did not return after orbiting outside');
       }
     }
     for (const view of ['front','left','right']) {
       doc.querySelector(`[data-view="${view}"]`).click();
       assert(downspout() === 8,`Downspout disappeared from ${view} elevation`);
+    }
+  });
+
+  await check('3D roof covers the downspout only when in front of it',async () => {
+    await load(true);
+    const svg = field('drawing');
+    const orbit = (key,count) => {
+      for (let i=0;i<count;i++) svg.dispatchEvent(new win.KeyboardEvent('keydown',{
+        key,bubbles:true,cancelable:true
+      }));
+    };
+    const scene = () => ({
+      roof: svg.querySelector('.roof-covering'),
+      pipe: [...svg.querySelectorAll('.downspout, .downspout-outline')]
+    });
+    const precedes = (a,b) => Boolean(a.compareDocumentPosition(b) & win.Node.DOCUMENT_POSITION_FOLLOWING);
+    orbit('ArrowRight',5);
+    for (const material of ['standingSeam','tiles']) {
+      change(field('roof-material'),material);
+      const {roof,pipe} = scene();
+      const overlap = pipe.some(segment => {
+        const [x1,y1,x2,y2] = ['x1','y1','x2','y2'].map(key => Number(segment.getAttribute(key)));
+        return [.25,.5,.75].some(t => roof.isPointInFill(new win.DOMPoint(x1+(x2-x1)*t,y1+(y2-y1)*t)));
+      });
+      assert(overlap,'The roof and downspout did not overlap at the regression angle');
+      assert(pipe.length === 8 && pipe.every(segment => precedes(segment,roof)),
+        'The downspout or its outline painted through the roof');
+      orbit('ArrowUp',5);
+      const below = scene();
+      assert(below.pipe.length === 8 && below.pipe.every(segment => precedes(below.roof,segment)),
+        'The downspout painted behind the roof when viewed from below');
+      orbit('ArrowDown',5);
     }
   });
 
