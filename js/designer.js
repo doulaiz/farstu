@@ -2237,7 +2237,7 @@ export function initDesigner() {
   svg.addEventListener('wheel', (event) => {
     if (!event.deltaY || event.ctrlKey || event.metaKey || (view !== '3d' && !event.altKey)) return;
     event.preventDefault();
-    const next = wheelZoom(event, zoom);
+    const next = view === '3d' ? wheelZoom(event, zoom, 12) : wheelZoom(event, zoom);
     if (next === zoom) return;
     const ctm = svg.getScreenCTM();
     if (!ctm) return;

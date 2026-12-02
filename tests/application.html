@@ -1842,12 +1842,18 @@ try {
     near(screenStroke(line), slabStroke, 'Designer zoom stroke width');
     edit('length',2300);
     near(screenStroke(field('drawing').querySelector('line.slab-edge')), slabStroke, 'Designer redraw stroke width');
+    wheel(designer, 410, 260, { deltaY: -3000 });
+    const zoomedModel = designer.querySelector('.drawing-layer');
+    near(zoomedModel.getScreenCTM().a / baseWidth, 12, '3D wheel zoom cap');
+    near(screenStroke(zoomedModel.querySelector('line.slab-edge')), slabStroke, '3D stroke width at maximum zoom');
     doc.querySelector('[data-view="front"]').click();
     const front = designer.querySelector('.drawing-layer'), frontScale = front.getScreenCTM().a;
     assert(!wheel(designer, 410, 260) && front.getScreenCTM().a === frontScale,
       'Unmodified wheel should scroll in a Designer elevation');
     assert(wheel(designer, 410, 260, { altKey: true }) && front.getScreenCTM().a > frontScale,
       'Alt-wheel should still zoom a Designer elevation');
+    wheel(designer, 410, 260, { altKey: true, deltaY: -3000 });
+    near(front.getScreenCTM().a / frontScale, 4, 'Elevation wheel zoom cap');
 
     field('show-drawings').click();
     const site = doc.querySelector('[data-sheet="A-1"] svg');
@@ -1859,6 +1865,7 @@ try {
       return [x, y, width, height].join(',');
     };
     const paper = before(site), key = before(legend), frame = before(title), initial = porch.getBoundingClientRect().width;
+    const sheetScale = porch.getScreenCTM().a;
     const porchStroke = screenStroke(porch);
     const x = porch.x.baseVal.value + porch.width.baseVal.value / 2;
     const y = porch.y.baseVal.value + porch.height.baseVal.value / 2;
@@ -1869,6 +1876,8 @@ try {
       'Ctrl-wheel did not enlarge the porch or prevent browser zoom');
     near(screenStroke(porch), porchStroke, 'Sheet preview stroke width');
     assert(before(site) === paper && before(legend) === key && before(title) === frame, 'Zoom changed the page or legend');
+    wheel(site, x, y, { ctrlKey: true, deltaY: -3000 });
+    near(porch.getScreenCTM().a / sheetScale, 4, 'Sheet wheel zoom cap');
     field('reset-permit-zoom').click();
     assert(Math.abs(porch.getBoundingClientRect().width - initial) < .01, 'Reset did not restore the sheet scale');
     near(screenStroke(porch), porchStroke, 'Reset sheet stroke width');

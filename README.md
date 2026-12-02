@@ -39,7 +39,7 @@ Use the drawing controls to inspect your design:
 - **Roof preset** switches between the finished roof, rafters and ledger, and a hidden roof. In **Wall, roof & ceiling layers**, turn off the covering and underlay to see the individual wood pieces or turn off the ceiling lining to see the ceiling battens. Layer visibility does not change the estimate. Top view remains a floor plan.
 - **Open door / Close door** animates the door where visible.
 - **Hide ground / Show ground** toggles the ground and vertical roof-footprint projection, which is not a sunlight simulation. In 3D, the ground, footprint and property line are hidden automatically when viewed from below, without changing the camera position or the toggle. Elevations show the footprint edge-on as a green ground segment.
-- Open a parameter section or focus a dimension for temporary measurement arrows. Use the **mouse wheel** over the 3D drawing to zoom, or **Alt + mouse wheel** in the other views. Press **R** to reset the camera and zoom when not typing.
+- Open a parameter section or focus a dimension for temporary measurement arrows. Use the **mouse wheel** over the 3D drawing to zoom up to 12×, or **Alt + mouse wheel** in the other views to zoom up to 4×. Press **R** to reset the camera and zoom when not typing.
 - Click a Wall framing elevation, or focus it and press **Enter**, for an enlarged preview.
 
 Zoom keeps drawing line widths constant in the preview.

@@ -1782,9 +1782,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
   }
 
   // js/wheel-zoom.js
-  function wheelZoom(event, scale) {
+  function wheelZoom(event, scale, maximum = 4) {
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 240 : 1;
-    return Math.max(1, Math.min(4, scale * Math.exp(-event.deltaY * unit * 2e-3)));
+    return Math.max(1, Math.min(maximum, scale * Math.exp(-event.deltaY * unit * 2e-3)));
   }
 
   // js/zoom-strokes.js
@@ -5134,7 +5134,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     svg.addEventListener("wheel", (event) => {
       if (!event.deltaY || event.ctrlKey || event.metaKey || view !== "3d" && !event.altKey) return;
       event.preventDefault();
-      const next = wheelZoom(event, zoom);
+      const next = view === "3d" ? wheelZoom(event, zoom, 12) : wheelZoom(event, zoom);
       if (next === zoom) return;
       const ctm = svg.getScreenCTM();
       if (!ctm) return;
