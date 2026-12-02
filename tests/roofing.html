@@ -130,10 +130,36 @@ try {
   assert(doc().querySelectorAll('.roof-bargeboard-panel').length === 4 &&
     doc().querySelectorAll('.roof-verge-flashing').length === 6,
     'Metal roof must show two capped bargeboards per verge');
-  const drip = doc().querySelector('.roof-eave-drip');
-  assert(drip, 'The eave flashing must have a separate drip');
-  const dripPoints = drip.getAttribute('points').split(/\s+/).map(pair => pair.split(',').map(Number));
-  assert(dripPoints[3][1] > dripPoints[0][1], 'The eave drip must turn down into the gutter');
+  for (const material of ['standingSeam','tiles']) {
+    edit('roof-material',material,'change');
+    valid();
+    const fascia = doc().querySelector('polygon.roof-eave-fascia');
+    const gutter = doc().querySelector('polygon.eave-gutter-end');
+    const drip = doc().querySelector('.roof-eave-drip');
+    assert(fascia && gutter && drip,'Missing fascia, half-round gutter or drip in the side elevation');
+    const board = polygonPoints(fascia);
+    const trough = polygonPoints(gutter);
+    const [rimX,rimY] = trough[0];
+    const [outerX,outerY] = trough.at(-1);
+    const [edgeX,edgeY] = polygonPoints(drip)[0];
+    const [tipX,tipY] = polygonPoints(drip)[3];
+    const [a,b] = polygonPoints(doc().querySelector('.slab-edge'));
+    const scale = (b[0]-a[0])/Number(field('length').value);
+    close((rimX-Math.min(...board.map(([x]) => x)))/scale,22);
+    close((Math.max(...board.map(([,y]) => y))-Math.min(...board.map(([,y]) => y)))/scale,195);
+    close(rimX,Math.max(...board.map(([x]) => x)));
+    close(rimY,outerY);
+    assert(rimX < tipX && tipX < outerX && edgeX < tipX && edgeY < rimY && tipY > rimY &&
+      gutter.isPointInFill(new frame.contentWindow.DOMPoint(tipX,tipY)),
+      'The flashing did not turn downward into the gutter opening');
+    assert(trough.length > 4,'The gutter was not modeled as a half-round profile');
+    const outlet = doc().querySelector('line.downspout');
+    assert(outlet,'Missing downspout at the gutter outlet');
+    const [outletX,outletY] = trough.reduce((lowest,point) => point[1]>lowest[1] ? point : lowest);
+    close(Number(outlet.getAttribute('x1')),outletX);
+    close(Number(outlet.getAttribute('y1')),outletY);
+  }
+  passed.push('Both coverings drain over a solid fascia and into a half-round gutter');
   edit('roof-material','tiles','change');
   valid();
   for (const view of ['3d','front','left','right']) {

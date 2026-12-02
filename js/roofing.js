@@ -18,6 +18,27 @@ export const tileSystems = {
 
 export const bargeboard = { thickness:22, lower:145, upper:120, overlap:45 };
 export const roofLedgerDepth = 45;
+export const fascia = { thickness:22, depth:195 };
+
+// Coordinates relative to the front rafter end and the covering plane at the eave.
+export function roofEaveProfile(model) {
+  const {deck,underlay,covering} = roofAssembly(model);
+  const fasciaTop = deck-covering;
+  const rim = fasciaTop-30;
+  const radius = 62.5;
+  const centre = fascia.thickness+radius;
+  const gutter = Array.from({length:9},(_,i) => {
+    const angle = Math.PI*i/8;
+    return [centre-radius*Math.cos(angle),rim-radius*Math.sin(angle)];
+  });
+  return {
+    board:[[0,fasciaTop],[fascia.thickness,fasciaTop],
+      [fascia.thickness,fasciaTop-fascia.depth],[0,fasciaTop-fascia.depth]],
+    gutter, outlet:[centre,rim-radius],
+    apron:[[-35,underlay-covering+35*model.slope+1],[0,underlay-covering+1]],
+    drip:[fascia.thickness+20,rim-12]
+  };
+}
 
 export function roofAssembly({rafterDepth,slope,roofMaterial}) {
   const vertical = Math.hypot(1,slope);
@@ -117,7 +138,8 @@ export function buildRoofSchedule(model) {
       role: underlayment, quantity: area * 1.1, unit: 'm²', basis: 'Continuous secondary water barrier' },
     { id: 'roof-ledger', role: 'Wall ledger (bärlina)', quantity: edgeLength, unit: 'm', basis: 'Model span; section, backing and fixings by structural design' },
     { id: 'roof-fasteners', role: 'Roofing fasteners, closures & seals', quantity: 1, unit: 'allowance', basis: 'System-specific; verify with supplier' },
-    { id: 'eave-fascia', role: 'Eave fascia board', quantity: edgeLength, unit: 'm', basis: 'Across the front eave' },
+    { id: 'eave-fascia', role: 'Eave fascia board (takfotsbräda)', quantity: edgeLength, unit: 'm',
+      basis: `${fascia.thickness} × ${fascia.depth} mm shown across the front eave; verify sizing and gutter fixings` },
     { id: 'eave-soffit', role: 'Vented eaves soffit / rafter-tail protection', quantity: widthWithOverhang * frontOverhang / 1e6, unit: 'm²', basis: 'Front overhang area; coordinate ventilation with the roof system' },
     { id: 'bargeboards-145', role: `Lower bargeboards, ${bargeboard.thickness} × ${bargeboard.lower} mm`, quantity: vergeLength, unit: 'm', basis: 'Both sloping roof edges' },
     { id: 'bargeboards-120', role: `Upper bargeboards, ${bargeboard.thickness} × ${bargeboard.upper} mm`, quantity: vergeLength, unit: 'm', basis: 'Overlaps the lower board on both verges' },

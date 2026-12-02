@@ -9,7 +9,7 @@ import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
 import { clippedHeight, openingFrameIssues, rafterStarts, wallCourses as courses, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowProfile, windowSillFlashing } from './windows.js';
-import { bargeboard, isLowPitchMetal, roofAssembly, roofLedgerDepth, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
+import { bargeboard, isLowPitchMetal, roofAssembly, roofEaveProfile, roofLedgerDepth, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
 
@@ -690,6 +690,8 @@ export function initDesigner() {
     const roofDepth = assembly.covering;
     const tileRun = tileLength/assembly.vertical;
     const eaveY = L+F;
+    const eaveProfile = roofEaveProfile(latest);
+    const eavePoint = (x,[y,z]) => [x,eaveY+y,E+roofDepth+z];
     const rafterStart = housePlanRecession+roofLedgerDepth;
     const roof = [[roofLeft,housePlanRecession,R+roofDepth],[roofRight,housePlanRecession,R+roofDepth],
       [roofRight,L+F,E+roofDepth],[roofLeft,L+F,E+roofDepth]];
@@ -1005,10 +1007,9 @@ export function initDesigner() {
 
     function drawDownspout() {
       if (behindHouse) return;
-      const y = L+F;
-      const bottom = Math.max(0,E+roofDepth-100);
+      const [,y,bottom] = eavePoint(W,eaveProfile.outlet);
       const elbow = Math.max(0,bottom-200);
-      const points = [[W,y+55,bottom],[W,y+55,elbow],
+      const points = [[W,y,bottom],[W,y,elbow],
         [W,L+35,Math.max(0,elbow-90)],[W,L+35,35],[W,L+85,15]];
       for (const cls of ['downspout-outline','downspout']) {
         for (let i=1;i<points.length;i++) line(points[i-1],points[i],cls);
@@ -1016,20 +1017,18 @@ export function initDesigner() {
     }
 
     function drawGutter() {
-      const y = L+F, lip = E+roofDepth;
-      const back = y-20, edge = y+110;
-      const bottom = Math.max(0,lip-100);
-      const at = (x,u,z) => [x,u,z];
-      const left = roofLeft, right = roofRight;
-
+      const {gutter} = eaveProfile;
       if (iso || front) {
-        if (iso) face([at(left,back,lip),at(right,back,lip),at(right,edge,lip),at(left,edge,lip)],
-          '#fff',{class:'face eave-gutter'});
-        face([at(left,edge,lip),at(right,edge,lip),at(right,edge-25,bottom),at(left,edge-25,bottom)],
-          '#f3f5f5',{class:'face eave-gutter'});
-      } else {
-        face([at(0,back,lip),at(0,edge,lip),at(0,edge-25,bottom),at(0,back+20,bottom)],
-          '#f3f5f5',{class:'face eave-gutter'});
+        const strips = gutter.slice(1).map((b,i) => [gutter[i],b,i]);
+        if (iso && camera[1] < 0) strips.reverse();
+        for (const [a,b,i] of strips) {
+          face([eavePoint(roofLeft,a),eavePoint(roofRight,a),eavePoint(roofRight,b),eavePoint(roofLeft,b)],
+            i<4 ? '#d9dfdf' : '#f3f5f5',{class:'eave-gutter'});
+        }
+      }
+      if (iso || !front) {
+        const x = (iso ? camera[0] < 0 : side === 'left') ? roofLeft : roofRight;
+        face(gutter.map(point => eavePoint(x,point)),'#e4e9e9',{class:'face eave-gutter eave-gutter-end'});
       }
     }
 
@@ -1117,12 +1116,15 @@ export function initDesigner() {
     function drawRoofEdgeDetails() {
       const start=roofLeft, end=roofRight, eave=L+F;
       const metal='#555b5c';
-      face([
-        roofAt(start,eave-35,1),roofAt(end,eave-35,1),
-        roofAt(end,eave,1),roofAt(start,eave,1)
-      ],metal,{class:'face roof-eave-flashing'});
-      face([roofAt(start,eave,1),roofAt(end,eave,1),
-        roofAt(end,eave+15,-23),roofAt(start,eave+15,-23)],metal,{class:'face roof-eave-flashing roof-eave-drip'});
+      const [inboard,edge] = eaveProfile.apron;
+      const [back,outer,bottom,heel] = eaveProfile.board;
+      timberPrism([eavePoint(start,back),eavePoint(end,back),eavePoint(end,outer),eavePoint(start,outer)],
+        [eavePoint(start,heel),eavePoint(end,heel),eavePoint(end,bottom),eavePoint(start,bottom)],
+        'roof-eave-fascia',trimColour.value,{},[trimColour.value,trimColour.value]);
+      const flashingStrip = (a,b,cls) => face(
+        [eavePoint(start,a),eavePoint(end,a),eavePoint(end,b),eavePoint(start,b)],metal,{class:cls});
+      flashingStrip(inboard,edge,'face roof-eave-flashing');
+      flashingStrip(edge,eaveProfile.drip,'face roof-eave-flashing roof-eave-drip');
       const {thickness,lower,upper,overlap} = bargeboard;
       const tiles = material === 'tiles';
       const top = tiles ? tileRise+14 : 18;
@@ -1149,7 +1151,6 @@ export function initDesigner() {
           roofAt(x+rafterWidth,eave,assembly.rafters-roofDepth-10),roofAt(x,eave,assembly.rafters-roofDepth-10)
         ],'#c18a5f',{class:'face roof-rafter-tail'});
       }
-      line(roofAt(start,eave,-15),roofAt(end,eave,-15),'roof-eave-fascia');
     }
 
     function drawPiers() {

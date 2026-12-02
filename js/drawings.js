@@ -2,7 +2,7 @@ import { createSheet, decimal, level, mm } from './drawing-svg.js';
 import { permitSettings } from './permit-settings.js';
 import { pierLayout } from './foundation.js';
 import { rafterStarts, wallPosts } from './framing.js';
-import { isLowPitchMetal, roofAssembly, roofLedgerDepth, roofRearOffset, standingFlashing } from './roofing.js';
+import { isLowPitchMetal, roofAssembly, roofEaveProfile, roofLedgerDepth, roofRearOffset, standingFlashing } from './roofing.js';
 
 const existing = 'WALLS_EXISTING', structure = 'STRUCTURE_NEW', hidden = 'HIDDEN_FOUNDATION';
 const centre = 'CENTERLINES', labels = 'ANNOTATIONS';
@@ -371,6 +371,12 @@ export function section(m, site, date) {
       v.line(structure, front + m.wallThickness / 2, window.bottom, front + m.wallThickness / 2, window.top);
     } else v.rect(structure, front, 0, m.wallThickness, m.frontWallHeight, s.hatch);
     v.poly(structure, [[m.face, m.rear], [e, m.eave], [e, m.roofFront], [m.face, m.roofTop]], s.hatch, true);
+    const {board,gutter,apron,drip} = roofEaveProfile(m);
+    const eaveHeight = m.eave+roofAssembly(m).covering;
+    const eavePoints = points => points.map(([y,z]) => [e+y,eaveHeight+z]);
+    v.poly(structure, eavePoints(board), s.hatch, true);
+    v.poly(structure, eavePoints(gutter), 'stroke-width=".45"');
+    v.poly(structure, eavePoints([...apron,drip]), 'stroke-width=".45"');
     v.line(structure, m.face, m.flashing.bottom, m.face, m.flashing.top, 'stroke-width=".75"');
     const cutPier = m.pier.columns.some(x => Math.abs(x - m.width / 2) <= m.pier.radius);
     piersInElevation(v, m, m.pier.rows, m.frostLevel);
@@ -386,7 +392,8 @@ export function section(m, site, date) {
     m.pier.columns.length ? `Modell: betongplatta ${mm(m.slabThickness)} mm; plintbotten ${level(m.pierBottom)}.`
       : `Modell: betongplatta ${mm(m.slabThickness)} mm; inga plintar. Grundläggning projekteras.`,
     `Tjälfritt djup (underlag): ${mm(site.frost)} mm under ny mark, nivå ${level(m.frostLevel)}.`,
-    `Takreglar ${rafterStarts(m.roofWidth, m.doorSideOverhang, m.rafterWidth, m.rafterSpacing).length} st. · ${mm(m.rafterWidth)} × ${mm(m.rafterDepth)} · nominellt c/c ${mm(m.rafterSpacing)} mm.`
+    `Takreglar ${rafterStarts(m.roofWidth, m.doorSideOverhang, m.rafterWidth, m.rafterSpacing).length} st. · ${mm(m.rafterWidth)} × ${mm(m.rafterDepth)} · nominellt c/c ${mm(m.rafterSpacing)} mm.`,
+    'Takfot: takfotsbräda vid regeländarna, fotplåt ned i utvändig hängränna.'
   ], 2.65);
   sectionDetails(s, m);
   if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, 'KONTROLLERAS: PLINTBOTTEN ÖVER ANTAGET TJÄLDJUP');

@@ -295,6 +295,30 @@
   };
   var bargeboard = { thickness: 22, lower: 145, upper: 120, overlap: 45 };
   var roofLedgerDepth = 45;
+  var fascia = { thickness: 22, depth: 195 };
+  function roofEaveProfile(model) {
+    const { deck, underlay, covering } = roofAssembly(model);
+    const fasciaTop = deck - covering;
+    const rim = fasciaTop - 30;
+    const radius = 62.5;
+    const centre2 = fascia.thickness + radius;
+    const gutter = Array.from({ length: 9 }, (_, i) => {
+      const angle = Math.PI * i / 8;
+      return [centre2 - radius * Math.cos(angle), rim - radius * Math.sin(angle)];
+    });
+    return {
+      board: [
+        [0, fasciaTop],
+        [fascia.thickness, fasciaTop],
+        [fascia.thickness, fasciaTop - fascia.depth],
+        [0, fasciaTop - fascia.depth]
+      ],
+      gutter,
+      outlet: [centre2, rim - radius],
+      apron: [[-35, underlay - covering + 35 * model.slope + 1], [0, underlay - covering + 1]],
+      drip: [fascia.thickness + 20, rim - 12]
+    };
+  }
   function roofAssembly({ rafterDepth, slope, roofMaterial }) {
     const vertical = Math.hypot(1, slope);
     const rafters = rafterDepth * vertical;
@@ -404,7 +428,13 @@
       },
       { id: "roof-ledger", role: "Wall ledger (b\xE4rlina)", quantity: edgeLength, unit: "m", basis: "Model span; section, backing and fixings by structural design" },
       { id: "roof-fasteners", role: "Roofing fasteners, closures & seals", quantity: 1, unit: "allowance", basis: "System-specific; verify with supplier" },
-      { id: "eave-fascia", role: "Eave fascia board", quantity: edgeLength, unit: "m", basis: "Across the front eave" },
+      {
+        id: "eave-fascia",
+        role: "Eave fascia board (takfotsbr\xE4da)",
+        quantity: edgeLength,
+        unit: "m",
+        basis: `${fascia.thickness} \xD7 ${fascia.depth} mm shown across the front eave; verify sizing and gutter fixings`
+      },
       { id: "eave-soffit", role: "Vented eaves soffit / rafter-tail protection", quantity: widthWithOverhang * frontOverhang / 1e6, unit: "m\xB2", basis: "Front overhang area; coordinate ventilation with the roof system" },
       { id: "bargeboards-145", role: `Lower bargeboards, ${bargeboard.thickness} \xD7 ${bargeboard.lower} mm`, quantity: vergeLength, unit: "m", basis: "Both sloping roof edges" },
       { id: "bargeboards-120", role: `Upper bargeboards, ${bargeboard.thickness} \xD7 ${bargeboard.upper} mm`, quantity: vergeLength, unit: "m", basis: "Overlaps the lower board on both verges" },
@@ -1708,6 +1738,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         v.line(structure, front + m.wallThickness / 2, window2.bottom, front + m.wallThickness / 2, window2.top);
       } else v.rect(structure, front, 0, m.wallThickness, m.frontWallHeight, s.hatch);
       v.poly(structure, [[m.face, m.rear], [e, m.eave], [e, m.roofFront], [m.face, m.roofTop]], s.hatch, true);
+      const { board, gutter, apron, drip } = roofEaveProfile(m);
+      const eaveHeight = m.eave + roofAssembly(m).covering;
+      const eavePoints = (points) => points.map(([y, z]) => [e + y, eaveHeight + z]);
+      v.poly(structure, eavePoints(board), s.hatch, true);
+      v.poly(structure, eavePoints(gutter), 'stroke-width=".45"');
+      v.poly(structure, eavePoints([...apron, drip]), 'stroke-width=".45"');
       v.line(structure, m.face, m.flashing.bottom, m.face, m.flashing.top, 'stroke-width=".75"');
       const cutPier = m.pier.columns.some((x) => Math.abs(x - m.width / 2) <= m.pier.radius);
       piersInElevation(v, m, m.pier.rows, m.frostLevel);
@@ -1722,7 +1758,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     s.note(14, 198, [
       m.pier.columns.length ? `Modell: betongplatta ${mm(m.slabThickness)} mm; plintbotten ${level(m.pierBottom)}.` : `Modell: betongplatta ${mm(m.slabThickness)} mm; inga plintar. Grundl\xE4ggning projekteras.`,
       `Tj\xE4lfritt djup (underlag): ${mm(site.frost)} mm under ny mark, niv\xE5 ${level(m.frostLevel)}.`,
-      `Takreglar ${rafterStarts(m.roofWidth, m.doorSideOverhang, m.rafterWidth, m.rafterSpacing).length} st. \xB7 ${mm(m.rafterWidth)} \xD7 ${mm(m.rafterDepth)} \xB7 nominellt c/c ${mm(m.rafterSpacing)} mm.`
+      `Takreglar ${rafterStarts(m.roofWidth, m.doorSideOverhang, m.rafterWidth, m.rafterSpacing).length} st. \xB7 ${mm(m.rafterWidth)} \xD7 ${mm(m.rafterDepth)} \xB7 nominellt c/c ${mm(m.rafterSpacing)} mm.`,
+      "Takfot: takfotsbr\xE4da vid regel\xE4ndarna, fotpl\xE5t ned i utv\xE4ndig h\xE4ngr\xE4nna."
     ], 2.65);
     sectionDetails(s, m);
     if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, "KONTROLLERAS: PLINTBOTTEN \xD6VER ANTAGET TJ\xC4LDJUP");
@@ -3181,6 +3218,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const roofDepth = assembly.covering;
       const tileRun = tileLength / assembly.vertical;
       const eaveY = L + F;
+      const eaveProfile = roofEaveProfile(latest);
+      const eavePoint = (x, [y, z]) => [x, eaveY + y, E + roofDepth + z];
       const rafterStart = housePlanRecession + roofLedgerDepth;
       const roof = [
         [roofLeft, housePlanRecession, R + roofDepth],
@@ -3504,12 +3543,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }
       function drawDownspout() {
         if (behindHouse) return;
-        const y = L + F;
-        const bottom = Math.max(0, E + roofDepth - 100);
+        const [, y, bottom] = eavePoint(W, eaveProfile.outlet);
         const elbow = Math.max(0, bottom - 200);
         const points = [
-          [W, y + 55, bottom],
-          [W, y + 55, elbow],
+          [W, y, bottom],
+          [W, y, elbow],
           [W, L + 35, Math.max(0, elbow - 90)],
           [W, L + 35, 35],
           [W, L + 85, 15]
@@ -3519,28 +3557,21 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
       }
       function drawGutter() {
-        const y = L + F, lip = E + roofDepth;
-        const back = y - 20, edge = y + 110;
-        const bottom = Math.max(0, lip - 100);
-        const at = (x, u, z) => [x, u, z];
-        const left = roofLeft, right = roofRight;
+        const { gutter } = eaveProfile;
         if (iso || front) {
-          if (iso) face(
-            [at(left, back, lip), at(right, back, lip), at(right, edge, lip), at(left, edge, lip)],
-            "#fff",
-            { class: "face eave-gutter" }
-          );
-          face(
-            [at(left, edge, lip), at(right, edge, lip), at(right, edge - 25, bottom), at(left, edge - 25, bottom)],
-            "#f3f5f5",
-            { class: "face eave-gutter" }
-          );
-        } else {
-          face(
-            [at(0, back, lip), at(0, edge, lip), at(0, edge - 25, bottom), at(0, back + 20, bottom)],
-            "#f3f5f5",
-            { class: "face eave-gutter" }
-          );
+          const strips = gutter.slice(1).map((b, i) => [gutter[i], b, i]);
+          if (iso && camera[1] < 0) strips.reverse();
+          for (const [a, b, i] of strips) {
+            face(
+              [eavePoint(roofLeft, a), eavePoint(roofRight, a), eavePoint(roofRight, b), eavePoint(roofLeft, b)],
+              i < 4 ? "#d9dfdf" : "#f3f5f5",
+              { class: "eave-gutter" }
+            );
+          }
+        }
+        if (iso || !front) {
+          const x = (iso ? camera[0] < 0 : side === "left") ? roofLeft : roofRight;
+          face(gutter.map((point) => eavePoint(x, point)), "#e4e9e9", { class: "face eave-gutter eave-gutter-end" });
         }
       }
       function drawTiles() {
@@ -3641,37 +3672,42 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       function drawRoofEdgeDetails() {
         const start = roofLeft, end = roofRight, eave = L + F;
         const metal = "#555b5c";
-        face([
-          roofAt(start, eave - 35, 1),
-          roofAt(end, eave - 35, 1),
-          roofAt(end, eave, 1),
-          roofAt(start, eave, 1)
-        ], metal, { class: "face roof-eave-flashing" });
-        face([
-          roofAt(start, eave, 1),
-          roofAt(end, eave, 1),
-          roofAt(end, eave + 15, -23),
-          roofAt(start, eave + 15, -23)
-        ], metal, { class: "face roof-eave-flashing roof-eave-drip" });
+        const [inboard, edge] = eaveProfile.apron;
+        const [back, outer2, bottom, heel] = eaveProfile.board;
+        timberPrism(
+          [eavePoint(start, back), eavePoint(end, back), eavePoint(end, outer2), eavePoint(start, outer2)],
+          [eavePoint(start, heel), eavePoint(end, heel), eavePoint(end, bottom), eavePoint(start, bottom)],
+          "roof-eave-fascia",
+          trimColour.value,
+          {},
+          [trimColour.value, trimColour.value]
+        );
+        const flashingStrip = (a, b, cls) => face(
+          [eavePoint(start, a), eavePoint(end, a), eavePoint(end, b), eavePoint(start, b)],
+          metal,
+          { class: cls }
+        );
+        flashingStrip(inboard, edge, "face roof-eave-flashing");
+        flashingStrip(edge, eaveProfile.drip, "face roof-eave-flashing roof-eave-drip");
         const { thickness, lower, upper, overlap } = bargeboard;
         const tiles = material === "tiles";
         const top = tiles ? tileRise + 14 : 18;
         const lowerTop = top - upper + overlap;
-        for (const [edge, direction] of [[start, 1], [end, -1]]) {
-          const at = (x, y, z) => roofAt(edge + direction * x, y, z);
+        for (const [edge2, direction] of [[start, 1], [end, -1]]) {
+          const at = (x, y, z) => roofAt(edge2 + direction * x, y, z);
           const panel2 = (a, b, colour, kind) => face([
             at(a[0], housePlanRecession, a[1]),
             at(a[0], eave, a[1]),
             at(b[0], eave, b[1]),
             at(b[0], housePlanRecession, b[1])
           ], colour, { class: `face ${kind}` });
-          const wood = trimColour.value, outer2 = -2 * thickness - 8;
+          const wood = trimColour.value, outer3 = -2 * thickness - 8;
           const wing = tiles ? 100 : 55;
           panel2([-thickness, lowerTop - lower], [-thickness, lowerTop], wood, "roof-bargeboard-panel");
           panel2([-2 * thickness, top - upper], [-2 * thickness, top], wood, "roof-bargeboard-panel");
           if (tiles) panel2([-2 * thickness, top - 2], [wing, top - 8], wood, "roof-verge-cap");
-          panel2([outer2, top + 2], [wing, top - 4], metal, "roof-verge-flashing");
-          panel2([outer2, top + 2], [outer2, top - 24], metal, "roof-verge-flashing");
+          panel2([outer3, top + 2], [wing, top - 4], metal, "roof-verge-flashing");
+          panel2([outer3, top + 2], [outer3, top - 24], metal, "roof-verge-flashing");
           panel2([wing, top - 4], [wing + 15, tiles ? tileRise + 2 : 8], metal, "roof-verge-flashing");
         }
         drawStandingFlashing();
@@ -3683,7 +3719,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             roofAt(x, eave, assembly.rafters - roofDepth - 10)
           ], "#c18a5f", { class: "face roof-rafter-tail" });
         }
-        line(roofAt(start, eave, -15), roofAt(end, eave, -15), "roof-eave-fascia");
       }
       function drawPiers() {
         const pier = (points) => face(points, footingColor, { class: "face pier" });
