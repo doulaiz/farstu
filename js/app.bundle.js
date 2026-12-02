@@ -3677,6 +3677,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       function drawRoofEdgeDetails() {
         const start = roofLeft, end = roofRight, eave = L + F;
         const metal = "#555b5c";
+        const vergeMetal = "#a3a8a9";
         const [inboard, edge] = eaveProfile.apron;
         const [back, outer2, bottom, heel] = eaveProfile.board;
         timberPrism(
@@ -3711,9 +3712,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           panel2([-thickness, lowerTop - lower], [-thickness, lowerTop], wood, "roof-bargeboard-panel");
           panel2([-2 * thickness, top - upper], [-2 * thickness, top], wood, "roof-bargeboard-panel");
           if (tiles) panel2([-2 * thickness, top - 2], [wing, top - 8], wood, "roof-verge-cap");
-          panel2([outer3, top + 2], [wing, top - 4], metal, "roof-verge-flashing");
-          panel2([outer3, top + 2], [outer3, top - 24], metal, "roof-verge-flashing");
-          panel2([wing, top - 4], [wing + 15, tiles ? tileRise + 2 : 8], metal, "roof-verge-flashing");
+          panel2([outer3, top + 2], [wing, top - 4], vergeMetal, "roof-verge-flashing");
+          panel2([outer3, top + 2], [outer3, top - 24], vergeMetal, "roof-verge-flashing");
+          panel2([wing, top - 4], [wing + 15, tiles ? tileRise + 2 : 8], vergeMetal, "roof-verge-flashing");
         }
         drawStandingFlashing();
         for (const x of rafterStarts(roofWidth, doorSideOverhang, rafterWidth, rafterSpacing)) {

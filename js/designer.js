@@ -1122,6 +1122,7 @@ export function initDesigner() {
     function drawRoofEdgeDetails() {
       const start=roofLeft, end=roofRight, eave=L+F;
       const metal='#555b5c';
+      const vergeMetal='#a3a8a9';
       const [inboard,edge] = eaveProfile.apron;
       const [back,outer,bottom,heel] = eaveProfile.board;
       timberPrism([eavePoint(start,back),eavePoint(end,back),eavePoint(end,outer),eavePoint(start,outer)],
@@ -1146,9 +1147,9 @@ export function initDesigner() {
         panel([-thickness,lowerTop-lower],[-thickness,lowerTop],wood,'roof-bargeboard-panel');
         panel([-2*thickness,top-upper],[-2*thickness,top],wood,'roof-bargeboard-panel');
         if (tiles) panel([-2*thickness,top-2],[wing,top-8],wood,'roof-verge-cap');
-        panel([outer,top+2],[wing,top-4],metal,'roof-verge-flashing');
-        panel([outer,top+2],[outer,top-24],metal,'roof-verge-flashing');
-        panel([wing,top-4],[wing+15,tiles ? tileRise+2 : 8],metal,'roof-verge-flashing');
+        panel([outer,top+2],[wing,top-4],vergeMetal,'roof-verge-flashing');
+        panel([outer,top+2],[outer,top-24],vergeMetal,'roof-verge-flashing');
+        panel([wing,top-4],[wing+15,tiles ? tileRise+2 : 8],vergeMetal,'roof-verge-flashing');
       }
       drawStandingFlashing();
       for (const x of rafterStarts(roofWidth,doorSideOverhang,rafterWidth,rafterSpacing)) {
