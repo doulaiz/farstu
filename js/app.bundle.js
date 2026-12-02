@@ -2550,6 +2550,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     let paintMeasurements;
     let drawingLayer;
     let zoom = 1, zoomX = 0, zoomY = 0;
+    let panX = 0, panY = 0;
+    let pointer;
     const defaultCamera = { azimuth: Math.PI / 4, elevation: Math.atan(0.66 / Math.SQRT2) };
     const cameraViews = {
       "3d": defaultCamera,
@@ -2578,7 +2580,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (!drawingLayer) return;
       if (zoom !== 1) preserveZoomStrokes(drawingLayer);
       drawingLayer.style.setProperty("--detail-zoom-inverse", 1 / zoom);
-      drawingLayer.setAttribute("transform", `translate(${zoomX} ${zoomY}) scale(${zoom})`);
+      applyDrawingTransform();
+    }
+    function applyDrawingTransform() {
+      drawingLayer.setAttribute("transform", `translate(${zoomX + panX} ${zoomY + panY}) scale(${zoom})`);
     }
     function setZoom(next, x, y) {
       const ratio = next / zoom;
@@ -4762,7 +4767,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
         const rows = specs.map((spec, i) => {
           if (!spec.visible) return { spec, i, inset: true };
-          const zoomPoint = ([x, y]) => [x * zoom + zoomX, y * zoom + zoomY];
+          const zoomPoint = ([x, y]) => [x * zoom + zoomX + panX, y * zoom + zoomY + panY];
           const a = zoomPoint(project(spec.a)), b = zoomPoint(project(spec.b));
           const p = a.map((v, j) => v + spec.gap[j]), q = b.map((v, j) => v + spec.gap[j]);
           const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
@@ -5028,8 +5033,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       groundHidden = false;
       if (resetView) {
         cancelAnimationFrame(cameraAnimation);
+        pointer = void 0;
         cameraTransition = false;
         cameraAngle = { ...defaultCamera };
+        panX = panY = 0;
         view = "3d";
       }
       for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
@@ -5055,10 +5062,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     }
     function selectView(target) {
       cancelAnimationFrame(cameraAnimation);
+      pointer = void 0;
       const start = { ...cameraAngle };
       const desired = cameraViews[target];
       const delta = Math.atan2(Math.sin(desired.azimuth - start.azimuth), Math.cos(desired.azimuth - start.azimuth));
       const startZoom = zoom, startX = zoomX, startY = zoomY;
+      const startPanX = panX, startPanY = panY;
       for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.view === target));
       const finish = (fade = false) => {
         if (fade && target !== "3d") fadePreviousView();
@@ -5067,6 +5076,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         view = target;
         zoom = 1;
         zoomX = zoomY = 0;
+        panX = panY = 0;
         render();
       };
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -5086,6 +5096,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         zoom = startZoom + (1 - startZoom) * ease;
         zoomX = startX * (1 - ease);
         zoomY = startY * (1 - ease);
+        panX = startPanX * (1 - ease);
+        panY = startPanY * (1 - ease);
         if (progress === 1) finish(true);
         else {
           render(false);
@@ -5099,10 +5111,21 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       cameraAngle.elevation = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, cameraAngle.elevation + dy * 0.01));
       render(false);
     }
-    let pointer;
+    function pan(dx, dy) {
+      panX += dx;
+      panY += dy;
+      applyDrawingTransform();
+      paintMeasurements?.();
+    }
     svg.addEventListener("pointerdown", (event) => {
-      if (view !== "3d" || cameraTransition || event.button !== 0 || !event.isPrimary) return;
-      pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      if (view !== "3d" || cameraTransition || pointer || !event.isPrimary || event.button !== 0 && event.button !== 1) return;
+      if (event.button === 1) event.preventDefault();
+      pointer = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        pan: event.button === 1 || event.shiftKey
+      };
       svg.setPointerCapture(event.pointerId);
     });
     svg.addEventListener("pointermove", (event) => {
@@ -5110,15 +5133,22 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
       pointer.x = event.clientX;
       pointer.y = event.clientY;
-      if (dx || dy) orbit(dx, dy);
+      if (!dx && !dy) return;
+      if (pointer.pan) {
+        const ctm = svg.getScreenCTM();
+        if (!ctm) return;
+        const inverse = ctm.inverse();
+        const delta = new DOMPoint(dx, dy, 0, 0).matrixTransform(inverse);
+        pan(delta.x, delta.y);
+      } else orbit(dx, dy);
     });
-    function endOrbit(event) {
+    function endDrag(event) {
       if (!pointer || event.pointerId !== pointer.id) return;
       pointer = void 0;
     }
-    svg.addEventListener("pointerup", endOrbit);
-    svg.addEventListener("pointercancel", endOrbit);
-    svg.addEventListener("lostpointercapture", endOrbit);
+    svg.addEventListener("pointerup", endDrag);
+    svg.addEventListener("pointercancel", endDrag);
+    svg.addEventListener("lostpointercapture", endDrag);
     svg.addEventListener("keydown", (event) => {
       if (view !== "3d" || cameraTransition || event.altKey || event.ctrlKey || event.metaKey) return;
       const direction = {
@@ -5129,7 +5159,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }[event.key];
       if (!direction) return;
       event.preventDefault();
-      orbit(...direction);
+      if (event.shiftKey) pan(...direction);
+      else orbit(...direction);
     });
     svg.addEventListener("wheel", (event) => {
       if (!event.deltaY || event.ctrlKey || event.metaKey || view !== "3d" && !event.altKey) return;
