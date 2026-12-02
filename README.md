@@ -27,7 +27,7 @@ Start with the existing house, then size the porch. Enter lengths in whole milli
 2. **Foundation:** set slab dimensions and choose a pier layout or **No piers** (the default). Slab bottom depth defaults to 1 mm and must be positive and less than the slab thickness. Measure width across the front and length from the basement face (or the façade if there is no concrete base).
 3. **Openings:** enter rough opening sizes for the left-side door and the front and right windows. Window clearances are measured from the slab and the left inside corner as viewed from outside. Set door glazing and handing, window muntins, and shared trim.
 4. **Walls:** set thickness, cladding and framing. Window bottom clearance must exceed twice the stud width to fit doubled sill studs.
-5. **Roof:** choose standing-seam metal or concrete tiles, pitch, width and overhangs. Adjust the standing flashing (*ståndskiva*) height; the Designer warns if it or its apron touches an existing window or its surround.
+5. **Roof:** choose standing-seam metal or concrete tiles, pitch, width and overhangs. The wall flashing (*ståndskiva*) has an apron that follows the tile profile on tiled roofs. The Designer warns if the flashing or apron may touch an existing window or its surround.
 
 **3D controls:** left-drag or use the arrow keys to orbit. Middle-drag, **Shift + left-drag**, or **Shift + arrow keys** pans without rotating. Use the wheel to zoom up to 12× in 3D, or **Alt + wheel** up to 4× in other views. Switching views or pressing **R** smoothly recenters the drawing and resets zoom; reduced motion skips the animation.
 

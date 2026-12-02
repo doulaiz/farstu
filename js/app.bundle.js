@@ -3579,9 +3579,29 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           face(gutter.map((point) => eavePoint(x, point)), "#e4e9e9", { class: "face eave-gutter eave-gutter-end" });
         }
       }
+      function tileProfileStrips(count) {
+        const waves = tileSystems[tileWidth].waves;
+        const facets = tileTones.length * waves;
+        const heights = Array.from({ length: facets + 1 }, (_, i) => i % tileTones.length === 0 ? 0 : tileRise * Math.abs(Math.sin(Math.PI * waves * i / facets)));
+        const strips = [];
+        for (let tile = 0; tile < count; tile++) {
+          const x = roofLeft + tile * tileWidth;
+          for (let i = 0; i < facets; i++) {
+            strips.push({
+              a: x + tileWidth * i / facets,
+              b: x + tileWidth * (i + 1) / facets,
+              h1: heights[i],
+              h2: heights[i + 1],
+              tone: tileTones[i % tileTones.length]
+            });
+          }
+        }
+        return strips;
+      }
+      let tileStrips;
       function drawTiles() {
         const start = roofLeft, end = roofRight, eaveY2 = L + F;
-        const count = Math.round((end - start) / tileWidth);
+        const count = Math.round(roofWidth / tileWidth);
         const courses = Math.ceil((eaveY2 - housePlanRecession) / tileRun);
         const elevation2 = !iso && !front;
         if (elevation2 ? courses > 80 : count > 65 || iso && count * courses > 1800) {
@@ -3604,19 +3624,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           }
           return;
         }
-        const tones = tileTones;
-        const waves = tileSystems[tileWidth].waves;
-        const facets = tones.length * waves;
-        const strips = [];
-        for (let tile = 0; tile < count; tile++) {
-          const x = start + tile * tileWidth;
-          const profile = (u) => tileRise * Math.abs(Math.sin(Math.PI * waves * (u - x) / tileWidth));
-          for (let i = 0; i < facets; i++) {
-            const a = x + tileWidth * i / facets;
-            const b = x + tileWidth * (i + 1) / facets;
-            strips.push({ a, b, h1: profile(a), h2: profile(b), tone: tones[i % tones.length] });
-          }
-        }
+        const strips = tileStrips = tileProfileStrips(count);
         if (iso) {
           for (const { a, b, h1, h2, tone } of [...strips].reverse()) {
             face([at(a, housePlanRecession, h1), at(b, housePlanRecession, h2), at(b, eaveY2, h2), at(a, eaveY2, h1)], tone, { class: "tile-facet" });
@@ -3649,16 +3657,26 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const { left, right, bottom, top, coverRise, apronRun } = flashing;
         const apron = housePlanRecession + apronRun;
         const metal = "#555b5c";
-        face(
-          [
-            roofAt(left, housePlanRecession, coverRise + 2),
-            roofAt(right, housePlanRecession, coverRise + 2),
-            roofAt(right, apron, coverRise + 2),
-            roofAt(left, apron, coverRise + 2)
-          ],
-          metal,
-          { class: "face roof-abutment-flashing" }
-        );
+        const rear = (x) => roofAt(x, housePlanRecession, coverRise + 2);
+        const edge = (x, h) => roofAt(x, apron, h + 2);
+        if (tileStrips) {
+          for (const { a, b: b2, h1, h2: h22 } of tileStrips) {
+            face([rear(a), rear(b2), edge(b2, h22), edge(a, h1)], metal, { class: "roof-abutment-facet" });
+          }
+          const profile = tileStrips.map(({ a, h1 }) => edge(a, h1));
+          const { b, h2 } = tileStrips.at(-1);
+          shapes.push([
+            "polyline",
+            [rear(left), ...profile, edge(b, h2), rear(right), rear(left)],
+            { class: "roof-abutment-flashing", fill: "none" }
+          ]);
+        } else {
+          face(
+            [rear(left), rear(right), edge(right, coverRise), edge(left, coverRise)],
+            metal,
+            { class: "face roof-abutment-flashing" }
+          );
+        }
         if (sideElevation) {
           line([0, housePlanRecession, bottom], [0, housePlanRecession, top], "roof-standing-flashing-edge");
         } else {

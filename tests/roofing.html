@@ -295,8 +295,28 @@ try {
   edit('roofWidth',3251);
   passed.push('Low-pitch limits agree in the preview, materials schedule and drawings');
 
+  doc().querySelector('[data-view="front"]').click();
+  assert(polygonPoints(drawing.querySelector('.roof-abutment-flashing')).length === 4,
+    'Standing-seam roof apron should remain flat');
   edit('roof-material','tiles','change');
-  valid();
+  for (const [width,pitch] of [[250,20],[300,14]]) {
+    edit('tileWidth',width);
+    edit('pitch',pitch);
+    valid();
+    const profiles = [...drawing.querySelectorAll('.tile-profile')].map(polygonPoints);
+    const tiles = [profiles[0][3],...profiles.map(points => points[2])];
+    const apron = polygonPoints(drawing.querySelector('.roof-abutment-flashing')).slice(1,-2);
+    assert(apron.length === tiles.length,'Wall apron did not sample the full tile profile');
+    const drop = tiles[0][1]-apron[0][1];
+    assert(drop > 0 && apron.some(([,y]) => y < apron[0][1]),
+      'Wall apron edge was flat instead of following the tile crests and troughs');
+    apron.forEach(([x,y],i) => {
+      close(x,tiles[i][0]);
+      close(tiles[i][1]-y,drop);
+    });
+  }
+  passed.push('Wall flashing follows both tile profiles at the minimum pitch and above');
+
   const saved = JSON.parse(localStorage.getItem(key));
   await load();
   valid();
