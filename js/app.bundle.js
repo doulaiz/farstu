@@ -3567,6 +3567,33 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           }
         }
       }
+      function drawHouseEntry() {
+        face(
+          [[entryLeft, entryBack, 0], [entryRight, entryBack, 0], [entryRight, entryBack, entryHead], [entryLeft, entryBack, entryHead]],
+          "#c7ceca",
+          { class: "face house-entry-back" }
+        );
+        face(
+          [
+            [entryRight, entryBack, 0],
+            [entryRight, housePlanRecession, 0],
+            [entryRight, housePlanRecession, entryHead],
+            [entryRight, entryBack, entryHead]
+          ],
+          "#d9dfd9",
+          { class: "face house-entry-side" }
+        );
+        face(
+          [
+            [entryLeft, housePlanRecession, 0],
+            [entryRight, housePlanRecession, 0],
+            [entryRight, entryBack, 0],
+            [entryLeft, entryBack, 0]
+          ],
+          "#cbd1ce",
+          { class: "face house-entry-floor" }
+        );
+      }
       function drawHouseFacade() {
         const section2 = (u, d, z) => [u, housePlanRecession - d, z];
         const baseSection = (u, d, z) => [u, -d, z];
@@ -3617,33 +3644,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           ]) {
             if (part.length >= 3 && plane(part)) face(part, colour, attrs);
           }
-        }
-        if (iso) {
-          face(
-            [[entryLeft, entryBack, 0], [entryRight, entryBack, 0], [entryRight, entryBack, entryHead], [entryLeft, entryBack, entryHead]],
-            "#c7ceca",
-            { class: "face house-entry-back" }
-          );
-          face(
-            [
-              [entryRight, entryBack, 0],
-              [entryRight, housePlanRecession, 0],
-              [entryRight, housePlanRecession, entryHead],
-              [entryRight, entryBack, entryHead]
-            ],
-            "#d9dfd9",
-            { class: "face house-entry-side" }
-          );
-          face(
-            [
-              [entryLeft, housePlanRecession, 0],
-              [entryRight, housePlanRecession, 0],
-              [entryRight, entryBack, 0],
-              [entryLeft, entryBack, 0]
-            ],
-            "#cbd1ce",
-            { class: "face house-entry-floor" }
-          );
         }
         if (houseBaseHeight > 0) {
           houseSurface(houseBaseAt, groundLevel, houseBaseTop, houseBaseColor, "face house-concrete-base");
@@ -4119,6 +4119,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         shapes.push(["door-leaf", []]);
         if (planA < planB && !entryVisible) note(ground((planA + planB) / 2, (houseFace - T) / 2), "Existing house", -7);
       } else {
+        if (iso && !behindHouse) drawHouseEntry();
         if (iso && !behindHouse || front) drawHouseFacade();
         if (groundHidden && !underground) drawPiers();
         const wallScene = shapes.length;
@@ -4203,6 +4204,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
         if (iso && eyePosition[2] < Math.min(R, E)) {
           shapes.splice(wallScene, 0, ...shapes.splice(roofStart));
+        }
+        if (behindHouse) {
+          const entryStart = shapes.length;
+          drawHouseEntry();
+          orderScene(entryStart);
         }
         if (sideElevation) {
           drawHedge();

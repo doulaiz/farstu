@@ -848,12 +848,13 @@ try {
     assert(groundVisible(),'Ground or an overlay did not return above ground');
   });
 
-  await check('Existing house and downspout are hidden just behind the facade',async () => {
+  await check('The existing foyer stays visible behind the hidden facade',async () => {
     await load(true);
     const svg = field('drawing');
     const downspout = () => doc.querySelectorAll('.downspout, .downspout-outline').length;
     const house = ['.house-facade','.house-concrete-base','.house-base-reveal','.house-base-return',
-      '.house-entry-back','.house-entry-side','.house-entry-floor','.house-cladding-base','[data-window="houseLeft"]'];
+      '.house-cladding-base','[data-window="houseLeft"]'];
+    const foyer = ['.house-entry-back','.house-entry-side','.house-entry-floor'];
     const orbit = (name,count) => {
       for (let i=0;i<count;i++) svg.dispatchEvent(new win.KeyboardEvent('keydown',{
         key:name,bubbles:true,cancelable:true
@@ -863,11 +864,16 @@ try {
       change(field('roof-material'),material);
       for (const [outward,back,count] of [['ArrowRight','ArrowLeft',6],['ArrowLeft','ArrowRight',16]]) {
         orbit(outward,count-1);
-        assert(house.every(selector => svg.querySelector(selector)) && downspout() === 8,
+        assert([...house,...foyer].every(selector => svg.querySelector(selector)) && downspout() === 8,
           'House details or downspout disappeared before the camera passed the facade');
         orbit(outward,1);
         assert(!svg.querySelector(house.join(', ')) && downspout() === 0 &&
           svg.querySelector('.eave-gutter'),'House or downspout remained visible from behind, or gutter disappeared');
+        const roof = svg.querySelector('.roof-covering');
+        assert(roof && foyer.every(selector => {
+          const face = svg.querySelector(selector);
+          return face && (roof.compareDocumentPosition(face) & win.Node.DOCUMENT_POSITION_FOLLOWING);
+        }),'The existing foyer was missing or painted behind the porch from the rear');
         orbit(back,count);
         assert(svg.querySelector('.house-facade') && downspout() === 8,
           'House or downspout did not return after orbiting outside');
