@@ -17,7 +17,7 @@ The four tabs share the same design:
 
 **On a phone:** Drag with one finger to rotate in 3D. Pinch to zoom or drag with two fingers to move the Designer drawing. In zoomed flat views, permit drawings and enlarged framing drawings, one finger pans instead. Swipe outside the drawing to scroll the page.
 
-**Match your house cladding:** Under **Existing house → Wall, basement & cladding**, choose the widths of the base and cover boards. Spacing adjusts to fit the façade, following [Swedish Wood’s guidance](https://www.byggbeskrivningar.se/utvandigt/utvandiga-trapaneler/) of at least 20 mm of overlap per side. These settings don’t change the porch material estimate.
+**Match your house cladding:** Under **Existing house → Wall, basement & cladding**, choose the base- and cover-board widths for both the house and porch. These widths replace any old porch-only settings and drive the porch material estimate. The gaps are even on each wall and adjust to its width without changing the board widths. Cover boards can be as narrow as 30 mm (rip-cut); the Designer warns below [the recommended 20 mm overlap per side](https://www.byggbeskrivningar.se/utvandigt/utvandiga-trapaneler/) and rejects layouts with uncovered gaps.
 
 ## Save and share
 

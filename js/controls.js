@@ -179,9 +179,7 @@ export function createControls($) {
   trimLabel.append(trimColour);
   $('trims').append(trimLabel);
   addFields('walls', [
-    ['wallThickness', 'Wall thickness', 145, 120, 'mm', 600, 1], ['claddingSpacing', 'Cover-board spacing', 200, 150, 'mm', 300, 1],
-    stockSize('baseBoardWidth','Base-board width',145,boardWidths),
-    stockSize('coverBoardWidth','Cover-board width',120,boardWidths),
+    ['wallThickness', 'Wall thickness', 145, 120, 'mm', 600, 1],
     ['frontWallHeight', 'Front wall height', 2350, 2000, 'mm', 3500, 1]
   ]);
   addFields('roof', [
@@ -251,7 +249,7 @@ export function createControls($) {
   ]);
   addFields('houseCladding', [
     stockSize('houseBaseBoardWidth','Base-board width',145,boardWidths),
-    stockSize('houseCoverBoardWidth','Cover-board width',120,boardWidths)
+    stockSize('houseCoverBoardWidth','Cover-board width',120,[30,...boardWidths])
   ]);
   addFields('houseEntry', [
     ['houseEntryWidth', 'Entry width', 2000, 400, 'mm', 10000, 1],

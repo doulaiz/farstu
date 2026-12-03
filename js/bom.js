@@ -1,5 +1,5 @@
 import { deromeCatalogue } from './derome.js';
-import { clippedHeight, sideFrameEnd, wallCourses, wallMembers } from './framing.js';
+import { claddingLayout, clippedHeight, counterBattenSpans, sideFrameEnd, wallMembers } from './framing.js';
 import { outriggerWidth, roofFrame, roofRearOffset } from './roofing.js';
 
 const kerf = 3;
@@ -10,7 +10,7 @@ const roles = {
 function takeoff(model) {
   const {width, length, studWidth, studDepth, studSpacing, frontWallHeight, rear, slope,
     windows, offset, doorWidth, doorHeight, rafterWidth, rafterDepth,
-    slabThickness, slabDepth = 0, claddingSpacing, baseBoardWidth, coverBoardWidth} = model;
+    slabThickness, slabDepth = 0, houseBaseBoardWidth, houseCoverBoardWidth} = model;
   const factor = Math.hypot(1,slope);
   const groups = new Map();
   function add(role, family, width, depth, length) {
@@ -37,14 +37,15 @@ function takeoff(model) {
     }
 
     const drip = Math.max(0,200-slabThickness+slabDepth);
+    const cladding = claddingLayout(face,houseBaseBoardWidth,houseCoverBoardWidth);
+    if (!cladding) throw new Error(`Cladding boards do not fit the ${key} wall.`);
     for (const [layer,role,stockWidth,depth] of [
-      ['base','Base cladding boards',baseBoardWidth,22],
-      ['cover','Cover cladding boards',coverBoardWidth,22],
+      ['base','Base cladding boards',houseBaseBoardWidth,22],
+      ['cover','Cover cladding boards',houseCoverBoardWidth,22],
       ['counter','Vertical counter-battens',48,25]
     ]) {
       const base = layer === 'counter' ? 0 : drip;
-      const spans = wallCourses(layer,face,claddingSpacing,baseBoardWidth,coverBoardWidth);
-      if (layer === 'base') spans.push([0,claddingSpacing*.19],[face-claddingSpacing*.19,face]);
+      const spans = layer === 'counter' ? counterBattenSpans(face) : cladding[layer];
       for (const [a,b] of spans) {
         const head = top(Math.max(0,a));
         const put = cut => add(role,layer === 'counter' ? 'batten' : 'panel',stockWidth,depth,cut);

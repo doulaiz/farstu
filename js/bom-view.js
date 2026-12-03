@@ -170,7 +170,9 @@ export function createBomView($) {
         article.append(document.createElement('br'),link);
       }
       const undersize = row.product && (row.product.width < row.width || row.product.depth < row.depth);
-      const match = row.stock ? row.substitution ? undersize ? 'Substitute · smaller dimension' : 'Substitute · larger section' : 'Exact section' :
+      const ripCover = row.role === 'Cover cladding boards' && row.width === 30;
+      const match = row.stock ? ripCover ? 'Rip stock to 30 mm' :
+        row.substitution ? undersize ? 'Substitute · smaller dimension' : 'Substitute · larger section' : 'Exact section' :
         row.product ? 'No listed length fits' : 'No catalogue match';
       cell(tr,match,!row.stock || row.substitution ? 'bom-flag' : '');
       cell(tr,row.stock ? number.format(row.stock.length) : '—','numeric');

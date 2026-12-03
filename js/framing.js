@@ -78,12 +78,36 @@ export function wallCore({wallThickness,studDepth}) {
 
 export const sideFrameEnd = model => model.length-wallCore(model)[1];
 
-export function wallCourses(key, end, claddingSpacing, baseBoardWidth, coverBoardWidth) {
-  const [width,phase,pitch] = key === 'cover' ? [coverBoardWidth,0,claddingSpacing] :
-    key === 'base' ? [baseBoardWidth,.5,claddingSpacing] : [48,0,600];
-  const half = width/2;
+export const recommendedCladdingOverlap = 20;
+
+export function claddingLayout(width, baseWidth, coverWidth) {
+  const run = width-baseWidth;
+  const preferredOverlap = Math.min(recommendedCladdingOverlap,coverWidth/3);
+  const preferredGaps = Math.ceil(run/(baseWidth+coverWidth-2*preferredOverlap));
+  // Keep the gaps positive and the covers from overlapping one another.
+  const maxGaps = Math.min(Math.ceil(run/baseWidth)-1,Math.floor(run/coverWidth));
+  const gaps = Math.min(preferredGaps,maxGaps);
+  if (!(gaps >= 1)) return null;
+  const pitch = run/gaps;
+  const overlap = (coverWidth-(pitch-baseWidth))/2;
+  if (overlap <= 0) return null;
+  return {
+    pitch, overlap,
+    base:Array.from({length:gaps+1},(_,i) => {
+      const start = i === gaps ? run : i*pitch;
+      return [start,start+baseWidth];
+    }),
+    cover:Array.from({length:gaps},(_,i) => {
+      const start = (i+.5)*pitch+(baseWidth-coverWidth)/2;
+      return [start,start+coverWidth];
+    })
+  };
+}
+
+export function counterBattenSpans(end) {
+  const half = 24;
   const spans = [];
-  for (let centre=phase*pitch;centre-half<end;centre+=pitch) {
+  for (let centre=0;centre-half<end;centre+=600) {
     spans.push([Math.max(0,centre-half),Math.min(end,centre+half)]);
   }
   return spans;

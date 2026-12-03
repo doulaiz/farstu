@@ -110,7 +110,7 @@ try {
       offset:550.5, doorWidth:1000, doorHeight:2100, studWidth:45, studDepth:170, studSpacing:600,
       roofWidth:3160+remainder, doorSideOverhang:180, frontOverhang:350+remainder,
       rafterWidth:45, rafterDepth:170, rafterSpacing:600, roofMaterial:'standingSeam', tileLength:310,
-      baseBoardWidth:145, coverBoardWidth:95, claddingSpacing:200, trimWidth:95
+      houseBaseBoardWidth:145, houseCoverBoardWidth:95, trimWidth:95
     };
     for (const [baseHeight,recession,effective] of [[600,0,0],[600,100,100],[600,500,500],[0,500,0]]) {
       const recessed = {...model, houseBaseHeight:baseHeight, houseBaseRecession:recession,
