@@ -3676,7 +3676,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }
       function drawRafters() {
         for (const { x, kind, height } of frame.rafters) {
-          roofMember(x, x + rafterWidth, rafterStart, eaveY, 0, height, "rafter", "#efc693", { "data-member": kind });
+          roofMember(x, x + rafterWidth, rafterStart, eaveY, 0, height, "rafter", "#efc693", {
+            "data-member": kind,
+            ...kind === "fly-rafter" && { "data-roof-side": x === roofLeft ? "left" : "right" }
+          });
         }
         for (const { left, right, start, end } of frame.outriggers) {
           roofMember(left, right, start, end, frame.depth - frame.drop, frame.depth, "roof-outrigger", "#b98350");
@@ -3699,6 +3702,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         timberPrism(end(0), end(W), "roof-front-bearing", "#b98052", {});
       }
       function drawRoofAssembly() {
+        if (roofFraming || visible("studs")) drawFrontBearingCap();
         const { vertical, rafters, deck, underlay, counterBattens, covering, baffle } = assembly;
         if (roofInputs.ceiling.checked) {
           roofMember(T, W - T, housePlanRecession, L - T, -44 * vertical, -31 * vertical, "ceiling-lining", "#ecebe3");
@@ -3737,7 +3741,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           }
         }
       }
-      function wallStrip(at, start, end, top, base, openings) {
+      function wallStrip(at, start, end, top, base, openings, wall) {
         return function strip(a, b, low, high, fill, kind, opacity = 1, layer2) {
           a = Math.max(start, a);
           b = Math.min(end, b);
@@ -3762,7 +3766,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               face(
                 [at(x, bottom), at(clippedY, bottom), ...upper.reverse().map((u) => at(u, Math.min(ceiling, top(u))))],
                 fill,
-                { class: `cladding-facet ${kind}`, "fill-opacity": opacity, ...layer2 && { "data-layer": layer2 } }
+                {
+                  class: `cladding-facet ${kind}`,
+                  "fill-opacity": opacity,
+                  ...layer2 && { "data-layer": layer2 },
+                  ...wall && { "data-wall": wall }
+                }
               );
             };
             const x = cuts[i - 1], y = cuts[i];
@@ -4275,7 +4284,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             continue;
           }
           const end = isSide ? length - depth : length;
-          const strip = wallStrip(at2, 0, end, top, 0, [op]);
+          const strip = wallStrip(at2, 0, end, top, 0, [op], name);
           const cladding = key === "cover" || key === "base";
           const low = cladding ? Math.max(0, groundLevel + 200) : 0;
           const high = top(0);
@@ -4653,6 +4662,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           drawWall(sideSection(side), L, wallTop, side === "left" ? door : windows.right, side === "left" ? "door" : "right");
         }
         if (sideElevation) drawSideWallBasementJunction(side);
+        if (iso) drawRoofAssembly();
         orderScene(wallScene);
         const stepStart = shapes.length;
         drawEntryStep();
@@ -4668,16 +4678,19 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           drawRoofEdgeDetails();
         }
         const coveringEnd = shapes.length;
-        if (roofFraming || visible("studs")) drawFrontBearingCap();
-        drawRoofAssembly();
-        orderScene(coveringEnd);
-        if (!iso || aboveRoofPlane) shapes.splice(coveringStart, 0, ...shapes.splice(coveringEnd));
+        if (!iso) {
+          drawRoofAssembly();
+          shapes.splice(coveringStart, 0, ...shapes.splice(coveringEnd));
+        }
         if (roofTiles) {
           if (!aboveRoofPlane) drawDownspout();
           drawGutter();
         }
-        if (iso && eyePosition[2] < Math.min(R, E)) {
-          shapes.splice(wallScene, 0, ...shapes.splice(roofStart));
+        if (iso && !aboveRoofPlane) {
+          const accessories = eyePosition[2] < Math.min(R, E);
+          const start = accessories ? roofStart : coveringStart;
+          const end = accessories ? shapes.length : coveringEnd;
+          shapes.splice(wallScene, 0, ...shapes.splice(start, end - start));
         }
         if (behindHouse) {
           const entryStart = shapes.length;
