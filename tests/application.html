@@ -38,6 +38,7 @@ async function load(clear = false) {
     ? {matches:true} : matchMedia(query);
 }
 const field = id => doc.getElementById(id);
+const roofPreset = mode => doc.querySelector(`button[data-roof-preset="${mode}"]`);
 function change(input, value) {
   input.value = String(value);
   input.dispatchEvent(new win.Event('change',{bubbles:true}));
@@ -661,7 +662,7 @@ try {
 
       field('show-designer').click();
       doc.querySelector('[data-view="front"]').click();
-      change(field('roof-display'),'rafters');
+      roofPreset('rafters').click();
       const drawing = field('drawing');
       assert(Boolean(drawing.querySelector('.roof-outrigger')) === Boolean(outriggers.length),
         `${name}: Designer and Framing disagree about outrigger geometry`);
@@ -788,7 +789,7 @@ try {
     const tileScale = (bounds('.house-facade').right-bounds('.house-facade').left)/number('houseWallWidth');
     near((tileSlab.top-tileFlashing.bottom)/tileScale,
       bottom-8+number('tileRise')+50*Math.hypot(1,slope),'Tile flashing base height');
-    change(field('roof-display'),'none');
+    roofPreset('none').click();
     assert(warning() && !doc.querySelector('.roof-abutment-flashing'),
       'Hiding the roof removed the warning or retained its flashing');
     await load();
@@ -927,7 +928,7 @@ try {
       'An entry outside the house wall was accepted');
     edit('houseEntryOffset',5000);
     for (const roof of ['tiles','rafters','none']) {
-      change(field('roof-display'),roof);
+      roofPreset(roof).click();
       geometry();
     }
     doc.querySelector('[data-view="front"]').click();
@@ -978,7 +979,7 @@ try {
     };
     verify();
     doc.querySelector('[data-layer-preset="timber"]').click();
-    change(field('roof-display'),'none');
+    roofPreset('none').click();
     edit('houseEntryWidth',2400);
     edit('houseEntryDepth',1500);
     edit('houseEntryOffset',5000);
@@ -1141,7 +1142,7 @@ try {
     for (const distance of [1500,20000]) {
       edit('propertyLineDistance',distance);
       for (const roof of ['tiles','rafters','none']) {
-        change(field('roof-display'),roof);
+        roofPreset(roof).click();
         for (const footings of ['3x2','0x0']) {
           edit('footing-layout',footings);
           const before = snapshot();
@@ -1260,30 +1261,41 @@ try {
       'View options should start closed without hiding the drawing views');
     options.querySelector('summary').click();
     assert(options.open && options.contains(field('toggle-ground')) && options.contains(field('toggle-door')) &&
-      field('roof-display').closest('details') === options && !wallDetails.open && !roofDetails.open &&
+      options.querySelectorAll('button[data-roof-preset]').length === 3 &&
+      roofPreset('tiles').getAttribute('aria-pressed') === 'true' &&
+      roofPreset('tiles').closest('details') === options && !wallDetails.open && !roofDetails.open &&
       wallDetails !== roofDetails && wallDetails !== options && roofDetails !== options,
       'Scene controls and presets should be available without expanding individual layers');
     wallDetails.querySelector('summary').click();
     wall('cover').click();
     assert(!visible('[data-layer="cover"], [data-layer="base"], [data-layer="nailers"], [data-layer="counter"]') &&
       visible('[data-layer="studs"]'),'Cladding toggle did not hide the cladding assembly independently');
-    change(field('roof-display'),'rafters');
+    roofPreset('rafters').click();
+    assert(options.open && roofPreset('rafters').getAttribute('aria-pressed') === 'true',
+      'Choosing a preset should leave View options open and mark the active preset');
     assert(visible('.roof-ledger') && field('drawing').querySelectorAll('polygon.rafter:not(.lumber-return)').length > 1 &&
       !visible('.roof-covering, .roof-underlay, .roof-insulation, .ceiling-lining'),
       'The rafter preset did not isolate the timber support');
     roofDetails.querySelector('summary').click();
     roof('deck').click();
     roof('ceilingBattens').click();
-    assert(field('roof-display').value === 'custom' && field('drawing').querySelectorAll('.roof-deck-board').length > 1 &&
+    const activePreset = () => doc.querySelector('[data-roof-preset][aria-pressed="true"]');
+    assert(!activePreset() && field('drawing').querySelectorAll('.roof-deck-board').length > 1 &&
       visible('.ceiling-batten') && !visible('.roof-underlay, .ceiling-lining'),
       'Custom selection did not expose the individual decking and ceiling battens');
     await load();
-    assert(field('roof-display').value === 'custom' && roof('deck').checked && roof('ceilingBattens').checked &&
+    assert(!activePreset() && roof('deck').checked && roof('ceilingBattens').checked &&
       roof('framing').checked && !roof('covering').checked && !wall('cover').checked &&
       visible('.roof-deck-board') && !visible('.roof-covering'),'Custom visibility did not survive reloading');
-    change(field('roof-display'),'none');
+    const menu = field('wall-layers');
+    menu.querySelector('summary').click();
+    roofPreset('none').click();
     assert(!visible('.roof-ledger, .rafter, .roof-deck-board, .ceiling-batten') && !wall('cover').checked,
       'Hiding the roof left roof members visible or changed wall settings');
+    const section = doc.querySelector('#settings details:not([open]) > summary');
+    section.click();
+    assert(!menu.open && section.parentElement.open && activePreset() === roofPreset('none'),
+      'Sidebar activation must immediately close View options without changing the preset or swallowing the click');
   });
 
   await check('Wall presets isolate framing without changing roof visibility or material quantities',async () => {
@@ -1328,7 +1340,7 @@ try {
       }
       assert(overlaps > 0,`No overlapping faces to verify: ${description}`);
     };
-    change(field('roof-display'),'rafters');
+    roofPreset('rafters').click();
     orbit('ArrowUp',3);
     for (const [side,wall] of [['left','door'],['right','right']]) {
       const wallFace = `polygon[data-wall="${wall}"][data-layer="cover"]`;
@@ -2328,7 +2340,7 @@ try {
     doc.querySelector('[data-view="plan"]').click();
     const svg = field('drawing');
     for (const mode of ['tiles','rafters','none']) {
-      change(field('roof-display'),mode);
+      roofPreset(mode).click();
       assert(!svg.querySelector('.dimension') &&
         ![...svg.querySelectorAll('.annotation')].some(node => node.textContent === 'Left door'),
         `Unwanted top-view annotation with ${mode}`);
@@ -2345,7 +2357,7 @@ try {
     await load(true);
     const svg = field('drawing');
     for (const mode of ['tiles','rafters','none']) {
-      change(field('roof-display'),mode);
+      roofPreset(mode).click();
       for (let i=0;i<2;i++) {
         assert(!svg.querySelector('.dimension') &&
           ![...svg.querySelectorAll('.annotation')].some(node => node.textContent === 'Existing house'),

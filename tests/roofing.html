@@ -180,6 +180,7 @@ try {
   await load();
   const doc = () => frame.contentDocument;
   const field = id => doc().getElementById(id);
+  const setRoofPreset = mode => doc().querySelector(`button[data-roof-preset="${mode}"]`).click();
   const edit = (id,value,event='input') => {
     field(id).value = String(value);
     field(id).dispatchEvent(new frame.contentWindow.Event(event,{bubbles:true}));
@@ -477,7 +478,7 @@ try {
   valid();
   passed.push('Schedule area follows the asymmetric roof');
   for (const mode of ['tiles','rafters']) {
-    edit('roof-display',mode,'change');
+    setRoofPreset(mode);
     for (const view of ['3d','front','left','right','plan']) {
       doc().querySelector(`[data-view="${view}"]`).click();
       assert(doc().querySelectorAll('#drawing polygon').length > 0,`Empty ${mode}/${view} drawing`);
@@ -502,7 +503,7 @@ try {
     edit('pitch',pitch);
     valid();
     for (const mode of ['tiles','rafters','none']) {
-      edit('roof-display',mode,'change');
+      setRoofPreset(mode);
       for (const view of ['3d','plan']) {
         doc().querySelector(`[data-view="${view}"]`).click();
         const ground = doc().querySelector('.ground-plane');
@@ -594,7 +595,7 @@ try {
     field('toggle-ground').click();
     assert(!doc().querySelector('.roof-ground-projection'),'Hidden ground retained the roof projection');
     if (view === 'plan') {
-      edit('roof-display','tiles','change');
+      setRoofPreset('tiles');
       assert(doc().querySelector('polygon[stroke-dasharray="7 5"]'),'Hidden ground lost the roof outline');
     }
     field('toggle-ground').click();
@@ -611,7 +612,7 @@ try {
     edit('houseBaseRecession',recession);
     valid();
     for (const mode of ['tiles','rafters','none']) {
-      edit('roof-display',mode,'change');
+      setRoofPreset(mode);
       for (const view of ['front','left','right']) {
         doc().querySelector(`[data-view="${view}"]`).click();
         assert(!doc().querySelector('.roof-ground-projection'),'An elevation rendered an edge-on ground polygon');

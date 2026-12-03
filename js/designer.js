@@ -28,7 +28,7 @@ export function initDesigner() {
   const svg = $('drawing');
   const { width: drawingWidth, height: drawingHeight } = svg.viewBox.baseVal;
   const {
-    layerMenu, roofDisplay, footingLayout, wallLayers, wallVisibility, wallInputs, roofInputs, doorButton, groundButton,
+    layerMenu, roofPresets, footingLayout, wallLayers, wallVisibility, wallInputs, roofInputs, doorButton, groundButton,
     doorHanding, doorWindow, roofMaterial, roofFinish, fields, windowSides, trimColour, houseWindows, houseBasementWindows,
     windowMuntins, syncTimberSizes
   } = createControls($);
@@ -94,13 +94,17 @@ export function initDesigner() {
     }
   }
 
-  function applyRoofPreset() {
+  let roofDisplay;
+  function applyRoofPreset(preset) {
+    roofDisplay = preset;
+    for (const button of roofPresets) button.setAttribute('aria-pressed',String(button.dataset.roofPreset === preset));
+    if (preset === 'custom') return;
     for (const [key,input] of Object.entries(roofInputs)) {
-      input.checked = roofDisplay.value === 'tiles' || (roofDisplay.value === 'rafters' && key === 'framing');
+      input.checked = preset === 'tiles' || (preset === 'rafters' && key === 'framing');
     }
   }
   syncWallInputs();
-  applyRoofPreset();
+  applyRoofPreset('tiles');
 
   function applyZoom() {
     if (!drawingLayer) return;
@@ -320,7 +324,7 @@ export function initDesigner() {
     if (saved.roofDisplay === 'custom' && !Object.keys(roofInputs).every(key =>
       typeof saved.roofLayers?.[key] === 'boolean')) return false;
     if (!hasOption(footingLayout, saved.footingLayout) ||
-      !hasOption(roofDisplay, saved.roofDisplay) ||
+      !(saved.roofDisplay === 'custom' || roofPresets.some(b => b.dataset.roofPreset === saved.roofDisplay)) ||
       !hasOption(roofMaterial, savedRoofMaterial) ||
       !hasOption(roofFinish, savedRoofFinish) ||
       !hasOption(doorHanding, saved.doorHanding) ||
@@ -345,10 +349,10 @@ export function initDesigner() {
     for (const key of Object.keys(wallVisibility)) wallVisibility[key] = saved.layers[key];
     syncWallInputs();
     footingLayout.value = saved.footingLayout;
-    roofDisplay.value = saved.roofDisplay;
+    applyRoofPreset(saved.roofDisplay);
     if (saved.roofDisplay === 'custom') {
       for (const [key,input] of Object.entries(roofInputs)) input.checked = saved.roofLayers[key];
-    } else applyRoofPreset();
+    }
     roofMaterial.value = savedRoofMaterial;
     roofFinish.value = savedRoofFinish;
     doorHanding.value = saved.doorHanding;
@@ -366,8 +370,8 @@ export function initDesigner() {
       windowMuntins: Object.fromEntries(Object.entries(windowMuntins).map(([key,input]) => [key,input.value])),
       layers: {...wallVisibility},
       footingLayout: footingLayout.value,
-      roofDisplay: roofDisplay.value,
-      ...(roofDisplay.value === 'custom' && {
+      roofDisplay,
+      ...(roofDisplay === 'custom' && {
         roofLayers:Object.fromEntries(Object.entries(roofInputs).map(([key,input]) => [key,input.checked]))
       }),
       roofMaterial: roofMaterial.value,
@@ -2224,8 +2228,7 @@ export function initDesigner() {
     footingLayout.value = [...footingLayout.options].find(option => option.defaultSelected).value;
     for (const [key,,,checked = true] of wallLayers) wallVisibility[key] = checked;
     syncWallInputs();
-    roofDisplay.selectedIndex = 0;
-    applyRoofPreset();
+    applyRoofPreset('tiles');
     roofMaterial.value = [...roofMaterial.options].find(option => option.defaultSelected).value;
     roofFinish.value = [...roofFinish.options].find(option => option.defaultSelected).value;
     groundHidden = false;
@@ -2410,7 +2413,7 @@ export function initDesigner() {
     if (wall) {
       for (const key of wall.members) wallVisibility[key] = wall.input.checked;
       syncWallInputs();
-    } else if (roofInputs[target.dataset.roofLayer]) roofDisplay.value = 'custom';
+    } else if (roofInputs[target.dataset.roofLayer]) applyRoofPreset('custom');
     else return;
     persistenceEnabled = true;
     render();
@@ -2426,11 +2429,14 @@ export function initDesigner() {
       render();
     });
   }
-  roofDisplay.addEventListener('change', () => {
-    if (roofDisplay.value !== 'custom') applyRoofPreset();
-    persistenceEnabled = true;
-    render();
-  });
+  for (const button of roofPresets) {
+    button.addEventListener('click', () => {
+      applyRoofPreset(button.dataset.roofPreset);
+      persistenceEnabled = true;
+      render();
+    });
+  }
+  $('settings').addEventListener('click', () => { layerMenu.open = false; },true);
   roofMaterial.addEventListener('change', () => {
     persistenceEnabled = true;
     update(true);

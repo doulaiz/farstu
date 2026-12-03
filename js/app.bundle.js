@@ -604,7 +604,7 @@
   var windowModules = Array.from({ length: 11 }, (_, i) => 500 + i * windowSizeStep);
   function createControls($) {
     const layerMenu = $("wall-layers");
-    const roofDisplay = $("roof-display");
+    const roofPresets = [...layerMenu.querySelectorAll("[data-roof-preset]")];
     const roofMaterial = $("roof-material");
     const roofFinish = $("roof-finish");
     const footingLayout = $("footing-layout");
@@ -867,7 +867,7 @@
     syncTimberSizes();
     return {
       layerMenu,
-      roofDisplay,
+      roofPresets,
       footingLayout,
       wallLayers,
       wallVisibility,
@@ -2839,7 +2839,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const { width: drawingWidth, height: drawingHeight } = svg.viewBox.baseVal;
     const {
       layerMenu,
-      roofDisplay,
+      roofPresets,
       footingLayout,
       wallLayers,
       wallVisibility,
@@ -2918,13 +2918,17 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         input.indeterminate = input.checked && members.some((key) => !wallVisibility[key]);
       }
     }
-    function applyRoofPreset() {
+    let roofDisplay;
+    function applyRoofPreset(preset) {
+      roofDisplay = preset;
+      for (const button of roofPresets) button.setAttribute("aria-pressed", String(button.dataset.roofPreset === preset));
+      if (preset === "custom") return;
       for (const [key, input] of Object.entries(roofInputs)) {
-        input.checked = roofDisplay.value === "tiles" || roofDisplay.value === "rafters" && key === "framing";
+        input.checked = preset === "tiles" || preset === "rafters" && key === "framing";
       }
     }
     syncWallInputs();
-    applyRoofPreset();
+    applyRoofPreset("tiles");
     function applyZoom() {
       if (!drawingLayer) return;
       if (zoom !== 1) preserveZoomStrokes(drawingLayer);
@@ -3130,7 +3134,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (typeof saved2.layers[key] !== "boolean") return false;
       }
       if (saved2.roofDisplay === "custom" && !Object.keys(roofInputs).every((key) => typeof saved2.roofLayers?.[key] === "boolean")) return false;
-      if (!hasOption(footingLayout, saved2.footingLayout) || !hasOption(roofDisplay, saved2.roofDisplay) || !hasOption(roofMaterial, savedRoofMaterial) || !hasOption(roofFinish, savedRoofFinish) || !hasOption(doorHanding, saved2.doorHanding) || !["3d", "front", "left", "right", "plan"].includes(saved2.view) || typeof saved2.groundHidden !== "boolean") return false;
+      if (!hasOption(footingLayout, saved2.footingLayout) || !(saved2.roofDisplay === "custom" || roofPresets.some((b) => b.dataset.roofPreset === saved2.roofDisplay)) || !hasOption(roofMaterial, savedRoofMaterial) || !hasOption(roofFinish, savedRoofFinish) || !hasOption(doorHanding, saved2.doorHanding) || !["3d", "front", "left", "right", "plan"].includes(saved2.view) || typeof saved2.groundHidden !== "boolean") return false;
       if (saved2.windowMuntins !== void 0 && !Object.entries(windowMuntins).every(([key, input]) => hasOption(input, saved2.windowMuntins?.[key]))) return false;
       if (saved2.doorWindow !== void 0 && !hasOption(doorWindow, saved2.doorWindow)) return false;
       for (const [key, input] of Object.entries(fields)) {
@@ -3148,10 +3152,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       for (const key of Object.keys(wallVisibility)) wallVisibility[key] = saved2.layers[key];
       syncWallInputs();
       footingLayout.value = saved2.footingLayout;
-      roofDisplay.value = saved2.roofDisplay;
+      applyRoofPreset(saved2.roofDisplay);
       if (saved2.roofDisplay === "custom") {
         for (const [key, input] of Object.entries(roofInputs)) input.checked = saved2.roofLayers[key];
-      } else applyRoofPreset();
+      }
       roofMaterial.value = savedRoofMaterial;
       roofFinish.value = savedRoofFinish;
       doorHanding.value = saved2.doorHanding;
@@ -3168,8 +3172,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         windowMuntins: Object.fromEntries(Object.entries(windowMuntins).map(([key, input]) => [key, input.value])),
         layers: { ...wallVisibility },
         footingLayout: footingLayout.value,
-        roofDisplay: roofDisplay.value,
-        ...roofDisplay.value === "custom" && {
+        roofDisplay,
+        ...roofDisplay === "custom" && {
           roofLayers: Object.fromEntries(Object.entries(roofInputs).map(([key, input]) => [key, input.checked]))
         },
         roofMaterial: roofMaterial.value,
@@ -5435,8 +5439,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       footingLayout.value = [...footingLayout.options].find((option) => option.defaultSelected).value;
       for (const [key, , , checked = true] of wallLayers) wallVisibility[key] = checked;
       syncWallInputs();
-      roofDisplay.selectedIndex = 0;
-      applyRoofPreset();
+      applyRoofPreset("tiles");
       roofMaterial.value = [...roofMaterial.options].find((option) => option.defaultSelected).value;
       roofFinish.value = [...roofFinish.options].find((option) => option.defaultSelected).value;
       groundHidden = false;
@@ -5622,7 +5625,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (wall) {
         for (const key of wall.members) wallVisibility[key] = wall.input.checked;
         syncWallInputs();
-      } else if (roofInputs[target.dataset.roofLayer]) roofDisplay.value = "custom";
+      } else if (roofInputs[target.dataset.roofLayer]) applyRoofPreset("custom");
       else return;
       persistenceEnabled = true;
       render();
@@ -5637,11 +5640,16 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         render();
       });
     }
-    roofDisplay.addEventListener("change", () => {
-      if (roofDisplay.value !== "custom") applyRoofPreset();
-      persistenceEnabled = true;
-      render();
-    });
+    for (const button of roofPresets) {
+      button.addEventListener("click", () => {
+        applyRoofPreset(button.dataset.roofPreset);
+        persistenceEnabled = true;
+        render();
+      });
+    }
+    $("settings").addEventListener("click", () => {
+      layerMenu.open = false;
+    }, true);
     roofMaterial.addEventListener("change", () => {
       persistenceEnabled = true;
       update(true);

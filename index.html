@@ -48,7 +48,7 @@
               <div class="layer-groups">
                 <div class="layer-group" role="group" aria-labelledby="wall-options-heading">
                   <h3 id="wall-options-heading">Porch walls</h3>
-                  <div class="wall-presets">
+                  <div class="layer-presets">
                     <button type="button" data-layer-preset="finished">Finished walls</button>
                     <button type="button" data-layer-preset="timber">Wall timber only</button>
                     <button type="button" data-layer-preset="none">Hide wall layers</button>
@@ -60,14 +60,11 @@
                 </div>
                 <div class="layer-group" role="group" aria-labelledby="roof-options-heading">
                   <h3 id="roof-options-heading">Roof &amp; ceiling</h3>
-                  <label class="roof-display">Roof preset
-                    <select id="roof-display" aria-controls="drawing">
-                      <option value="tiles">Covering &amp; details</option>
-                      <option value="rafters">Roof framing</option>
-                      <option value="none">Hidden</option>
-                      <option value="custom" hidden>Custom layers</option>
-                    </select>
-                  </label>
+                  <div class="layer-presets">
+                    <button type="button" data-roof-preset="tiles" aria-controls="drawing">Covering &amp; details</button>
+                    <button type="button" data-roof-preset="rafters" aria-controls="drawing">Roof framing</button>
+                    <button type="button" data-roof-preset="none" aria-controls="drawing">Hide roof layers</button>
+                  </div>
                   <details>
                     <summary>Individual roof &amp; ceiling layers</summary>
                     <div class="layer-options roof-options" role="group" aria-label="Roof and ceiling layers"></div>

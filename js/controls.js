@@ -14,7 +14,7 @@ const windowModules = Array.from({length:11}, (_,i) => 500+i*windowSizeStep);
 
 export function createControls($) {
   const layerMenu = $('wall-layers');
-  const roofDisplay = $('roof-display');
+  const roofPresets = [...layerMenu.querySelectorAll('[data-roof-preset]')];
   const roofMaterial = $('roof-material');
   const roofFinish = $('roof-finish');
   const footingLayout = $('footing-layout');
@@ -275,7 +275,7 @@ export function createControls($) {
   }
   syncTimberSizes();
   return {
-    layerMenu, roofDisplay, footingLayout, wallLayers, wallVisibility, wallInputs, roofInputs, doorButton, groundButton,
+    layerMenu, roofPresets, footingLayout, wallLayers, wallVisibility, wallInputs, roofInputs, doorButton, groundButton,
     doorHanding, doorWindow, roofMaterial, roofFinish, fields, windowSides, trimColour, houseWindows, houseBasementWindows, windowMuntins,
     syncTimberSizes
   };
