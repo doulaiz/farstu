@@ -10,14 +10,21 @@
   .tabs button { background:transparent; border-color:transparent; }
   button:hover { border-color:var(--green); }
   .tabs button[aria-pressed="true"] { background:var(--green); color:#fff; }
-  .view-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; }
+  .drawing-bar { display:grid; grid-template-columns:minmax(0,1fr); }
+  .drawing-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; }
+  .view-controls summary { cursor:pointer; color:var(--green); font-size:13px; font-weight:750; }
+  .view-controls > details > summary { width:fit-content; padding:6px 10px; border:1px solid var(--line); border-radius:7px; }
+  .view-controls > details[open] > summary { background:var(--tint); }
   .view-toggle { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
-  .view-toggle input { appearance:auto; width:17px; min-height:0; height:17px; margin:0; padding:0; accent-color:var(--green); }
-  .layer-menu { flex-basis:100%; }
-  .layer-menu > summary { cursor:pointer; color:var(--green); font-size:13px; font-weight:750; }
-  .layer-panel { margin-top:8px; padding:8px; background:var(--paper); border-radius:8px; }
-  .layer-options { display:flex; flex-wrap:wrap; gap:8px 14px; margin-block:8px; }
-  .roof-display { display:flex; align-items:center; gap:6px; }
+  .view-toggle input { flex-shrink:0; appearance:auto; width:17px; min-height:0; height:17px; margin:0; padding:0; accent-color:var(--green); }
+  .layer-panel { display:grid; gap:12px; margin-top:8px; padding:12px; background:var(--paper); border-radius:8px; }
+  .layer-panel h3 { margin:0; font-size:14px; }
+  .scene-controls, .wall-presets, .roof-display { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; }
+  .layer-groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:8px; align-items:start; }
+  .layer-group { display:grid; gap:8px; padding:10px; background:var(--card); border:1px solid var(--line); border-radius:8px; }
+  .layer-options { display:grid; gap:6px; margin-top:8px; }
+  .layer-panel .hint, .roof-display { font-size:13px; }
+  .roof-display select { max-width:100%; min-height:34px; padding:4px 8px; border:1px solid var(--line); border-radius:7px; background:#fff; color:var(--ink); font:inherit; }
   :focus-visible { outline:2px solid var(--focus-ring); outline-offset:3px; }
   .face { stroke:#364940; stroke-width:1.3; stroke-linejoin:round; }
   .cladding-facet, .tile-facet { stroke:none; }
@@ -132,4 +139,4 @@
   .bom-quote select { font:inherit; }
   .bom-total { font-weight:700; }
   @media(max-width:850px) { main { grid-template-columns:1fr; } .preview { position:static; } svg { height:min(64vw,480px); } }
-  @media print { .shell { padding:0; } main { display:block; } .preview { position:static; } .settings, .view-controls, .measurement-guides, .zoom-help { display:none; } svg { height:400px; } .drawing-layer { transform:none; } * { print-color-adjust:exact; } }
+  @media print { .shell { padding:0; } main { display:block; } .preview { position:static; } .settings, .drawing-toolbar .tabs, .view-controls, .measurement-guides, .zoom-help { display:none; } svg { height:400px; } .drawing-layer { transform:none; } * { print-color-adjust:exact; } }

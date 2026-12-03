@@ -953,6 +953,17 @@ try {
     const wall = key => doc.querySelector(`[data-wall-layer="${key}"]`);
     const roof = key => doc.querySelector(`[data-roof-layer="${key}"]`);
     const visible = selector => Boolean(field('drawing').querySelector(selector));
+    const options = field('wall-layers');
+    const wallDetails = wall('cover').closest('details');
+    const roofDetails = roof('deck').closest('details');
+    assert(!options.open && !doc.querySelector('[data-view="3d"]').closest('details'),
+      'View options should start closed without hiding the drawing views');
+    options.querySelector('summary').click();
+    assert(options.open && options.contains(field('toggle-ground')) && options.contains(field('toggle-door')) &&
+      field('roof-display').closest('details') === options && !wallDetails.open && !roofDetails.open &&
+      wallDetails !== roofDetails && wallDetails !== options && roofDetails !== options,
+      'Scene controls and presets should be available without expanding individual layers');
+    wallDetails.querySelector('summary').click();
     wall('cover').click();
     assert(!visible('[data-layer="cover"], [data-layer="base"], [data-layer="nailers"], [data-layer="counter"]') &&
       visible('[data-layer="studs"]'),'Cladding toggle did not hide the cladding assembly independently');
@@ -960,6 +971,7 @@ try {
     assert(visible('.roof-ledger') && field('drawing').querySelectorAll('polygon.rafter:not(.lumber-return)').length > 1 &&
       !visible('.roof-covering, .roof-underlay, .roof-insulation, .ceiling-lining'),
       'The rafter preset did not isolate the timber support');
+    roofDetails.querySelector('summary').click();
     roof('deck').click();
     roof('ceilingBattens').click();
     assert(field('roof-display').value === 'custom' && field('drawing').querySelectorAll('.roof-deck-board').length > 1 &&

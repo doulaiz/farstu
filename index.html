@@ -25,9 +25,9 @@
   </nav>
   <main id="designer-view">
     <section class="card preview" aria-labelledby="drawing-heading">
-      <div class="bar">
-        <h2 id="drawing-heading">Drawing</h2>
-        <div class="view-controls">
+      <div class="bar drawing-bar">
+        <div class="drawing-toolbar">
+          <h2 id="drawing-heading">Drawing</h2>
           <div class="tabs" role="group" aria-label="Drawing view">
             <button type="button" data-view="3d" aria-pressed="true">3D</button>
             <button type="button" data-view="front" aria-pressed="false">Front</button>
@@ -35,25 +35,46 @@
             <button type="button" data-view="right" aria-pressed="false">Right</button>
             <button type="button" data-view="plan" aria-pressed="false">Top view</button>
           </div>
-          <label class="roof-display">Roof preset
-            <select id="roof-display" aria-controls="drawing">
-              <option value="tiles">Covering &amp; details</option>
-              <option value="rafters">Rafters &amp; ledger</option>
-              <option value="none">Hidden</option>
-              <option value="custom" hidden>Custom layers</option>
-            </select>
-          </label>
-          <button type="button" id="toggle-door" aria-controls="drawing">Open door</button>
-          <button type="button" id="toggle-ground" aria-controls="drawing">Hide ground</button>
-          <details class="layer-menu" id="wall-layers">
-            <summary>Wall, roof &amp; ceiling layers</summary>
+        </div>
+        <div class="view-controls">
+          <details id="wall-layers">
+            <summary>View options</summary>
             <div class="layer-panel">
-              <button type="button" data-layer-preset="finished">Finished walls</button>
-              <button type="button" data-layer-preset="timber">Wall timber only</button>
-              <button type="button" data-layer-preset="none">Hide wall layers</button>
-              <div class="layer-options" role="group" aria-label="Wall layers"><strong>Walls</strong></div>
-              <div class="layer-options roof-options" role="group" aria-label="Roof and ceiling layers"><strong>Roof &amp; ceiling</strong></div>
-              <p class="hint">Uncheck outer layers to see the pieces underneath. Use 3D or elevations for the roof and ceiling buildup. Top view remains a floor plan. Layer dimensions and fixings are schematic.</p>
+              <div class="scene-controls" role="group" aria-labelledby="scene-options-heading">
+                <h3 id="scene-options-heading">Scene</h3>
+                <button type="button" id="toggle-ground" aria-controls="drawing">Hide ground</button>
+                <button type="button" id="toggle-door" aria-controls="drawing">Open door</button>
+              </div>
+              <div class="layer-groups">
+                <div class="layer-group" role="group" aria-labelledby="wall-options-heading">
+                  <h3 id="wall-options-heading">Porch walls</h3>
+                  <div class="wall-presets">
+                    <button type="button" data-layer-preset="finished">Finished walls</button>
+                    <button type="button" data-layer-preset="timber">Wall timber only</button>
+                    <button type="button" data-layer-preset="none">Hide wall layers</button>
+                  </div>
+                  <details>
+                    <summary>Individual wall layers</summary>
+                    <div class="layer-options" role="group" aria-label="Wall layers"></div>
+                  </details>
+                </div>
+                <div class="layer-group" role="group" aria-labelledby="roof-options-heading">
+                  <h3 id="roof-options-heading">Roof &amp; ceiling</h3>
+                  <label class="roof-display">Roof preset
+                    <select id="roof-display" aria-controls="drawing">
+                      <option value="tiles">Covering &amp; details</option>
+                      <option value="rafters">Rafters &amp; ledger</option>
+                      <option value="none">Hidden</option>
+                      <option value="custom" hidden>Custom layers</option>
+                    </select>
+                  </label>
+                  <details>
+                    <summary>Individual roof &amp; ceiling layers</summary>
+                    <div class="layer-options roof-options" role="group" aria-label="Roof and ceiling layers"></div>
+                  </details>
+                </div>
+              </div>
+              <p class="hint">To see what is underneath, hide outer layers. Use 3D or an elevation to see roof and ceiling layers; Top view is a floor plan.</p>
             </div>
           </details>
         </div>

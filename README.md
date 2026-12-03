@@ -10,7 +10,7 @@ To work offline, download and extract the [project ZIP](https://github.com/doula
 
 The four tabs share the same design:
 
-1. **Designer:** Start by measuring the existing house, including its entrance and windows. Enter dimensions in whole millimetres, then set the porch size, door and window positions, and roof style. Switch between 3D, side and top views to see how the porch fits.
+1. **Designer:** Start by measuring the existing house, including its entrance and windows. Enter dimensions in whole millimetres, then set the porch size, door and window positions, and roof style. Switch between 3D, side and top views to see how the porch fits. Open **View options** to preview the door swing, hide the ground, or choose which wall, roof and ceiling layers to show.
 2. **Lumber BOM & prices:** Review the lumber quantities, cut lists, and roofing and drainage materials. Enter supplier quotes in SEK using the units shown. Use the same VAT basis for all quotes and budget separately for items not included, such as labour, windows and delivery.
 3. **Drawings:** Add your project information under **Site & Permit Details**. Preview four Swedish drawing sheets covering the site, floor plan and foundation, elevations, and sections. Review the marked items before sharing or submitting anything.
 4. **Framing:** View the proposed wall and roof framing. The drawings are useful for discussing the layout, not for building from directly.
