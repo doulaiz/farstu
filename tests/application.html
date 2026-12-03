@@ -5,7 +5,7 @@
 <pre id="results">Running...</pre>
 <script type="module">
 import { deromeCatalogue } from '../js/derome.js';
-import { clippedHeight, openingFrameIssues, wallMembers, wallPosts } from '../js/framing.js';
+import { clippedHeight, openingFrameIssues, rafterStarts, wallMembers, wallPosts } from '../js/framing.js';
 import { buildBom } from '../js/bom.js';
 import { createNumberFormat } from '../js/number-format.js';
 import { openingHeadFlashing, windowSillFlashing } from '../js/windows.js';
@@ -212,7 +212,7 @@ try {
       'Lumber estimate did not add the sill studs without double-counting an overlapping cripple');
   });
 
-  await check('All four workspaces open and Wall framing shares the model geometry',async () => {
+  await check('All four workspaces open and wall elevations share the model geometry',async () => {
     await load(true);
     const buttons = [...doc.querySelectorAll('.app-views button')];
     assert(buttons.map(button => button.id).join(',') === 'show-designer,show-bom,show-drawings,show-construction' &&
@@ -227,6 +227,8 @@ try {
     field('drawing').dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
     assert(!field('image-zoom-dialog').open,'Clicking the Designer image opened a modal');
     field('show-construction').click();
+    assert(field('show-construction').textContent === 'Framing' &&
+      field('construction-heading').textContent === 'Framing', 'Framing workspace was not renamed');
     const walls = [...doc.querySelectorAll('#construction-drawings .construction-wall')];
     assert(walls.length === 3, 'Wall framing did not render all three wall elevations');
     assert(walls.map(wall => wall.querySelector('h3').textContent).join('|') ===
@@ -314,6 +316,66 @@ try {
     assert(studsAfter > studsBefore, 'Wall frames did not update with the configured stud spacing');
     verifyFrontSpacing(doc.querySelector('#construction-drawings .construction-wall'),300);
     doc.querySelectorAll('#construction-drawings .construction-wall').forEach(verifyHeightLabels);
+  });
+
+  await check('Roof framing dimensions and ledger follow valid Designer edits',async () => {
+    await load(true);
+    field('show-construction').click();
+    const roof = () => [...field('construction-drawings').querySelectorAll('.construction-roof svg')];
+    const value = id => Number(field(id).value);
+    const points = polygon => polygon.getAttribute('points').split(/\s+/).map(pair => pair.split(',').map(Number));
+    const verifyRoof = () => {
+      const [plan, section] = roof();
+      assert(roof().length === 2, 'Expected a roof plan and side section');
+      const width = value('roofWidth'), left = -value('doorSideOverhang'), timber = value('rafterWidth');
+      const starts = rafterStarts(width,-left,timber,value('rafterSpacing'));
+      const run = value('length') + value('frontOverhang') -
+        (value('houseBaseHeight') > 0 ? value('houseBaseRecession') : 0);
+      const slope = Math.tan(value('pitch') * Math.PI / 180);
+      const ledger = plan.querySelector('[data-member="roof-ledger"]').getBBox();
+      const rafters = [...plan.querySelectorAll('[data-member="rafter"]')].map(rafter => rafter.getBBox());
+      const spacing = [...plan.querySelectorAll('.rafter-spacing-label')];
+      const scale = ledger.width / width;
+      near(ledger.height / scale,45,'Plan ledger thickness');
+      assert(rafters.length === starts.length && spacing.length === starts.length - 1,
+        'Roof plan omitted rafters or bay dimensions');
+      rafters.forEach((rafter,i) => {
+        near((rafter.x - ledger.x) / scale,starts[i] - left,'Plan rafter position');
+        near(rafter.width / scale,timber,'Plan rafter width');
+        near(rafter.y,ledger.y + ledger.height,'Rafter starts at the ledger');
+        near((rafter.y + rafter.height - ledger.y) / scale,run,'Rafter reaches the eave');
+        if (i) near(Number(spacing[i-1].textContent.replace(/\s/g,'')),starts[i] - starts[i-1],'Actual bay spacing');
+      });
+      const ledgerSide = points(section.querySelector('[data-member="roof-ledger"]'));
+      const rafterSide = points(section.querySelector('[data-member="rafter"]'));
+      const sideScale = (rafterSide[1][0] - ledgerSide[0][0]) / run;
+      near((ledgerSide[1][0] - ledgerSide[0][0]) / sideScale,45,'Section ledger thickness');
+      assert(String(ledgerSide[1]) === String(rafterSide[0]) &&
+        String(ledgerSide[2]) === String(rafterSide[3]), 'Section rafter does not meet the ledger');
+      near((rafterSide[1][1] - rafterSide[0][1]) / (rafterSide[1][0] - rafterSide[0][0]),slope,'Rafter slope');
+      near((rafterSide[0][1] - rafterSide[3][1]) / sideScale,
+        value('rafterDepth') * Math.hypot(1,slope),'Projected rafter depth');
+      const lengthLabel = [...section.querySelectorAll('.dimension-label')].find(label => label.textContent.endsWith('along slope'));
+      assert(Number(lengthLabel.textContent.replace('mm along slope','').replace(/\s/g,'')) ===
+        Math.round((run - 45) * Math.hypot(1,slope)), 'Sloped rafter length label is incorrect');
+      return rafters.length;
+    };
+    const initialCount = verifyRoof();
+    const [plan] = roof();
+    plan.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    assert(field('image-zoom-dialog').open && field('image-zoom-title').textContent === 'Roof framing plan' &&
+      field('image-zoom-visual').querySelector('[data-member="roof-ledger"]'), 'Roof plan did not enlarge with the ledger');
+    field('image-zoom-close').click();
+    edit('rafterSpacing',300);
+    edit('roofWidth',value('roofWidth') + 75);
+    edit('houseBaseRecession',value('houseBaseRecession') + 40);
+    edit('pitch',value('pitch') + 2);
+    assert(verifyRoof() > initialCount, 'Reduced spacing did not add rafters');
+    const [lastPlan] = roof();
+    field('roofWidth').value = '';
+    field('roofWidth').dispatchEvent(new win.Event('input',{bubbles:true}));
+    assert(roof()[0] === lastPlan && field('construction-status').textContent.includes('last valid'),
+      'Invalid roof inputs did not preserve the last valid framing');
   });
 
   await check('Both porch windows show doubled sill studs and reject insufficient clearance',async () => {

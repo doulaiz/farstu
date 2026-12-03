@@ -17,7 +17,7 @@ Use the buttons at the top to switch workspaces; all share the same design.
 | **Designer** | Set dimensions and explore the porch in 3D, elevations and Top view. |
 | **Lumber BOM & prices** | Review a lumber bill of materials, cut lists, stock matches and a separate roofing and drainage schedule. Enter supplier quotes to estimate costs. |
 | **Drawings** | Review four preliminary Swedish drawing sheets and print them as an A3 PDF. |
-| **Wall framing** | Review the three model-driven wall-frame elevations and their key dimensions. |
+| **Framing** | Review dimensioned wall elevations, a roof framing plan and a side section. |
 
 #### Designer
 
@@ -58,9 +58,9 @@ The existing house roof is schematic; the front elevation assumes its ridge runs
 2. Before submitting, review the **KONTROLLERAS** clouds and **Komplettering** notes. Use the municipality's required base map and verify boundaries, roof projections and gross/open area (BTA/ÖA). The slab area is not BTA; the 4.5 m slab-distance check does not imply approval or neighbour consent.
 3. For PDF, choose **Download All Sheets as PDF**, then **Save as PDF**, **A3 landscape**, **100% / actual size**, with headers and footers off. Check the scale bar. The SVG option downloads four separate A3 files.
 
-#### Wall framing
+#### Framing
 
-The three exterior elevations show opening dimensions, stud lengths and spacing, wall slope and paired sill studs. Click an elevation or focus it and press **Enter** to enlarge it. Framing and connections are schematic.
+The three exterior elevations show opening dimensions, stud lengths and spacing, wall slope and paired sill studs. The roof plan shows rafter centres and the full-width house ledger; the side section shows the roof pitch and sloped rafter length from the ledger to the front eave. Click a drawing or focus it and press **Enter** to enlarge it. Framing and connections are schematic.
 
 ### Keeping your work
 
@@ -109,7 +109,7 @@ Static HTML, CSS and JavaScript, with SVG drawings and browser storage. There is
 | [js/main.js](./js/main.js), [js/designer.js](./js/designer.js), [js/controls.js](./js/controls.js) | Startup, controls, validation, geometry and drawing. |
 | [js/framing.js](./js/framing.js), [js/windows.js](./js/windows.js) | Shared framing layout and window drawing details. |
 | [js/bom.js](./js/bom.js), [js/roofing.js](./js/roofing.js), [js/derome.js](./js/derome.js) | Lumber takeoff, roof calculations and catalogue data. |
-| [js/construction-steps.js](./js/construction-steps.js) | Model-driven wall-frame elevations and key dimensions. |
+| [js/construction-steps.js](./js/construction-steps.js) | Model-driven wall and roof framing drawings and dimensions. |
 | [js/image-zoom.js](./js/image-zoom.js) | Accessible enlarged drawing preview and zoom controls. |
 | [js/zoom-strokes.js](./js/zoom-strokes.js) | Preview stroke-width compensation during zoom. |
 | [js/foundation.js](./js/foundation.js) | Shared pier layout geometry. |

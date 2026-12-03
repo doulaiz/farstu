@@ -2141,6 +2141,34 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     '"': "&quot;",
     "'": "&apos;"
   })[char]);
+  function centreSpacing(centres, x, baseline, firstY, member) {
+    const lanes = [];
+    const dimensions = [];
+    const style = `${member}-spacing`;
+    for (let i = 1; i < centres.length; i++) {
+      const start = centres[i - 1], end = centres[i];
+      const startX = x(start), endX = x(end), middle = (startX + endX) / 2;
+      const label = mm(end - start);
+      const halfWidth = Math.max(12, label.length * 2.5);
+      let lane = lanes.findIndex((right) => middle - halfWidth > right + 5);
+      if (lane === -1) lane = lanes.length;
+      lanes[lane] = middle + halfWidth;
+      const y = firstY + lane * 18;
+      dimensions.push(`<g data-centre-start="${start}" data-centre-end="${end}">
+      <line class="${style}-extension" x1="${startX}" y1="${baseline + 4}" x2="${startX}" y2="${y + 3}"/>
+      <line class="${style}-extension" x1="${endX}" y1="${baseline + 4}" x2="${endX}" y2="${y + 3}"/>
+      <line class="${style}-dimension" x1="${startX}" y1="${y}" x2="${endX}" y2="${y}"/>
+      <path class="${style}-tick" d="M ${startX - 2} ${y + 3} l 4 -6 M ${endX - 2} ${y + 3} l 4 -6"/>
+      <text class="${style}-label" x="${middle}" y="${y - 4}" text-anchor="middle">${label}</text>
+    </g>`);
+    }
+    const headingY = firstY + lanes.length * 18;
+    return {
+      height: headingY + 20,
+      html: `${dimensions.join("")}
+      <text class="${style}-caption" x="130" y="${headingY}">PROJECTED ${member.toUpperCase()} CENTRE SPACING (mm c/c)</text>`
+    };
+  }
   function wallDefinitions(model) {
     const face = roofRearOffset(model);
     const sideTop = (u) => model.rear - model.slope * (u - face);
@@ -2248,29 +2276,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const studCentres = [...new Set(studHeights.map((member) => Number(member.centre.toFixed(3))))].sort((a, b) => a - b);
     let spacingDimension = "", height = Math.max(400, lastHeightLabelY + 20);
     if (wall.id === "front") {
-      const lanes = [];
-      const dimensions = [];
-      for (let i = 1; i < studCentres.length; i++) {
-        const start = studCentres[i - 1], end = studCentres[i];
-        const startX = x(start), endX = x(end), middle = (startX + endX) / 2;
-        const label = mm(end - start);
-        const halfWidth = Math.max(12, label.length * 2.5);
-        let lane = lanes.findIndex((right) => middle - halfWidth > right + 5);
-        if (lane === -1) lane = lanes.length;
-        lanes[lane] = middle + halfWidth;
-        const dimensionY = baseline + 65 + lane * 18;
-        dimensions.push(`<g data-centre-start="${start}" data-centre-end="${end}">
-        <line class="stud-spacing-extension" x1="${startX}" y1="${baseline + 4}" x2="${startX}" y2="${dimensionY + 3}"/>
-        <line class="stud-spacing-extension" x1="${endX}" y1="${baseline + 4}" x2="${endX}" y2="${dimensionY + 3}"/>
-        <line class="stud-spacing-dimension" x1="${startX}" y1="${dimensionY}" x2="${endX}" y2="${dimensionY}"/>
-        <path class="stud-spacing-tick" d="M ${startX - 2} ${dimensionY + 3} l 4 -6 M ${endX - 2} ${dimensionY + 3} l 4 -6"/>
-        <text class="stud-spacing-label" x="${middle}" y="${dimensionY - 4}" text-anchor="middle">${label}</text>
-      </g>`);
-      }
-      const headingY = baseline + 65 + lanes.length * 18;
-      spacingDimension = `${dimensions.join("")}
-      <text class="stud-spacing-caption" x="${left}" y="${headingY}">PROJECTED STUD CENTRE SPACING (mm c/c)</text>`;
-      height = Math.max(height, headingY + 20);
+      const spacing = centreSpacing(studCentres, x, baseline, baseline + 65, "stud");
+      spacingDimension = spacing.html;
+      height = Math.max(height, spacing.height);
     } else {
       let spacingPair, spacingError = Infinity;
       for (let i = 1; i < studCentres.length; i++) {
@@ -2305,7 +2313,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const openingLabel = `${wall.openingType} rough opening: ${mm2(opening.end - opening.start)} W \xD7 ${mm2(opening.top - opening.bottom)} H; sill +${mm2(opening.bottom)}, head +${mm2(opening.top)}; x=${mm2(opening.start)} to ${mm2(opening.end)}.`;
     const slopeLabel = wall.id === "front" ? `Top: ${mm2(wall.top(0))} high` : `Top slopes ${mm2(wall.top(0))} to ${mm2(wall.top(wall.length))}`;
     return {
-      html: `<figure class="construction-wall" aria-labelledby="construction-${wall.id}-title">
+      html: `<figure class="construction-frame construction-wall" aria-labelledby="construction-${wall.id}-title">
       <figcaption>
         <h3 id="construction-${wall.id}-title">${esc2(wall.title)}</h3>
         <p>${mm2(wall.length)} long \xB7 ${slopeLabel}</p>
@@ -2327,7 +2335,76 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     </figure>`
     };
   }
-  function createWallFramingView($) {
+  function roofDimension(start, end, y, label) {
+    return `<line class="dimension" x1="${start}" y1="${y}" x2="${end}" y2="${y}"/>
+    <path class="dimension" d="M ${start} ${y - 4} v 8 M ${end} ${y - 4} v 8"/>
+    <text class="dimension-label" x="${(start + end) / 2}" y="${y - 6}" text-anchor="middle">${esc2(label)}</text>`;
+  }
+  function roofFigure(id, title, caption, height, drawing, note) {
+    return `<figure class="construction-frame construction-roof" aria-labelledby="construction-${id}-title">
+    <figcaption>
+      <h3 id="construction-${id}-title">${title}</h3>
+      <p>${caption}</p>
+    </figcaption>
+    <svg viewBox="0 0 610 ${height}" role="img" tabindex="0" aria-label="${esc2(`${title}: ${caption}. Click or press Enter to enlarge.`)}">
+      ${drawing}
+    </svg>
+    <p class="construction-members">${note}</p>
+  </figure>`;
+  }
+  function roofDrawings(model) {
+    const { roofWidth, doorSideOverhang, slope, pitch, rafterWidth, rafterDepth, rafterSpacing } = model;
+    const run = roofRun(model), ledgerDepth = roofLedgerDepth;
+    const { vertical, rafters: projectedDepth } = roofAssembly(model);
+    const roofLeft = -doorSideOverhang;
+    const starts = rafterStarts(roofWidth, doorSideOverhang, rafterWidth, rafterSpacing);
+    const planScale = Math.min(390 / roofWidth, 195 / run);
+    const x = (u) => 130 + (u - roofLeft) * planScale;
+    const house = 72, eave = house + run * planScale;
+    const ledgerEnd = house + ledgerDepth * planScale;
+    const spacing = centreSpacing(starts.map((start) => start + rafterWidth / 2), x, eave, eave + 55, "rafter");
+    const plan = roofFigure(
+      "roof-plan",
+      "Roof framing plan",
+      `${mm2(roofWidth)} wide \xB7 ${mm2(run)} horizontal run`,
+      spacing.height,
+      `
+    <text class="drawing-caption" x="130" y="22">TOP VIEW \xB7 EXISTING HOUSE AT TOP</text>
+    ${roofDimension(x(roofLeft), x(roofLeft + roofWidth), house - 12, mm2(roofWidth))}
+    <g transform="translate(${x(roofLeft) - 25} ${eave}) rotate(-90)">
+      ${roofDimension(0, eave - house, 0, `${mm2(run)} run`)}
+    </g>
+    <rect class="frame-member member-roof-ledger" data-member="roof-ledger" x="${x(roofLeft)}" y="${house}" width="${roofWidth * planScale}" height="${ledgerEnd - house}"/>
+    ${starts.map((start) => `<rect class="frame-member" data-member="rafter" x="${x(start)}" y="${ledgerEnd}" width="${rafterWidth * planScale}" height="${eave - ledgerEnd}"/>`).join("")}
+    <text class="drawing-caption" x="130" y="${eave + 20}">FRONT EAVE</text>
+    ${spacing.html}`,
+      `Rafters: ${mm2(rafterWidth)} \xD7 ${mm2(rafterDepth)} @ ${mm2(rafterSpacing)} nominal c/c. The wall ledger spans the roof width at the house.`
+    );
+    const sectionScale = Math.min(390 / run, 195 / (slope * run + projectedDepth));
+    const sx = (u) => 130 + u * sectionScale;
+    const sy = (u, depth) => 75 + (slope * u + projectedDepth - depth) * sectionScale;
+    const member = (kind, a, b) => `<polygon class="frame-member member-${kind}" data-member="${kind}" points="${sx(a)},${sy(a, 0)} ${sx(b)},${sy(b, 0)} ${sx(b)},${sy(b, projectedDepth)} ${sx(a)},${sy(a, projectedDepth)}"/>`;
+    const rafterLength = (run - ledgerDepth) * vertical;
+    const mid = (run + ledgerDepth) / 2;
+    const section2 = roofFigure(
+      "roof-section",
+      "Roof framing side section",
+      `${pitch}\xB0 pitch \xB7 ${mm2(rafterLength)} sloped rafter length`,
+      340,
+      `
+    <text class="drawing-caption" x="130" y="22">SIDE SECTION \xB7 HOUSE TO FRONT EAVE</text>
+    <text class="drawing-caption" x="118" y="71" text-anchor="end">LEDGER</text>
+    <path class="ledger-leader" d="M 121 68 L ${sx(ledgerDepth / 2)} ${sy(ledgerDepth / 2, projectedDepth)}"/>
+    ${member("roof-ledger", 0, ledgerDepth)}
+    ${member("rafter", ledgerDepth, run)}
+    <text class="dimension-label" x="${sx(mid)}" y="${sy(mid, projectedDepth) - 10}" text-anchor="middle"
+      transform="rotate(${pitch} ${sx(mid)} ${sy(mid, projectedDepth) - 10})">${mm2(rafterLength)} along slope</text>
+    ${roofDimension(sx(0), sx(run), 315, `${mm2(run)} horizontal run`)}`,
+      `Wall ledger (b\xE4rlina): ${mm2(roofWidth)} long \xB7 ${mm2(ledgerDepth)} projected thickness as drawn. Verify the section, backing, hangers and fixings separately.`
+    );
+    return plan + section2;
+  }
+  function createFramingView($) {
     const panel2 = $("construction-view");
     const host = $("construction-drawings");
     const status = $("construction-status");
@@ -2335,7 +2412,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     function render() {
       status.textContent = model ? valid ? "" : "Designer has invalid values. Showing the last valid framing model." : "No valid Designer model is available yet.";
       if (!model || model === renderedModel) return;
-      host.innerHTML = wallDefinitions(model).map((wall) => frameDrawing(model, wall).html).join("");
+      host.innerHTML = wallDefinitions(model).map((wall) => frameDrawing(model, wall).html).join("") + roofDrawings(model);
       renderedModel = model;
     }
     return {
@@ -2371,13 +2448,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       level2.textContent = `${Math.round(scale * 100)}%`;
     }
     function open(source) {
-      const figure = source.closest(".construction-wall");
+      const figure = source.closest(".construction-frame");
       const copy = source.cloneNode(true);
       copy.removeAttribute("id");
       copy.removeAttribute("tabindex");
       copy.removeAttribute("aria-describedby");
       title.textContent = figure?.querySelector("h3")?.textContent || document.getElementById("drawing-title")?.textContent || "Enlarged drawing";
-      visual.className = figure ? "image-zoom-visual construction-wall" : "image-zoom-visual";
+      visual.className = figure ? "image-zoom-visual construction-frame" : "image-zoom-visual";
       visual.replaceChildren(copy);
       scale = 1;
       dialog.showModal();
@@ -2385,12 +2462,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     }
     document.addEventListener("click", (event) => {
       if (!(event.target instanceof Element)) return;
-      const source = event.target.closest(".construction-wall svg");
+      const source = event.target.closest(".construction-frame svg");
       if (source && !dialog.contains(source)) open(source);
     });
     document.addEventListener("keydown", (event) => {
       if (!["Enter", " "].includes(event.key) || !(event.target instanceof Element)) return;
-      const source = event.target.closest(".construction-wall svg");
+      const source = event.target.closest(".construction-frame svg");
       if (!source || dialog.contains(source)) return;
       event.preventDefault();
       open(source);
@@ -2518,13 +2595,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const exportButton = $("export-settings");
     const bom = createBomView($);
     const drawings = createDrawingsView($);
-    const wallFraming = createWallFramingView($);
+    const framing = createFramingView($);
     createImageZoomView($);
     createWorkspaceTabs($, [
       { button: "show-designer", panel: "designer-view" },
       { button: "show-bom", panel: "bom-view", onShow: bom.render },
       { button: "show-drawings", panel: "drawings-view", onShow: drawings.render },
-      { button: "show-construction", panel: "construction-view", onShow: wallFraming.render }
+      { button: "show-construction", panel: "construction-view", onShow: framing.render }
     ]);
     const dimensions = createNumberFormat({ maximumFractionDigits: 2 });
     const millimetres = createNumberFormat({ maximumFractionDigits: 0 });
@@ -2839,7 +2916,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         doorHanding: doorHanding.value,
         doorWindow: doorWindow.value
       } : void 0, settingsValid);
-      wallFraming.update(settingsValid ? latest : void 0, settingsValid);
+      framing.update(settingsValid ? latest : void 0, settingsValid);
     }
     function update(alignRoofWidth = false) {
       tileLayoutGuidance.textContent = "";

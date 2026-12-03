@@ -1,7 +1,7 @@
 import { createControls, timberSections } from './controls.js';
 import { createBomView } from './bom-view.js';
 import { createDrawingsView } from './drawings-view.js';
-import { createWallFramingView } from './construction-steps.js';
+import { createFramingView } from './construction-steps.js';
 import { createImageZoomView } from './image-zoom.js';
 import { wheelZoom } from './wheel-zoom.js';
 import { preserveZoomStrokes } from './zoom-strokes.js';
@@ -38,13 +38,13 @@ export function initDesigner() {
   const exportButton = $('export-settings');
   const bom = createBomView($);
   const drawings = createDrawingsView($);
-  const wallFraming = createWallFramingView($);
+  const framing = createFramingView($);
   createImageZoomView($);
   createWorkspaceTabs($, [
     { button: 'show-designer', panel: 'designer-view' },
     { button: 'show-bom', panel: 'bom-view', onShow: bom.render },
     { button: 'show-drawings', panel: 'drawings-view', onShow: drawings.render },
-    { button: 'show-construction', panel: 'construction-view', onShow: wallFraming.render }
+    { button: 'show-construction', panel: 'construction-view', onShow: framing.render }
   ]);
   const dimensions = createNumberFormat({ maximumFractionDigits: 2 });
   const millimetres = createNumberFormat({ maximumFractionDigits: 0 });
@@ -379,7 +379,7 @@ export function initDesigner() {
     drawings.update(settingsValid ? {
       ...latest, doorHanding: doorHanding.value, doorWindow: doorWindow.value
     } : undefined, settingsValid);
-    wallFraming.update(settingsValid ? latest : undefined, settingsValid);
+    framing.update(settingsValid ? latest : undefined, settingsValid);
   }
 
   function update(alignRoofWidth = false) {
