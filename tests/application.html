@@ -748,6 +748,12 @@ try {
         top:Math.min(...points.map(p => p[1])),bottom:Math.max(...points.map(p => p[1]))};
     };
     const facade = bounds('.house-facade'), slab = bounds('.slab-edge'), flashing = bounds('.roof-standing-flashing');
+    const upstand = win.getComputedStyle(doc.querySelector('.roof-standing-flashing'));
+    const apron = win.getComputedStyle(doc.querySelector('.roof-abutment-flashing'));
+    const brightness = rgb => rgb.match(/\d+/g).slice(0,3).reduce((sum,c,i) =>
+      sum+Number(c)*[.2126,.7152,.0722][i],0);
+    assert(brightness(upstand.fill) > Math.max(brightness(upstand.stroke),brightness(apron.fill))+25,
+      'The standing flashing face must remain visibly lighter than its outline and apron');
     const scale = (facade.right-facade.left)/number('houseWallWidth');
     near((flashing.right-flashing.left)/scale,number('roofWidth'),'Flashing width');
     near((slab.left-flashing.left)/scale,number('doorSideOverhang'),'Flashing position');

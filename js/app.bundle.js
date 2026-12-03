@@ -4089,7 +4089,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               [right, housePlanRecession + 1, top],
               [left, housePlanRecession + 1, top]
             ],
-            metal,
+            "#858c8d",
             { class: "face roof-standing-flashing" }
           );
         }

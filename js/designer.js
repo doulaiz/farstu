@@ -1206,7 +1206,7 @@ export function initDesigner() {
       } else {
         face([[left,housePlanRecession+1,bottom],[right,housePlanRecession+1,bottom],
           [right,housePlanRecession+1,top],[left,housePlanRecession+1,top]],
-          metal,{class:'face roof-standing-flashing'});
+          '#858c8d',{class:'face roof-standing-flashing'});
       }
     }
 
