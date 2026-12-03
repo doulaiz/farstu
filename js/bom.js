@@ -96,7 +96,8 @@ export function matchLumber(group, catalogue = deromeCatalogue) {
     const undersize = item => Number(item.width < group.width || item.depth < group.depth);
     return distance(a)-distance(b) || undersize(a)-undersize(b) || a.width-b.width || a.depth-b.depth;
   }
-  return catalogue.filter(item => item.family === group.family).sort(compare)[0];
+  return catalogue.filter(item => item.family === group.family &&
+    (group.family !== 'panel' || item.width >= group.width)).sort(compare)[0];
 }
 
 function allocate(cuts, variants) {

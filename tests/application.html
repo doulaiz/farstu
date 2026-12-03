@@ -1890,6 +1890,12 @@ try {
 
   await check('House stock widths persist and legacy custom boards migrate without retaining thickness controls',async () => {
     await load(true);
+    assert(field('houseBaseBoardWidth').value === '150' && field('houseCoverBoardWidth').value === '40',
+      'New designs did not use 150 mm base boards and 40 mm cover boards');
+    field('show-bom').click();
+    for (const width of [150,40]) assert(field('bom-rows').textContent.includes(`Rip stock to ${width} mm`),
+      `The ${width} mm cladding was not estimated from wider stock`);
+    field('show-designer').click();
     edit('houseBaseBoardWidth',170);
     edit('houseCoverBoardWidth',30);
     await load();
@@ -1904,7 +1910,7 @@ try {
       !field('houseBaseBoardThickness') && !field('houseCoverBoardThickness') && !field('status').textContent,
       'Legacy width was not migrated to the nearest stock size with a notice');
     doc.querySelector('button[type="reset"]').click();
-    assert(field('houseBaseBoardWidth').value === '145' && field('houseCoverBoardWidth').value === '120',
+    assert(field('houseBaseBoardWidth').value === '150' && field('houseCoverBoardWidth').value === '40',
       'Reset did not restore the default house widths');
   });
 

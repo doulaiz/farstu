@@ -170,8 +170,8 @@ export function createBomView($) {
         article.append(document.createElement('br'),link);
       }
       const undersize = row.product && (row.product.width < row.width || row.product.depth < row.depth);
-      const ripCover = row.role === 'Cover cladding boards' && row.width === 30;
-      const match = row.stock ? ripCover ? 'Rip stock to 30 mm' :
+      const ripPanel = row.family === 'panel' && row.product?.width > row.width && !undersize;
+      const match = row.stock ? ripPanel ? `Rip stock to ${row.width} mm` :
         row.substitution ? undersize ? 'Substitute · smaller dimension' : 'Substitute · larger section' : 'Exact section' :
         row.product ? 'No listed length fits' : 'No catalogue match';
       cell(tr,match,!row.stock || row.substitution ? 'bom-flag' : '');

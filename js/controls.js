@@ -248,8 +248,8 @@ export function createControls($) {
     ['houseBaseRecession', 'Basement recession', 100, 0, 'mm', 500, 1]
   ]);
   addFields('houseCladding', [
-    stockSize('houseBaseBoardWidth','Base-board width',145,boardWidths),
-    stockSize('houseCoverBoardWidth','Cover-board width',120,[30,...boardWidths])
+    stockSize('houseBaseBoardWidth','Base-board width',150,[...boardWidths,150].sort((a,b) => a-b)),
+    stockSize('houseCoverBoardWidth','Cover-board width',40,[30,40,...boardWidths])
   ]);
   addFields('houseEntry', [
     ['houseEntryWidth', 'Entry width', 2000, 400, 'mm', 10000, 1],

@@ -840,8 +840,8 @@
       ["houseBaseRecession", "Basement recession", 100, 0, "mm", 500, 1]
     ]);
     addFields("houseCladding", [
-      stockSize("houseBaseBoardWidth", "Base-board width", 145, boardWidths),
-      stockSize("houseCoverBoardWidth", "Cover-board width", 120, [30, ...boardWidths])
+      stockSize("houseBaseBoardWidth", "Base-board width", 150, [...boardWidths, 150].sort((a, b) => a - b)),
+      stockSize("houseCoverBoardWidth", "Cover-board width", 40, [30, 40, ...boardWidths])
     ]);
     addFields("houseEntry", [
       ["houseEntryWidth", "Entry width", 2e3, 400, "mm", 1e4, 1],
@@ -999,7 +999,7 @@
       const undersize = (item) => Number(item.width < group.width || item.depth < group.depth);
       return distance(a) - distance(b) || undersize(a) - undersize(b) || a.width - b.width || a.depth - b.depth;
     }
-    return catalogue.filter((item) => item.family === group.family).sort(compare)[0];
+    return catalogue.filter((item) => item.family === group.family && (group.family !== "panel" || item.width >= group.width)).sort(compare)[0];
   }
   function allocate(cuts, variants) {
     const boards = [];
@@ -1210,8 +1210,8 @@
           article.append(document.createElement("br"), link);
         }
         const undersize = row.product && (row.product.width < row.width || row.product.depth < row.depth);
-        const ripCover = row.role === "Cover cladding boards" && row.width === 30;
-        const match = row.stock ? ripCover ? "Rip stock to 30 mm" : row.substitution ? undersize ? "Substitute \xB7 smaller dimension" : "Substitute \xB7 larger section" : "Exact section" : row.product ? "No listed length fits" : "No catalogue match";
+        const ripPanel = row.family === "panel" && row.product?.width > row.width && !undersize;
+        const match = row.stock ? ripPanel ? `Rip stock to ${row.width} mm` : row.substitution ? undersize ? "Substitute \xB7 smaller dimension" : "Substitute \xB7 larger section" : "Exact section" : row.product ? "No listed length fits" : "No catalogue match";
         cell(tr, match, !row.stock || row.substitution ? "bom-flag" : "");
         cell(tr, row.stock ? number.format(row.stock.length) : "\u2014", "numeric");
         cell(tr, row.count || "\u2014", "numeric");
