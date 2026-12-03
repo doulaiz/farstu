@@ -435,6 +435,12 @@ try {
     const profiles = [...drawing.querySelectorAll('.tile-profile')].map(polygonPoints);
     const tiles = [profiles[0][3],...profiles.map(points => points[2])];
     const apron = polygonPoints(drawing.querySelector('.roof-abutment-flashing')).slice(1,-2);
+    const fill = element => element.ownerDocument.defaultView.getComputedStyle(element).fill;
+    const upstand = fill(drawing.querySelector('.roof-standing-flashing'));
+    const verge = fill(drawing.querySelector('.roof-verge-flashing'));
+    const facets = [...drawing.querySelectorAll('.roof-abutment-facet')];
+    assert(upstand !== verge && facets.length > 0 && facets.every(facet => fill(facet) === upstand),
+      'The tile apron must match the wall flashing and differ from the verge flashing');
     assert(apron.length === tiles.length,'Wall apron did not sample the full tile profile');
     const drop = tiles[0][1]-apron[0][1];
     assert(drop > 0 && apron.some(([,y]) => y < apron[0][1]),

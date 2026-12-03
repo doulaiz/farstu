@@ -36,7 +36,7 @@
   .roof-guidance-warning { color:#76501a; font-weight:700; }
   .roof-standing-seam { fill:none; stroke:#e3e7e5; stroke-width:1.7; }
   .roof-eave-flashing, .roof-verge-flashing, .roof-abutment-flashing, .roof-standing-flashing { stroke:#454b4d; stroke-width:.5; }
-  .roof-standing-flashing-edge { stroke:#555b5c; stroke-width:2.5; }
+  .roof-standing-flashing-edge { stroke-width:2.5; }
   .roof-bargeboard, .roof-bargeboard-secondary, .roof-underlayment-edge {
     fill:none; stroke-linecap:square; stroke-linejoin:round;
   }
@@ -77,10 +77,14 @@
   .dim { stroke:#47665a; stroke-width:.95; }
   .annotation, .dimension { fill:#264b3e; font:700 15px system-ui,sans-serif; paint-order:stroke; stroke:var(--drawing-background); stroke-width:4.25px; stroke-linejoin:round; }
   .dimension { font-size:17px; }
-  .measurement-guides { pointer-events:none; font:650 13px system-ui,sans-serif; }
-  .guide-arrow { fill:none; stroke:#8a3520; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+  .measurement-guides { --guide-blue:#17558a; pointer-events:none; font:650 13px system-ui,sans-serif; }
+  .guide-arrow, .guide-halo { fill:none; stroke-linecap:round; stroke-linejoin:round; }
+  .guide-arrow { stroke:var(--guide-blue); stroke-width:1.65; }
+  .guide-halo { stroke:#fff; stroke-width:4; }
+  .guide-badge { fill:var(--guide-blue); stroke:#fff; stroke-width:1.25; }
+  .guide-panel { fill:#f1f8ff; stroke:#719abf; }
   .guide-number { fill:#fff; font-size:10px; text-anchor:middle; dominant-baseline:central; }
-  .guide-key { fill:#622c20; }
+  .guide-key { fill:#153c61; paint-order:stroke; stroke:#f1f8ff; stroke-width:3px; stroke-linejoin:round; }
   .guide-title { font-weight:800; }
   .swatch { display:inline-block; width:10px; height:10px; margin-right:5px; border:1px solid #536359; border-radius:2px; }
   .swatch-house { background:var(--house-color); }
@@ -126,6 +130,7 @@
   input[type="color"] { appearance:auto; padding:3px; margin-top:3px; cursor:pointer; }
   .status { font-size:13px; color:var(--error-text); background:var(--error-background); padding:8px 10px; border-radius:7px; }
   .status:empty { display:none; }
+  .numeric-limit-feedback { display:block; margin-top:4px; color:var(--error-text); font-size:12px; }
   .bom-scroll { max-width:100%; overflow:auto; margin-block:12px; }
   .bom-table { font-size:13px; font-variant-numeric:tabular-nums; }
   .bom-table caption { padding-bottom:6px; }

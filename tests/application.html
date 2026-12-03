@@ -98,6 +98,55 @@ try {
     assert(Math.abs(actual-expected) < .01,`${message}: ${actual} != ${expected}`);
   }
 
+  await check('Numeric bounds are explained after typing pauses or the field is left',async () => {
+    await load(true);
+    const width = field('width'), area = field('area').textContent;
+    const draft = (input,value) => {
+      input.value = String(value);
+      input.dispatchEvent(new win.Event('input',{bubbles:true}));
+    };
+    const feedback = () => field('numeric-limit-feedback')?.textContent ?? '';
+    const pause = () => new Promise(resolve => setTimeout(resolve,750));
+    await focusField(width);
+    draft(width,3);
+    assert(!feedback() && !field('status').textContent && !width.hasAttribute('aria-invalid'),
+      'An unfinished width was flagged immediately');
+    draft(width,2800);
+    await pause();
+    assert(!feedback() && !field('status').textContent,'A corrected draft produced a delayed warning');
+    draft(width,Number(width.max)+1);
+    await pause();
+    assert(feedback() === 'Maximum: 6\u202f000 mm.' &&
+      width.getAttribute('aria-describedby').includes('numeric-limit-feedback') &&
+      field('status').textContent.includes('Showing the last valid drawing') && field('area').textContent === area,
+      'The maximum or unchanged drawing was not explained');
+    draft(width,3600);
+    assert(!feedback(),'The roof limit appeared before the slab edit settled');
+    width.blur();
+    assert(feedback().includes('Increase roof width to at least') &&
+      feedback().replace(/\s/g,'').includes(`${field('roofWidth').min}mm`),
+      'The slab edit did not identify the minimum roof width needed');
+    edit('roofWidth',field('roofWidth').min);
+    assert(field('area').textContent !== area && !feedback(),'The drawing did not recover after resizing the roof');
+
+    field('show-bom').click();
+    const quote = field('roof-rows').querySelector('input[type="number"]');
+    await focusField(quote);
+    draft(quote,-1);
+    assert(!feedback(),'An unfinished quote was flagged immediately');
+    quote.blur();
+    assert(feedback() === 'Minimum: 0 SEK.','The quote minimum was not shown on blur');
+
+    field('show-drawings').click();
+    field('show-permit-dialog').click();
+    const dimension = doc.querySelector('#permit-dialog input[type="number"][max]');
+    await focusField(dimension);
+    draft(dimension,Number(dimension.max)+1);
+    await pause();
+    assert(feedback().startsWith('Maximum: '),'The permit field did not show its maximum');
+    field('cancel-permit').click();
+  });
+
   await check('Window head flashing detects restricted height and clipped ends',() => {
     const opening = {start:150,end:500,top:1000};
     const wall = {start:0,end:700,top:() => 1200};
@@ -752,10 +801,13 @@ try {
     const facade = bounds('.house-facade'), slab = bounds('.slab-edge'), flashing = bounds('.roof-standing-flashing');
     const upstand = win.getComputedStyle(doc.querySelector('.roof-standing-flashing'));
     const apron = win.getComputedStyle(doc.querySelector('.roof-abutment-flashing'));
-    const brightness = rgb => rgb.match(/\d+/g).slice(0,3).reduce((sum,c,i) =>
-      sum+Number(c)*[.2126,.7152,.0722][i],0);
-    assert(brightness(upstand.fill) > Math.max(brightness(upstand.stroke),brightness(apron.fill))+25,
-      'The standing flashing face must remain visibly lighter than its outline and apron');
+    const channels = rgb => rgb.match(/\d+/g).slice(0,3).map(Number);
+    const brightness = rgb => channels(rgb).reduce((sum,c,i) => sum+c*[.2126,.7152,.0722][i],0);
+    const flashingFill = upstand.fill;
+    const [red,green,blue] = channels(flashingFill);
+    assert(flashingFill === apron.fill && red > green && red > blue &&
+      brightness(flashingFill) > brightness(upstand.stroke)+25,
+      'The standing flashing and metal apron must share a reddish finish with a darker outline');
     const scale = (facade.right-facade.left)/number('houseWallWidth');
     near((flashing.right-flashing.left)/scale,number('roofWidth'),'Flashing width');
     near((slab.left-flashing.left)/scale,number('doorSideOverhang'),'Flashing position');
@@ -781,6 +833,10 @@ try {
         assert(doc.querySelector('.roof-abutment-flashing'),`Missing roof apron in ${view}`);
         assert(doc.querySelector(view === '3d' || view === 'front'
           ? '.roof-standing-flashing' : '.roof-standing-flashing-edge'),`Missing standing flashing in ${view}`);
+        if (view === 'left' || view === 'right') {
+          assert(win.getComputedStyle(doc.querySelector('.roof-standing-flashing-edge')).stroke === flashingFill,
+            `Standing flashing edge changed finish in ${view} view`);
+        }
       }
     }
     edit('houseUpperOffset',3244);
@@ -2492,10 +2548,26 @@ try {
       await focusField(field(id));
       assert(svg.querySelector('.measurement-guides')?.textContent.includes(label),
         `Missing temporary ${label} measurement`);
+      const overlay = svg.querySelector('.measurement-guides');
+      const arrow = overlay.querySelector('.guide-arrow');
+      const halo = arrow.previousElementSibling;
+      const [red,,blue] = win.getComputedStyle(arrow).stroke.match(/\d+/g).map(Number);
+      assert(svg.lastElementChild === overlay && blue > red &&
+        halo.classList.contains('guide-halo') && halo.getAttribute('d') === arrow.getAttribute('d') &&
+        parseFloat(win.getComputedStyle(halo).strokeWidth) > parseFloat(win.getComputedStyle(arrow).strokeWidth),
+        `Temporary ${label} measurement must be drawn on top with a contrasting blue arrow`);
       await new Promise(resolve => setTimeout(resolve,0));
       assert(svg.querySelector('.measurement-guides')?.textContent.includes(label),
         `Temporary ${label} measurement disappeared after section updates`);
     }
+    const previousLayer = svg.querySelector('.drawing-layer');
+    edit('length',2250);
+    const editedGuide = svg.querySelector('.measurement-guides');
+    assert(svg.querySelector('.drawing-layer') !== previousLayer &&
+      editedGuide === svg.lastElementChild &&
+      editedGuide.textContent.includes('Slab length: 2\u202f250 mm') &&
+      win.getComputedStyle(editedGuide).pointerEvents === 'none',
+      'Editing a dimension must refresh its topmost measurement without blocking drawing controls');
     doc.querySelector('[data-view="front"]').click();
     assert([...svg.querySelectorAll('.annotation')].some(node => node.textContent === 'Existing house') &&
       svg.querySelectorAll('.dimension').length === 2, 'Front annotations changed');

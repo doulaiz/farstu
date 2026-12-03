@@ -14,6 +14,7 @@ import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windo
 import { bargeboard, drainage, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
+import { numericLimitMessage, watchNumericLimits } from './numeric-limits.js';
 
 const houseTrim = 95;
 const houseBoardThickness = 22;
@@ -413,6 +414,26 @@ export function initDesigner() {
     framing.update(settingsValid ? latest : undefined, settingsValid);
   }
 
+  function roofWidthFeedback() {
+    const roof = fields.roofWidth;
+    if (!fields.width.validity.valid || !fields.doorSideOverhang.validity.valid) return '';
+    if (roof.validity.rangeUnderflow) {
+      return `Increase roof width to at least ${mm(Number(roof.min))} to cover the slab and left overhang.`;
+    }
+    if (roof.validity.rangeOverflow) {
+      return `Reduce roof width to at most ${mm(Number(roof.max))} to keep the opposite overhang within its limit.`;
+    }
+    return '';
+  }
+
+  const fieldProblems = new Map();
+  let deferredValidation = false;
+  const pendingNumericInput = watchNumericLimits(input =>
+    numericLimitMessage(input, input.form === form ? (input === fields.pitch ? '°' : 'mm')
+      : input.closest('.bom-table') ? 'SEK' : '') || fieldProblems.get(input.id), () => {
+    if (deferredValidation) update();
+  });
+
   function update(alignRoofWidth = false) {
     tileLayoutGuidance.textContent = '';
     roofLayoutGuidance.textContent = '';
@@ -436,9 +457,13 @@ export function initDesigner() {
     const bad = new Set();
     const messages = new Set();
     const supportMessages = new Set();
+    fieldProblems.clear();
     function flag(message, ...keys) {
       messages.add(message);
-      keys.forEach((key) => bad.add(key));
+      for (const key of keys) {
+        bad.add(key);
+        if (!fieldProblems.has(key)) fieldProblems.set(key,message);
+      }
     }
     const [footingColumns, footingRows] = footingLayout.value.split('x').map(Number);
     const v = {footingColumns, footingRows};
@@ -447,10 +472,17 @@ export function initDesigner() {
       if (!input.validity.valid || !Number.isFinite(v[key]) ||
         (input.tagName === 'SELECT' && ![...input.options].some(option => option.value === input.value))) {
         const label = input.getAttribute('aria-label');
+        const limit = key === 'roofWidth' ? roofWidthFeedback() : '';
+        const bound = numericLimitMessage(input,key === 'pitch' ? '°' : 'mm');
+        if (limit) {
+          fieldProblems.set('width',limit);
+          fieldProblems.set('doorSideOverhang',limit);
+        }
         flag(input.tagName === 'SELECT' ? `Choose a listed standard size for ${label}.`
-          : input.validity.stepMismatch && !input.validity.rangeUnderflow && !input.validity.rangeOverflow
+          : limit || (bound ? `${label}: ${bound}`
+          : input.validity.stepMismatch
           ? `${label} must be in increments of ${input.step} mm.`
-          : `${label} must be between ${input.min} and ${input.max}.`, key);
+          : `${label} must be between ${input.min} and ${input.max}.`), key);
         v[key] = NaN;
       }
     }
@@ -584,14 +616,16 @@ export function initDesigner() {
       }
       return { key, left, right, sill, head };
     });
+    const draft = pendingNumericInput();
+    deferredValidation = draft?.form === form && fieldProblems.has(draft.id);
     for (const [key, input] of Object.entries({
       ...fields, [footingLayout.id]:footingLayout, 'roof-material':roofMaterial
     })) {
-      if (bad.has(key)) input.setAttribute('aria-invalid', 'true');
+      if (!deferredValidation && bad.has(key)) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
     }
     onlyWindowSupportErrors = messages.size > 0 && messages.size === supportMessages.size;
-    $('status').textContent = messages.size
+    $('status').textContent = !deferredValidation && messages.size
       ? `${latest ? 'Showing the last valid drawing.' : 'No valid drawing yet.'} ${[...messages].join(' ')}` : '';
     if (messages.size) {
       settingsValid = false;
@@ -1196,7 +1230,7 @@ export function initDesigner() {
     function drawStandingFlashing() {
       const {left,right,bottom,top,coverRise,apronRun} = flashing;
       const apron = housePlanRecession+apronRun;
-      const metal = '#555b5c';
+      const metal = '#a08a88';
       const rear = x => roofAt(x,housePlanRecession,coverRise+2);
       const edge = (x,h) => roofAt(x,apron,h+2);
       if (tileStrips) {
@@ -1213,11 +1247,11 @@ export function initDesigner() {
           metal,{class:'face roof-abutment-flashing'});
       }
       if (sideElevation) {
-        line([0,housePlanRecession,bottom],[0,housePlanRecession,top],'roof-standing-flashing-edge');
+        line([0,housePlanRecession,bottom],[0,housePlanRecession,top],'roof-standing-flashing-edge',{stroke:metal});
       } else {
         face([[left,housePlanRecession+1,bottom],[right,housePlanRecession+1,bottom],
           [right,housePlanRecession+1,top],[left,housePlanRecession+1,top]],
-          '#858c8d',{class:'face roof-standing-flashing'});
+          metal,{class:'face roof-standing-flashing'});
       }
     }
 
@@ -2014,14 +2048,19 @@ export function initDesigner() {
       if (!specs.length) return;
       const overlay = node('g',{class:'measurement-guides','aria-hidden':'true'},undefined,svg);
       const guide = (tag,attrs,text) => node(tag,attrs,text,overlay);
+      const panel = {x:12,y:12,width:222,height:32+specs.length*24,rx:8};
+      function guidePath(d, opacity = 1) {
+        guide('path',{class:'guide-halo',d,opacity});
+        guide('path',{class:'guide-arrow',d,opacity});
+      }
       function arrow([x,y],[u,v]) {
         const n = Math.hypot(u-x,v-y);
         const dx = (u-x)/n, dy = (v-y)/n;
         const tip = (a,b,dir) => `M${a+dx*dir*5-dy*3},${b+dy*dir*5+dx*3} L${a},${b} L${a+dx*dir*5+dy*3},${b+dy*dir*5-dx*3}`;
-        guide('path',{class:'guide-arrow',d:`M${x},${y} L${u},${v} ${tip(x,y,1)} ${tip(u,v,-1)}`});
+        guidePath(`M${x},${y} L${u},${v} ${tip(x,y,1)} ${tip(u,v,-1)}`);
       }
       function badge(x,y,i) {
-        guide('circle',{cx:x,cy:y,r:8,fill:'#8a3520'});
+        guide('circle',{cx:x,cy:y,r:8,class:'guide-badge'});
         guide('text',{x,y,class:'guide-number'},i+1);
       }
       const rows = specs.map((spec,i) => {
@@ -2030,21 +2069,23 @@ export function initDesigner() {
         const a = zoomPoint(project(spec.a)), b = zoomPoint(project(spec.b));
         const p = a.map((v,j) => v+spec.gap[j]), q = b.map((v,j) => v+spec.gap[j]);
         const d = Math.hypot(q[0]-p[0],q[1]-p[1]);
-        if (d<17 || [p,q].some(([x,y]) => x<12||x>808||y<12||y>513)) return {spec,i,inset:true};
-        guide('path',{class:'guide-arrow',opacity:'.45',d:`M${a.join(',')} L${p.join(',')} M${b.join(',')} L${q.join(',')}`});
+        const overlapsPanel = Math.min(p[0],q[0])-9 < panel.x+panel.width &&
+          Math.min(p[1],q[1])-9 < panel.y+panel.height;
+        if (d<17 || overlapsPanel || [p,q].some(([x,y]) => x<12||x>808||y<12||y>513)) return {spec,i,inset:true};
+        guidePath(`M${a.join(',')} L${p.join(',')} M${b.join(',')} L${q.join(',')}`,.45);
         arrow(p,q);
         badge((p[0]+q[0])/2,(p[1]+q[1])/2,i);
         return {spec,i,inset:false};
       });
-      guide('rect',{x:12,y:12,width:222,height:32+rows.length*24,rx:8,fill:'#fff8eb',stroke:'#c3917b'});
+      guide('rect',{...panel,class:'guide-panel'});
       guide('text',{x:25,y:33,class:'guide-key guide-title'},rows.some(row=>row.inset) ? 'Measurements · inset as needed' : 'Measurements');
       rows.forEach(({spec,i,inset}) => {
         const y = 53+i*24;
         if (!inset) badge(30,y-4,i);
         else if (spec.angle) {
-          guide('path',{class:'guide-arrow',d:`M18,${y+4} H47 M18,${y+4} L44,${y-11} M31,${y+4} A13,13 0 0 0 29,${y-3}`});
+          guidePath(`M18,${y+4} H47 M18,${y+4} L44,${y-11} M31,${y+4} A13,13 0 0 0 29,${y-3}`);
         } else if (spec.value === 0) {
-          guide('circle',{cx:32,cy:y-4,r:3,fill:'#8a3520'});
+          guide('circle',{cx:32,cy:y-4,r:3,class:'guide-badge'});
         } else if (spec.vertical || spec.key==='rafterDepth') arrow([32,y-12],[32,y+4]);
         else arrow([20,y-4],[44,y-4]);
         guide('text',{x:54,y,class:'guide-key'},`${spec.label}: ${spec.angle ? `${fmt(spec.value)}\u00b0` : mm(spec.value)}`);
