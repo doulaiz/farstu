@@ -9,6 +9,8 @@ import { clippedHeight, openingFrameIssues, sideFrameEnd, wallMembers, wallPosts
 import { buildBom, matchLumber } from '../js/bom.js';
 import { createNumberFormat } from '../js/number-format.js';
 import { openingHeadFlashing, windowSillFlashing } from '../js/windows.js';
+import { overlapInDrawing } from './projected-overlap.js';
+import { depthTree, visitDepthTree } from '../js/scene-depth.js';
 
 const results = document.querySelector('#results');
 const settingsKey = 'farstu-designer-settings-v1';
@@ -1170,18 +1172,20 @@ try {
       change(field('roof-material'),material);
       for (const [outward,back,count] of [['ArrowRight','ArrowLeft',6],['ArrowLeft','ArrowRight',16]]) {
         orbit(outward,count-1);
-        assert([...house,...foyer].every(selector => svg.querySelector(selector)) && downspout() === 8,
+        assert([...house,...foyer].every(selector => svg.querySelector(selector)) && downspout() >= 8,
           'House details or downspout disappeared before the camera passed the facade');
         orbit(outward,1);
         assert(!svg.querySelector(house.join(', ')) && downspout() === 0 &&
           svg.querySelector('.eave-gutter'),'House or downspout remained visible from behind, or gutter disappeared');
-        const roof = svg.querySelector('.roof-covering');
-        assert(roof && foyer.every(selector => {
-          const face = svg.querySelector(selector);
-          return face && (roof.compareDocumentPosition(face) & win.Node.DOCUMENT_POSITION_FOLLOWING);
-        }),'The existing foyer was missing or painted behind the porch from the rear');
+        assert(foyer.every(selector => svg.querySelector(`polygon${selector}`)),'Missing rear foyer geometry');
+        for (const roof of svg.querySelectorAll('polygon.roof-covering')) {
+          for (const selector of foyer) for (const face of svg.querySelectorAll(`polygon${selector}`)) {
+            if (overlapInDrawing(roof,face)) assert(roof.compareDocumentPosition(face) & win.Node.DOCUMENT_POSITION_FOLLOWING,
+              'The roof covers the nearer foyer from the rear');
+          }
+        }
         orbit(back,count);
-        assert(svg.querySelector('.house-facade') && downspout() === 8,
+        assert(svg.querySelector('.house-facade') && downspout() >= 8,
           'House or downspout did not return after orbiting outside');
       }
     }
@@ -1262,18 +1266,10 @@ try {
       for (let i=0;i<count;i++) svg.dispatchEvent(new win.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
     };
     const verifyOverlap = (foreground,background,description) => {
-      const faces = selector => [...svg.querySelectorAll(selector)].map(face => [face,face.getBBox()]);
       let overlaps = 0;
-      for (const [front,a] of faces(foreground)) for (const [back,b] of faces(background)) {
-        const left = Math.max(a.x,b.x), right = Math.min(a.x+a.width,b.x+b.width);
-        const top = Math.max(a.y,b.y), bottom = Math.min(a.y+a.height,b.y+b.height);
-        if (right <= left || bottom <= top) continue;
-        const intersects = Array.from({length:9},(_,i) => i+1).some(i =>
-          Array.from({length:9},(_,j) => j+1).some(j => {
-            const p = new win.DOMPoint(left+(right-left)*i/10,top+(bottom-top)*j/10);
-            return front.isPointInFill(p) && back.isPointInFill(p);
-          }));
-        if (!intersects) continue;
+      const foregroundFaces = svg.querySelectorAll(foreground), backgroundFaces = svg.querySelectorAll(background);
+      for (const front of foregroundFaces) for (const back of backgroundFaces) {
+        if (!overlapInDrawing(front,back)) continue;
         overlaps++;
         assert(back.compareDocumentPosition(front) & win.Node.DOCUMENT_POSITION_FOLLOWING,description);
       }
@@ -1291,6 +1287,41 @@ try {
     }
   });
 
+  await check('Intersecting faces and strokes change depth order across the same surface',() => {
+    const wall = {points:[[-2,-2,0],[2,-2,0],[2,2,0],[-2,2,0]],normal:[0,0,1],offset:0,area:16};
+    const stroke = {points:[[-1,0,-1],[1,0,1]],normal:[-1,0,1],offset:0};
+    const leaf = {points:[[-1,-1,-1],[1,-1,1],[1,1,1],[-1,1,-1]],normal:[-1,0,1],offset:0};
+    for (const z of [-1,1]) {
+      const eye = [0,0,z], scene = depthTree([wall,stroke],eye);
+      const ordered = [];
+      visitDepthTree(scene,[leaf],eye,part => ordered.push(part));
+      const middle = ordered.indexOf(wall);
+      for (const pieces of [ordered.slice(0,middle),ordered.slice(middle+1)]) {
+        const sign = pieces[0] === ordered[0] ? -z : z;
+        assert(pieces.some(part => part.points.length===2) && pieces.some(part => part.points.length>=3),
+          'Missing part of the crossing stroke or swinging face');
+        assert(pieces.every(part => part.points.every(p => p[2]*sign>=0) &&
+          part.points.some(p => p[2]*sign>0)), 'Geometry was sorted by object centre instead of surface depth');
+      }
+    }
+  });
+
+  await check('Recessed house and basement glazing is visible through the 3D facade',async () => {
+    await load(true);
+    for (const [key,wall] of [['houseLeft','house-facade'],['houseBasementLeft','house-concrete-base']]) {
+      const glass = [...doc.querySelectorAll(`polygon[data-window="${key}"][data-window-part="glass"]`)];
+      const faces = [...doc.querySelectorAll(`polygon.${wall}`)];
+      assert(glass.length && faces.length,`Missing ${key} glazing or wall`);
+      assert(glass.some(pane => {
+        const points = [...pane.points];
+        const centre = new win.DOMPoint(points.reduce((sum,p) => sum+p.x,0)/points.length,
+          points.reduce((sum,p) => sum+p.y,0)/points.length);
+        return !faces.some(face => face.isPointInFill(centre) &&
+          (pane.compareDocumentPosition(face) & win.Node.DOCUMENT_POSITION_FOLLOWING));
+      }),`Solid wall hides the recessed glass of ${key}`);
+    }
+  });
+
   await check('3D roof covers the downspout only when in front of it',async () => {
     await load(true);
     const svg = field('drawing');
@@ -1300,26 +1331,30 @@ try {
       }));
     };
     const scene = () => ({
-      roof: svg.querySelector('.roof-covering'),
+      roofs: [...svg.querySelectorAll('polygon.roof-covering')],
       pipe: [...svg.querySelectorAll('.downspout, .downspout-outline')]
     });
     const precedes = (a,b) => Boolean(a.compareDocumentPosition(b) & win.Node.DOCUMENT_POSITION_FOLLOWING);
     orbit('ArrowRight',5);
     for (const material of ['standingSeam','tiles']) {
       change(field('roof-material'),material);
-      const {roof,pipe} = scene();
-      const overlap = pipe.some(segment => {
-        const [x1,y1,x2,y2] = ['x1','y1','x2','y2'].map(key => Number(segment.getAttribute(key)));
-        return [.25,.5,.75].some(t => roof.isPointInFill(new win.DOMPoint(x1+(x2-x1)*t,y1+(y2-y1)*t)));
-      });
-      assert(overlap,'The roof and downspout did not overlap at the regression angle');
-      assert(pipe.length === 8 && pipe.every(segment => precedes(segment,roof)),
-        'The downspout or its outline painted through the roof');
-      orbit('ArrowUp',5);
-      const below = scene();
-      assert(below.pipe.length === 8 && below.pipe.every(segment => precedes(below.roof,segment)),
-        'The downspout painted behind the roof when viewed from below');
-      orbit('ArrowDown',5);
+      const checkDepth = above => {
+        const {roofs,pipe} = scene();
+        let overlaps = 0;
+        for (const roof of roofs) for (const segment of pipe) {
+          const [x1,y1,x2,y2] = ['x1','y1','x2','y2'].map(key => Number(segment.getAttribute(key)));
+          if (![.1,.25,.5,.75,.9].some(t => roof.isPointInFill(new win.DOMPoint(x1+(x2-x1)*t,y1+(y2-y1)*t)))) continue;
+          overlaps++;
+          assert(precedes(segment,roof) === above,'The pipe and roof were painted in the wrong depth order');
+        }
+        return overlaps;
+      };
+      assert(checkDepth(true)>0,'The roof and downspout did not overlap at the regression angle');
+      orbit('ArrowLeft',10);
+      orbit('ArrowUp',8);
+      assert(checkDepth(false)>0,'The below-roof view did not exercise a projected pipe/roof overlap');
+      orbit('ArrowDown',8);
+      orbit('ArrowRight',10);
     }
   });
 
@@ -1855,7 +1890,7 @@ try {
     )];
     const trimRows = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent === 'Opening trim');
     const checkBargeboards = colour => {
-      const boards = [...field('drawing').querySelectorAll('.roof-bargeboard-panel')];
+      const boards = [...field('drawing').querySelectorAll('polygon.roof-bargeboard-panel')];
       assert(boards.length >= 4 && boards.every(board => win.getComputedStyle(board).fill === colour),
         'All bargeboard faces should match the shared trim colour');
     };

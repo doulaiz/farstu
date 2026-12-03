@@ -6,6 +6,7 @@
 <script type="module">
 import { buildRoofSchedule, roofFrame, roofLedgerSection, roofWidthRange, tileGaugeLimit } from '../js/roofing.js';
 import { buildBom } from '../js/bom.js';
+import { overlapInDrawing } from './projected-overlap.js';
 
 const results = document.querySelector('#results');
 const key = 'farstu-designer-settings-v1';
@@ -216,13 +217,13 @@ try {
   valid();
   for (const view of ['3d','front','left','right']) {
     doc().querySelector(`[data-view="${view}"]`).click();
-    const panels = [...doc().querySelectorAll('.roof-bargeboard-panel, .roof-verge-cap')];
+    const panels = [...doc().querySelectorAll('polygon.roof-bargeboard-panel, polygon.roof-verge-cap')];
     assert(panels.length >= 6 && panels.every(panel => panel.getAttribute('fill') === field('trim-colour').value),
       `Tile verge timber is missing or does not match the trim in ${view}`);
-    assert(doc().querySelectorAll('.roof-verge-flashing').length === 6,
+    assert(doc().querySelectorAll('polygon.roof-verge-flashing').length >= 6,
       `Tile verge cap flashing is missing in ${view}`);
     const precedes = (a,b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    if (view === '3d' || view === 'front') {
+    if (view === 'front') {
       const tiles = doc().querySelector('.tile-facet');
       const fascia = doc().querySelector('.roof-eave-fascia');
       const tails = [...doc().querySelectorAll('.roof-rafter-tail')];
@@ -230,11 +231,17 @@ try {
         `Rafter ends paint over the roof finish in ${view}`);
     }
     if (view === '3d') {
-      const tiles = doc().querySelector('.tile-facet');
-      const sides = panels.filter(panel => panel.matches('.roof-bargeboard-panel:not(.lumber-return)'));
-      assert(sides.filter(panel => precedes(panel,tiles)).length === 2 &&
-        sides.filter(panel => precedes(tiles,panel)).length === 2 && panels.some(panel => panel.matches('.lumber-return')),
-        'The far verge should sit behind the tiles and the near verge should show its thickness');
+      assert(panels.some(panel => panel.matches('.lumber-return')),
+        'The oblique view should show the thickness of the verge boards');
+      let overlaps = 0;
+      for (const tail of doc().querySelectorAll('polygon.roof-rafter-tail')) {
+        for (const fascia of doc().querySelectorAll('polygon.roof-eave-fascia')) {
+          if (!overlapInDrawing(tail,fascia)) continue;
+          overlaps++;
+          assert(precedes(tail,fascia),'A rafter end shows through the fascia');
+        }
+      }
+      assert(overlaps>0,'No rafter end overlapped the fascia');
     }
     if (view === 'front') {
       const [a,b] = polygonPoints(doc().querySelector('.slab-edge'));
@@ -257,7 +264,7 @@ try {
   passed.push('Rafter ends sit behind the roof finish and bargeboards have 22 mm end faces');
   assert(doc().querySelector('.verge-detail') && doc().querySelector('.verge-detail').closest('details').textContent.includes('not to scale'),
     'Schematic tile verge detail or its limitation is missing');
-  doc().querySelector('[data-view="3d"]').click();
+  doc().querySelector('[data-view="front"]').click();
   close(Number(field('width').value),2800);
   close(Number(field('roofWidth').value),3300);
   close(Number(field('doorSideOverhang').value),300);

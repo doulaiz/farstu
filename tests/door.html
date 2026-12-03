@@ -160,7 +160,7 @@ try {
       field('toggle-door').click();
       for (const elapsed of [0,110,220,330,440,550]) {
         tick(start+elapsed);
-        for (const part of parts()) for (const step of doc.querySelectorAll('.step-tread, .step-riser')) {
+        for (const part of parts()) for (const step of doc.querySelectorAll('polygon.step-tread, polygon.step-riser')) {
           if (!overlaps(vertices(part),vertices(step))) continue;
           if (elapsed > 0 && elapsed < 550) overlapsDuringSwing++;
           assert(Boolean(step.compareDocumentPosition(part) & win.Node.DOCUMENT_POSITION_FOLLOWING),

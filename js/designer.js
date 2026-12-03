@@ -4,6 +4,7 @@ import { createDrawingsView } from './drawings-view.js';
 import { createFramingView } from './construction-steps.js';
 import { createImageZoomView } from './image-zoom.js';
 import { wheelZoom } from './wheel-zoom.js';
+import { depthTree, visitDepthTree } from './scene-depth.js';
 import { preserveZoomStrokes } from './zoom-strokes.js';
 import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
@@ -820,54 +821,6 @@ export function initDesigner() {
       }
     }
 
-    // Split straddling faces at timber planes so a single long beam can be
-    // behind one stud and in front of another in the same projection.
-    function orderFraming(polygons, output, eye = camera) {
-      if (!polygons.length) return;
-      let pivot, best = Infinity;
-      for (let i=0;i<Math.min(7,polygons.length);i++) {
-        const sample = polygons[Math.floor(i*polygons.length/Math.min(7,polygons.length))];
-        let above=0, below=0, crossing=0;
-        for (const polygon of polygons) {
-          const distances = polygon.points.map(p => dot(sample.normal,p)-sample.offset);
-          const pos = distances.some(d => d>epsilon), neg = distances.some(d => d< -epsilon);
-          if (pos && neg) crossing++;
-          else if (pos) above++;
-          else if (neg) below++;
-        }
-        const score = Math.abs(above-below)+crossing*4;
-        if (score<best) { best=score; pivot=sample; }
-      }
-      const positive=[], negative=[], coplanar=[];
-      for (const polygon of polygons) {
-        const points = polygon.points;
-        const distances = points.map(p => dot(pivot.normal,p)-pivot.offset);
-        const pos = distances.some(d => d>epsilon), neg = distances.some(d => d< -epsilon);
-        if (!pos && !neg) coplanar.push(polygon);
-        else if (!neg) positive.push(polygon);
-        else if (!pos) negative.push(polygon);
-        else {
-          const a=[], b=[];
-          for (let i=0;i<points.length;i++) {
-            const j=(i+1)%points.length, d=distances[i], e=distances[j];
-            if (d>=-epsilon) a.push(points[i]);
-            if (d<=epsilon) b.push(points[i]);
-            if ((d>epsilon && e< -epsilon) || (d< -epsilon && e>epsilon)) {
-              const p = points[i].map((v,k) => v+(points[j][k]-v)*d/(d-e));
-              a.push(p);
-              b.push(p);
-            }
-          }
-          if (a.length>=3) positive.push({...polygon,points:a});
-          if (b.length>=3) negative.push({...polygon,points:b});
-        }
-      }
-      const facing = dot(pivot.normal,eye)>0;
-      orderFraming(facing ? negative : positive,output,eye);
-      output.push(...coplanar);
-      orderFraming(facing ? positive : negative,output,eye);
-    }
-
     const wallPosts = (start,end,op) => posts(start,end,op,studWidth,studSpacing);
 
     function drawWallFrame(at, start, end, top, op, isWindow) {
@@ -1079,7 +1032,6 @@ export function initDesigner() {
       const {gutter} = eaveProfile;
       if (iso || front) {
         const strips = gutter.slice(1).map((b,i) => [gutter[i],b,i]);
-        if (iso && camera[1] < 0) strips.reverse();
         for (const [a,b,i] of strips) {
           face([eavePoint(roofLeft,a),eavePoint(roofRight,a),eavePoint(roofRight,b),eavePoint(roofLeft,b)],
             i<4 ? '#d9dfdf' : '#f3f5f5',{class:'eave-gutter'});
@@ -1134,7 +1086,7 @@ export function initDesigner() {
       }
       const strips = tileStrips = tileProfileStrips(count);
       if (iso) {
-        for (const {a,b,h1,h2,tone} of [...strips].reverse()) {
+        for (const {a,b,h1,h2,tone} of strips) {
           face([at(a,housePlanRecession,h1),at(b,housePlanRecession,h2),at(b,eaveY,h2),at(a,eaveY,h1)],tone,{class:'tile-facet'});
         }
         for (let row=1; row<courses; row++) {
@@ -1208,14 +1160,14 @@ export function initDesigner() {
       const eye = iso ? camera : front ? [0,1,0] : [side === 'left' ? -1 : 1,0,0];
       const wood = trimColour.value;
       for (const [edge,direction] of [[roofLeft,1],[roofRight,-1]]) {
-        if ((direction*eye[0] > epsilon) !== farSide) continue;
+        if (!iso && (direction*eye[0] > epsilon) !== farSide) continue;
         const sideFace = (offset,bottom,top) => {
           const x = edge+direction*offset;
           return [roofAt(x,housePlanRecession,bottom),roofAt(x,eaveY,bottom),
             roofAt(x,eaveY,top),roofAt(x,housePlanRecession,top)];
         };
         const boards = [[0,lowerTop-lower,lowerTop],[-thickness,top-upper,top]];
-        if (farSide) boards.reverse();
+        if (!iso && farSide) boards.reverse();
         for (const [inner,bottom,top] of boards) {
           timberPrism(sideFace(inner-thickness,bottom,top),sideFace(inner,bottom,top),
             'roof-bargeboard-panel',wood,{},[wood,wood],eye);
@@ -1264,7 +1216,6 @@ export function initDesigner() {
       });
       if (iso || plan) {
         const centres = pierColumns.flatMap(x => pierRows.map(y => [x,y]));
-        centres.sort(([x,y],[a,b]) => camera[0]*(x-a)+camera[1]*(y-b));
         for (const [x,y] of centres) {
           if (plan) {
             pier(ring(x,y,slabBase,0,2*Math.PI,36));
@@ -1272,7 +1223,13 @@ export function initDesigner() {
             // The near half of the base traces the rounded edge visible beneath the slab.
             const base = ring(x,y,footingBase,Math.atan2(camera[1],camera[0])-Math.PI/2,Math.PI,18);
             const top = base.map(([u,v]) => [u,v,slabBase]);
-            pier([top[0],...base,top[top.length-1],...top.slice(1,-1).reverse()]);
+            for (let i=1;i<base.length;i++) {
+              face([base[i-1],base[i],top[i],top[i-1]],footingColor,{class:'pier',style:'stroke:none'});
+              line(base[i-1],base[i],'pier');
+              line(top[i-1],top[i],'pier');
+            }
+            line(base[0],top[0],'pier');
+            line(base.at(-1),top.at(-1),'pier');
           }
         }
       } else {
@@ -1300,20 +1257,36 @@ export function initDesigner() {
       const baseSection = (u,d,z) => [u,-d,z];
       const facade = {start:houseA,end:houseB,top:() => houseWallHeight};
       const entryOpening = {start:entryLeft,end:entryRight,bottom:0,top:entryHead};
-      function houseSurface(at, bottom, top, colour, cls) {
-        const rectangle = (left,right,low,high) => {
-          if (left < right && low < high) face([at(left,low),at(right,low),at(right,high),at(left,high)],
-            colour,{class:cls});
+      const windowsAt = (windows,z) => windows.map(w => ({start:w.left,end:w.right,bottom:z+w.sill,top:z+w.head}));
+      const upperHoles = windowsAt(houseOpenings,0);
+      if (iso) upperHoles.push(entryOpening);
+      function houseSurface(at, bottom, top, colour, cls, holes) {
+        const rectangle = (a,b,low,high) => {
+          if (a>=b) return;
+          const points = [at(a,low),at(b,low),at(b,high),at(a,high)];
+          face(points,colour,{class:cls,...(iso && {style:'stroke:none'})});
+          if (!iso) return;
+          for (const [i,edge] of [low===bottom,b===houseB,high===top,a===houseA].entries()) {
+            if (edge) line(points[i],points[(i+1)%4],'face');
+          }
         };
-        if (!iso || top <= 0 || bottom >= entryHead) {
+        if (!iso) {
           rectangle(houseA,houseB,bottom,top);
           return;
         }
-        rectangle(houseA,houseB,Math.max(bottom,entryHead),top);
-        rectangle(houseA,houseB,bottom,Math.min(top,0));
-        const low = Math.max(bottom,0), high = Math.min(top,entryHead);
-        rectangle(houseA,entryLeft,low,high);
-        rectangle(entryRight,houseB,low,high);
+        const openings = [...holes].sort((a,b) => a.start-b.start);
+        const levels = [...new Set([top,bottom,...openings.flatMap(op => [op.top,op.bottom])
+          .filter(z => bottom<z && z<top)])].sort((a,b) => b-a);
+        for (let i=1;i<levels.length;i++) {
+          const low = levels[i], high = levels[i-1];
+          let start = houseA;
+          for (const op of openings) {
+            if (op.top<=low || op.bottom>=high) continue;
+            rectangle(start,Math.min(houseB,op.start),low,high);
+            start = Math.max(start,op.end);
+          }
+          rectangle(start,houseB,low,high);
+        }
       }
       function houseWindowFace(points, colour, attrs) {
         if (!iso || points.every(p => p[0] <= entryLeft) || points.every(p => p[0] >= entryRight) ||
@@ -1341,7 +1314,8 @@ export function initDesigner() {
         }
       }
       if (houseBaseHeight > 0) {
-        houseSurface(houseBaseAt,groundLevel,houseBaseTop,houseBaseColor,'face house-concrete-base');
+        houseSurface(houseBaseAt,groundLevel,houseBaseTop,houseBaseColor,'face house-concrete-base',
+          [...windowsAt(basementOpenings,groundLevel),entryOpening]);
         if (houseBaseRecession > 0) {
           const spans = iso && houseBaseTop >= 0 && houseBaseTop < entryHead
             ? [[houseA,entryLeft],[entryRight,houseB]] : [[houseA,houseB]];
@@ -1358,10 +1332,8 @@ export function initDesigner() {
           '#b9bbb2',{class:'face house-base-return'});
         }
       }
-      houseSurface(houseAt,houseBaseTop,houseWallHeight,houseColor,'face house-facade');
-      houseCladding(houseAt,houseBaseTop,
-        [...houseOpenings.map(w => ({start:w.left,end:w.right,bottom:w.sill,top:w.head})),
-          ...(iso ? [entryOpening] : [])]);
+      houseSurface(houseAt,houseBaseTop,houseWallHeight,houseColor,'face house-facade',upperHoles);
+      houseCladding(houseAt,houseBaseTop,upperHoles);
       if (houseBaseHeight > 0) {
         for (const w of basementOpenings) {
           drawWindow(houseWindowFace,baseSection,{start:w.left,end:w.right,
@@ -1607,17 +1579,6 @@ export function initDesigner() {
         line(roofFootprint[0],roofFootprint[front ? 1 : 3],'roof-ground-projection-edge');
       }
     }
-    function orderScene(start) {
-      if (!iso) return;
-      const polygons = shapes.splice(start).flatMap(([,points,attrs]) => {
-        const normal = plane(points);
-        return normal ? [{points,original:points,attrs,normal,offset:dot(normal,points[0])}] : [];
-      });
-      const ordered = [];
-      orderFraming(polygons,ordered);
-      for (const {points,original,attrs} of ordered) shapes.push(['polygon',points,attrs,original]);
-    }
-
     if (plan) {
       face([ground(gradeLeft,topHedgeCentre-hedgeHalfDepth),
         ground(gradeRight,topHedgeCentre-hedgeHalfDepth),
@@ -1682,10 +1643,9 @@ export function initDesigner() {
       shapes.push(['door-leaf', []]);
       if (planA < planB && !entryVisible) note(ground((planA+planB)/2,(houseFace-T)/2),'Existing house',-7);
     } else {
-      if (iso && !behindHouse) drawHouseEntry();
+      if (iso) drawHouseEntry();
       if ((iso && !behindHouse) || front) drawHouseFacade();
       if (groundHidden && !underground) drawPiers();
-      const wallScene = shapes.length;
       if (iso) {
         if (!underground) face(slab,'#cbd0cc',{class:'face slab-top'});
         drawWall(sideSection('right'),L,wallTop,windows.right,'right');
@@ -1719,45 +1679,19 @@ export function initDesigner() {
         drawWall(sideSection(side),L,wallTop,side === 'left' ? door : windows.right,side === 'left' ? 'door' : 'right');
       }
       if (sideElevation) drawSideWallBasementJunction(side);
-      // Sort roof framing and walls together so either can occlude the other.
-      if (iso) drawRoofAssembly();
-      orderScene(wallScene);
-      const stepStart = shapes.length;
       drawEntryStep();
       if (doorVisible) shapes.push(['door-leaf', []]);
-      if (iso && camera[0] > 0) shapes.splice(wallScene,0,...shapes.splice(stepStart));
-      const roofStart = shapes.length;
-      // The downspout lies below the sloped roof plane; let the roof cover it from above.
-      const aboveRoofPlane = iso && camera[2]+slope*camera[1] > epsilon;
-      if (roofTiles && aboveRoofPlane) drawDownspout();
-      const coveringStart = shapes.length;
+      drawRoofAssembly();
       if (roofTiles) {
         drawRafterTails();
-        // The roof hides the inside faces of the far verge where they overlap in projection.
-        drawBargeboards(true);
+        if (!iso) drawBargeboards(true);
         if (iso || front) face(roof,roofPaint,{class:'face roof-covering'});
         drawRoofCovering();
         drawRoofEdgeDetails();
       }
-      const coveringEnd = shapes.length;
-      if (!iso) {
-        drawRoofAssembly();
-        shapes.splice(coveringStart,0,...shapes.splice(coveringEnd));
-      }
       if (roofTiles) {
-        if (!aboveRoofPlane) drawDownspout();
+        drawDownspout();
         drawGutter();
-      }
-      if (iso && !aboveRoofPlane) {
-        const accessories = eyePosition[2] < Math.min(R,E);
-        const start = accessories ? roofStart : coveringStart;
-        const end = accessories ? shapes.length : coveringEnd;
-        shapes.splice(wallScene,0,...shapes.splice(start,end-start));
-      }
-      if (behindHouse) {
-        const entryStart = shapes.length;
-        drawHouseEntry();
-        orderScene(entryStart);
       }
       if (sideElevation) {
         drawHedge();
@@ -2029,8 +1963,9 @@ export function initDesigner() {
         const path = swingArc.map((p,i) => `${i ? 'L' : 'M'}${project(p).join(',')}`).join(' ');
         node('path',{d:path,fill:'none',stroke:'#9a693c','stroke-dasharray':'4 4'});
       }
-      const leaf = node('g',{class:'door-leaf',opacity:timberOnly && !plan ? '.5' : '1',
-        'data-thickness':doorThickness,'data-door-window':doorWindow.value});
+      const leafAttrs = {class:'door-leaf',opacity:timberOnly && !plan ? '.5' : '1',
+        'data-thickness':doorThickness,'data-door-window':doorWindow.value};
+      const leaf = iso ? null : node('g',leafAttrs);
       const w = doorWidth, h = doorHeight, d = doorThickness;
       const surfaces = [
         {name:'outer',normal:[0,-1,0],points:[[0,0,0],[w,0,0],[w,0,h],[0,0,h]],colour:'#f5ead7',depth:0},
@@ -2082,23 +2017,42 @@ export function initDesigner() {
         surface.parts.push(rect(w*.76,w*.87,h*.425,h*.435,'#edf8f7','handle'));
       }
       const eye = plan ? [0,0,1] : iso ? camera : [-1,0,0];
+      const tree = depthTree(iso ? [...scene,...doorTrimFaces] : doorTrimFaces,eye);
+      const parent = iso ? geometry : leaf;
+      visitDepthTree(tree,[],eye,part => {
+        const previous = parent.lastChild;
+        drawShape(part.tag || 'polygon',part.points,part.attrs,part.original,parent);
+        part.anchor = previous ? previous.nextSibling : parent.firstChild;
+      });
+      let doorGroups = [];
       paintDoor = () => {
         const sin = Math.sin(doorAngle), cos = Math.cos(doorAngle), direction = rtl ? -1 : 1;
-        const polygons = [...doorTrimFaces];
+        const polygons = [];
         for (const surface of surfaces) {
           const [u,d,z] = surface.normal;
           const normal = [-sin*u+cos*d,direction*(cos*u+sin*d),z];
           if (dot(normal,eye)<=epsilon) continue;
           for (const part of surface.parts) {
             const points = part.points.map(([u,d,z]) => doorPoint(doorAngle,u,d,z));
-            polygons.push({points,original:points,normal,offset:dot(normal,points[0]),attrs:part.attrs});
+            polygons.push({points,original:points,normal,offset:dot(normal,points[0]),attrs:part.attrs,door:true});
           }
         }
-        const ordered = [];
-        orderFraming(polygons,ordered,eye);
-        leaf.replaceChildren();
-        for (const {points,original,attrs} of ordered) drawShape('polygon',points,attrs,original,leaf);
-        if (zoom !== 1 && leaf.isConnected) preserveZoomStrokes(leaf);
+        for (const group of doorGroups) group.remove();
+        doorGroups = [];
+        let doorGroup;
+        visitDepthTree(tree,polygons,eye,part => {
+          if (part.door) {
+            if (!doorGroup) {
+              doorGroup = node('g',iso ? leafAttrs : {},undefined,parent);
+              doorGroups.push(doorGroup);
+            }
+            drawShape('polygon',part.points,part.attrs,part.original,doorGroup);
+          } else if (doorGroup && part.anchor) {
+            parent.insertBefore(doorGroup,part.anchor);
+            doorGroup = undefined;
+          }
+        });
+        if (zoom !== 1 && parent.isConnected) doorGroups.forEach(preserveZoomStrokes);
       };
       paintDoor();
     }
@@ -2113,8 +2067,8 @@ export function initDesigner() {
         node(tag,{points:coords,...attrs},undefined,parent);
         return;
       }
-      if (attrs.fill!=='none') node('polygon',{points:coords,...attrs,style:'stroke:none'},undefined,parent);
-      if (attrs.class.includes('cladding-facet')) return;
+      if (attrs.fill!=='none') node('polygon',{points:coords,...attrs,style:`${attrs.style || ''};stroke:none`},undefined,parent);
+      if (attrs.style === 'stroke:none' || attrs.class.includes('cladding-facet') || attrs.class.includes('tile-facet')) return;
       const edges = original.map((p,i) => [p,subtract(original[(i+1)%original.length],p)]);
       for (let i=0;i<points.length;i++) {
         const j=(i+1)%points.length;
@@ -2122,9 +2076,7 @@ export function initDesigner() {
           const tolerance=epsilon*Math.hypot(...d);
           return tolerance>0 && [points[i],points[j]].every(q => Math.hypot(...cross(subtract(q,p),d))<=tolerance);
         });
-        if (onEdge) stroke(polygon[i],polygon[j],{class:attrs.class,
-          ...(attrs['data-layer'] && {'data-layer':attrs['data-layer']}),
-          ...(attrs['vector-effect'] && {'vector-effect':attrs['vector-effect']})},parent);
+        if (onEdge) stroke(polygon[i],polygon[j],attrs,parent);
       }
     }
     const names = { '3d':'3D porch sketch', front:'Front elevation', left:'Left elevation', right:'Right elevation', plan:'Top view' };
@@ -2132,10 +2084,41 @@ export function initDesigner() {
     paintDoor = undefined;
     doorButton.disabled = !doorVisible;
     doorButton.title = doorVisible ? 'Preview the outward door swing' : 'Available in 3D, Left, and Top view';
-    for (const [tag,points,attrs,original] of shapes) {
-      if (tag === 'door-leaf') drawDoorLeaf();
-      else drawShape(tag,points,attrs,original);
+    const scene = [];
+    const geometry = iso ? node('g',{class:'scene-geometry'}) : null;
+    for (const [tag,points,attrs] of shapes) {
+      if (!iso) {
+        if (tag === 'door-leaf') drawDoorLeaf();
+        else drawShape(tag,points,attrs);
+        continue;
+      }
+      if (tag === 'door-leaf') continue;
+      if (tag === 'polygon') {
+        const normal = plane(points);
+        if (!normal) continue;
+        const offset = dot(normal,points[0]);
+        const faces = points.every(p => Math.abs(dot(normal,p)-offset)<=epsilon) ? [points] :
+          points.slice(2).map((p,i) => [points[0],points[i+1],p]);
+        for (const piece of faces) {
+          const n = piece === points ? normal : plane(piece);
+          if (!n) continue;
+          let area = 0;
+          for (let i=1;i<piece.length-1;i++) {
+            area += dot(n,cross(subtract(piece[i],piece[0]),subtract(piece[i+1],piece[0])));
+          }
+          scene.push({tag,points:piece,original:points,attrs,normal:n,area:Math.abs(area),offset:dot(n,piece[0])});
+        }
+      } else {
+        for (let i=1;i<points.length;i++) {
+          const a = points[i-1], b = points[i], direction = subtract(b,a);
+          const n = cross(direction,cross(camera,direction)), length = Math.hypot(...n);
+          if (length <= epsilon) continue;
+          const normal = n.map(value => value/length);
+          scene.push({tag:'line',points:[a,b],attrs,normal,offset:dot(normal,a)});
+        }
+      }
     }
+    if (iso) drawDoorLeaf();
     for (const {a,b,gap,text} of dims) {
       const p=project(a), q=project(b);
       const u=[p[0]+gap[0],p[1]+gap[1]], v=[q[0]+gap[0],q[1]+gap[1]];

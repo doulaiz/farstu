@@ -2683,6 +2683,61 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     });
   }
 
+  // js/scene-depth.js
+  var epsilon = 1e-6;
+  var dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  function partition(parts, plane) {
+    const negative = [], on = [], positive = [];
+    for (const part of parts) {
+      const points = part.points;
+      const distances = points.map((p) => dot(plane.normal, p) - plane.offset);
+      const pos = distances.some((d) => d > epsilon), neg = distances.some((d) => d < -epsilon);
+      if (part === plane || !pos && !neg) on.push(part);
+      else if (!neg) positive.push(part);
+      else if (!pos) negative.push(part);
+      else {
+        const a = [], b = [], segment = points.length === 2;
+        for (let i = 0; i < points.length; i++) {
+          const j = (i + 1) % points.length, d = distances[i], e = distances[j];
+          if (d >= -epsilon) a.push(points[i]);
+          if (d <= epsilon) b.push(points[i]);
+          if ((!segment || !i) && (d > epsilon && e < -epsilon || d < -epsilon && e > epsilon)) {
+            const p = points[i].map((v, k) => v + (points[j][k] - v) * d / (d - e));
+            a.push(p);
+            b.push(p);
+          }
+        }
+        if (a.length >= (segment ? 2 : 3)) positive.push({ ...part, points: a });
+        if (b.length >= (segment ? 2 : 3)) negative.push({ ...part, points: b });
+      }
+    }
+    return [negative, on, positive];
+  }
+  function depthTree(parts, eye) {
+    if (!parts.length) return null;
+    const plane = parts.reduce((a, b) => (b.area || 0) > (a.area || 0) ? b : a, parts[parts.length >> 1]);
+    const [negative, on, positive] = partition(parts, plane);
+    const forward = dot(plane.normal, eye) > 0;
+    return {
+      plane,
+      on,
+      forward,
+      far: depthTree(forward ? negative : positive, eye),
+      near: depthTree(forward ? positive : negative, eye)
+    };
+  }
+  function visitDepthTree(tree, moving, eye, visit) {
+    if (!tree) {
+      if (moving.length) visitDepthTree(depthTree(moving, eye), [], eye, visit);
+      return;
+    }
+    const [negative, on, positive] = moving.length ? partition(moving, tree.plane) : [[], [], []];
+    visitDepthTree(tree.far, tree.forward ? negative : positive, eye, visit);
+    tree.on.forEach(visit);
+    on.forEach(visit);
+    visitDepthTree(tree.near, tree.forward ? positive : negative, eye, visit);
+  }
+
   // js/workspace-tabs.js
   function createWorkspaceTabs($, views) {
     const entries = views.map(({ button, panel: panel2, onShow }) => ({ button: $(button), panel: $(panel2), onShow }));
@@ -3526,8 +3581,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const cameraTarget = [W / 2, (housePlanRecession + L) / 2, H / 2];
       const cameraDistance = 3 * Math.max(W, L, H);
       const eyePosition = cameraTarget.map((value, i) => value + camera[i] * cameraDistance);
-      const epsilon = 1e-6;
-      const behindHouse = iso && camera[1] < -epsilon;
+      const epsilon2 = 1e-6;
+      const behindHouse = iso && camera[1] < -epsilon2;
       const underground = iso && eyePosition[2] < groundLevel;
       const { radius: pierRadius, rows: pierRows, columns: pierColumns } = pierLayout(latest);
       const gradeMargin = Math.min(350, W * 0.2, L * 0.2);
@@ -3583,14 +3638,14 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const wallColour = Object.fromEntries(wallLayers.map(([key, , colour]) => [key, colour]));
       const lumber = (points, kind, color = "#d9ab76", extra = {}) => face(points, color, { class: `face lumber ${kind}`, ...extra });
       const subtract = (a, b) => a.map((v, i) => v - b[i]);
-      const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+      const dot2 = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
       const cross = ([x, y, z], [a, b, c]) => [y * c - z * b, z * a - x * c, x * b - y * a];
       function plane(points) {
         const origin = points[0];
         for (let i = 1; i < points.length - 1; i++) {
           const n2 = cross(subtract(points[i], origin), subtract(points[i + 1], origin));
           const length = Math.hypot(...n2);
-          if (length > epsilon) return n2.map((v) => v / length);
+          if (length > epsilon2) return n2.map((v) => v / length);
         }
       }
       function timberPrism(outer2, inner2, kind, colour, extra, returnColours = ["#f1cb9a", "#b3875c"], eye = camera) {
@@ -3601,7 +3656,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         });
         for (const [i, points] of [outer2, inner2, ...sides].entries()) {
           const n2 = plane(points);
-          if (!n2 || dot(n2, eye) * dot(n2, subtract(points[0], centre2)) <= epsilon) continue;
+          if (!n2 || dot2(n2, eye) * dot2(n2, subtract(points[0], centre2)) <= epsilon2) continue;
           lumber(
             points,
             i < 2 ? kind : `${kind} lumber-return`,
@@ -3609,54 +3664,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             extra
           );
         }
-      }
-      function orderFraming(polygons, output, eye = camera) {
-        if (!polygons.length) return;
-        let pivot, best = Infinity;
-        for (let i = 0; i < Math.min(7, polygons.length); i++) {
-          const sample = polygons[Math.floor(i * polygons.length / Math.min(7, polygons.length))];
-          let above = 0, below = 0, crossing = 0;
-          for (const polygon of polygons) {
-            const distances = polygon.points.map((p) => dot(sample.normal, p) - sample.offset);
-            const pos = distances.some((d) => d > epsilon), neg = distances.some((d) => d < -epsilon);
-            if (pos && neg) crossing++;
-            else if (pos) above++;
-            else if (neg) below++;
-          }
-          const score = Math.abs(above - below) + crossing * 4;
-          if (score < best) {
-            best = score;
-            pivot = sample;
-          }
-        }
-        const positive = [], negative = [], coplanar = [];
-        for (const polygon of polygons) {
-          const points = polygon.points;
-          const distances = points.map((p) => dot(pivot.normal, p) - pivot.offset);
-          const pos = distances.some((d) => d > epsilon), neg = distances.some((d) => d < -epsilon);
-          if (!pos && !neg) coplanar.push(polygon);
-          else if (!neg) positive.push(polygon);
-          else if (!pos) negative.push(polygon);
-          else {
-            const a = [], b = [];
-            for (let i = 0; i < points.length; i++) {
-              const j = (i + 1) % points.length, d = distances[i], e = distances[j];
-              if (d >= -epsilon) a.push(points[i]);
-              if (d <= epsilon) b.push(points[i]);
-              if (d > epsilon && e < -epsilon || d < -epsilon && e > epsilon) {
-                const p = points[i].map((v, k) => v + (points[j][k] - v) * d / (d - e));
-                a.push(p);
-                b.push(p);
-              }
-            }
-            if (a.length >= 3) positive.push({ ...polygon, points: a });
-            if (b.length >= 3) negative.push({ ...polygon, points: b });
-          }
-        }
-        const facing = dot(pivot.normal, eye) > 0;
-        orderFraming(facing ? negative : positive, output, eye);
-        output.push(...coplanar);
-        orderFraming(facing ? positive : negative, output, eye);
       }
       const wallPosts2 = (start, end, op) => wallPosts(start, end, op, studWidth, studSpacing);
       function drawWallFrame(at, start, end, top, op, isWindow) {
@@ -3872,7 +3879,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const { gutter } = eaveProfile;
         if (iso || front) {
           const strips = gutter.slice(1).map((b, i) => [gutter[i], b, i]);
-          if (iso && camera[1] < 0) strips.reverse();
           for (const [a, b, i] of strips) {
             face(
               [eavePoint(roofLeft, a), eavePoint(roofRight, a), eavePoint(roofRight, b), eavePoint(roofLeft, b)],
@@ -3933,7 +3939,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
         const strips = tileStrips = tileProfileStrips(count);
         if (iso) {
-          for (const { a, b, h1, h2, tone } of [...strips].reverse()) {
+          for (const { a, b, h1, h2, tone } of strips) {
             face([at(a, housePlanRecession, h1), at(b, housePlanRecession, h2), at(b, eaveY2, h2), at(a, eaveY2, h1)], tone, { class: "tile-facet" });
           }
           for (let row = 1; row < courses; row++) {
@@ -4000,7 +4006,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
       }
       function drawRafterTails() {
-        if (iso ? camera[1] <= epsilon : !front) return;
+        if (iso ? camera[1] <= epsilon2 : !front) return;
         for (const { x, height } of frame.rafters) {
           face([
             roofAt(x, eaveY, -roofDepth + 10),
@@ -4017,7 +4023,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const eye = iso ? camera : front ? [0, 1, 0] : [side === "left" ? -1 : 1, 0, 0];
         const wood = trimColour.value;
         for (const [edge, direction] of [[roofLeft, 1], [roofRight, -1]]) {
-          if (direction * eye[0] > epsilon !== farSide) continue;
+          if (!iso && direction * eye[0] > epsilon2 !== farSide) continue;
           const sideFace = (offset2, bottom, top2) => {
             const x = edge + direction * offset2;
             return [
@@ -4028,7 +4034,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             ];
           };
           const boards = [[0, lowerTop - lower, lowerTop], [-thickness, top - upper, top]];
-          if (farSide) boards.reverse();
+          if (!iso && farSide) boards.reverse();
           for (const [inner2, bottom, top2] of boards) {
             timberPrism(
               sideFace(inner2 - thickness, bottom, top2),
@@ -4092,14 +4098,19 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         });
         if (iso || plan) {
           const centres = pierColumns.flatMap((x) => pierRows.map((y) => [x, y]));
-          centres.sort(([x, y], [a, b]) => camera[0] * (x - a) + camera[1] * (y - b));
           for (const [x, y] of centres) {
             if (plan) {
               pier(ring(x, y, slabBase, 0, 2 * Math.PI, 36));
             } else {
               const base = ring(x, y, footingBase, Math.atan2(camera[1], camera[0]) - Math.PI / 2, Math.PI, 18);
               const top = base.map(([u, v]) => [u, v, slabBase]);
-              pier([top[0], ...base, top[top.length - 1], ...top.slice(1, -1).reverse()]);
+              for (let i = 1; i < base.length; i++) {
+                face([base[i - 1], base[i], top[i], top[i - 1]], footingColor, { class: "pier", style: "stroke:none" });
+                line(base[i - 1], base[i], "pier");
+                line(top[i - 1], top[i], "pier");
+              }
+              line(base[0], top[0], "pier");
+              line(base.at(-1), top.at(-1), "pier");
             }
           }
         } else {
@@ -4142,23 +4153,35 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const baseSection = (u, d, z) => [u, -d, z];
         const facade = { start: houseA, end: houseB, top: () => houseWallHeight };
         const entryOpening = { start: entryLeft, end: entryRight, bottom: 0, top: entryHead };
-        function houseSurface(at, bottom, top, colour, cls) {
-          const rectangle = (left, right, low2, high2) => {
-            if (left < right && low2 < high2) face(
-              [at(left, low2), at(right, low2), at(right, high2), at(left, high2)],
-              colour,
-              { class: cls }
-            );
+        const windowsAt = (windows2, z) => windows2.map((w) => ({ start: w.left, end: w.right, bottom: z + w.sill, top: z + w.head }));
+        const upperHoles = windowsAt(houseOpenings, 0);
+        if (iso) upperHoles.push(entryOpening);
+        function houseSurface(at, bottom, top, colour, cls, holes) {
+          const rectangle = (a, b, low, high) => {
+            if (a >= b) return;
+            const points = [at(a, low), at(b, low), at(b, high), at(a, high)];
+            face(points, colour, { class: cls, ...iso && { style: "stroke:none" } });
+            if (!iso) return;
+            for (const [i, edge] of [low === bottom, b === houseB, high === top, a === houseA].entries()) {
+              if (edge) line(points[i], points[(i + 1) % 4], "face");
+            }
           };
-          if (!iso || top <= 0 || bottom >= entryHead) {
+          if (!iso) {
             rectangle(houseA, houseB, bottom, top);
             return;
           }
-          rectangle(houseA, houseB, Math.max(bottom, entryHead), top);
-          rectangle(houseA, houseB, bottom, Math.min(top, 0));
-          const low = Math.max(bottom, 0), high = Math.min(top, entryHead);
-          rectangle(houseA, entryLeft, low, high);
-          rectangle(entryRight, houseB, low, high);
+          const openings = [...holes].sort((a, b) => a.start - b.start);
+          const levels = [.../* @__PURE__ */ new Set([top, bottom, ...openings.flatMap((op) => [op.top, op.bottom]).filter((z) => bottom < z && z < top)])].sort((a, b) => b - a);
+          for (let i = 1; i < levels.length; i++) {
+            const low = levels[i], high = levels[i - 1];
+            let start = houseA;
+            for (const op of openings) {
+              if (op.top <= low || op.bottom >= high) continue;
+              rectangle(start, Math.min(houseB, op.start), low, high);
+              start = Math.max(start, op.end);
+            }
+            rectangle(start, houseB, low, high);
+          }
         }
         function houseWindowFace(points, colour, attrs) {
           if (!iso || points.every((p) => p[0] <= entryLeft) || points.every((p) => p[0] >= entryRight) || points.every((p) => p[2] <= 0) || points.every((p) => p[2] >= entryHead)) {
@@ -4189,7 +4212,14 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           }
         }
         if (houseBaseHeight > 0) {
-          houseSurface(houseBaseAt, groundLevel, houseBaseTop, houseBaseColor, "face house-concrete-base");
+          houseSurface(
+            houseBaseAt,
+            groundLevel,
+            houseBaseTop,
+            houseBaseColor,
+            "face house-concrete-base",
+            [...windowsAt(basementOpenings, groundLevel), entryOpening]
+          );
           if (houseBaseRecession > 0) {
             const spans = iso && houseBaseTop >= 0 && houseBaseTop < entryHead ? [[houseA, entryLeft], [entryRight, houseB]] : [[houseA, houseB]];
             for (const [left, right] of spans) if (left < right) {
@@ -4226,15 +4256,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             );
           }
         }
-        houseSurface(houseAt, houseBaseTop, houseWallHeight, houseColor, "face house-facade");
-        houseCladding(
-          houseAt,
-          houseBaseTop,
-          [
-            ...houseOpenings.map((w) => ({ start: w.left, end: w.right, bottom: w.sill, top: w.head })),
-            ...iso ? [entryOpening] : []
-          ]
-        );
+        houseSurface(houseAt, houseBaseTop, houseWallHeight, houseColor, "face house-facade", upperHoles);
+        houseCladding(houseAt, houseBaseTop, upperHoles);
         if (houseBaseHeight > 0) {
           for (const w of basementOpenings) {
             drawWindow(
@@ -4317,7 +4340,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             points,
             original: points,
             normal,
-            offset: dot(normal, points[0]),
+            offset: dot2(normal, points[0]),
             attrs: { fill: colour, class: "face opening-trim", "data-trim": key, "data-layer": "trim" }
           });
         }
@@ -4569,16 +4592,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           line(roofFootprint[0], roofFootprint[front ? 1 : 3], "roof-ground-projection-edge");
         }
       }
-      function orderScene(start) {
-        if (!iso) return;
-        const polygons = shapes.splice(start).flatMap(([, points, attrs]) => {
-          const normal = plane(points);
-          return normal ? [{ points, original: points, attrs, normal, offset: dot(normal, points[0]) }] : [];
-        });
-        const ordered = [];
-        orderFraming(polygons, ordered);
-        for (const { points, original, attrs } of ordered) shapes.push(["polygon", points, attrs, original]);
-      }
       if (plan) {
         face(
           [
@@ -4660,10 +4673,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         shapes.push(["door-leaf", []]);
         if (planA < planB && !entryVisible) note(ground((planA + planB) / 2, (houseFace - T) / 2), "Existing house", -7);
       } else {
-        if (iso && !behindHouse) drawHouseEntry();
+        if (iso) drawHouseEntry();
         if (iso && !behindHouse || front) drawHouseFacade();
         if (groundHidden && !underground) drawPiers();
-        const wallScene = shapes.length;
         if (iso) {
           if (!underground) face(slab, "#cbd0cc", { class: "face slab-top" });
           drawWall(sideSection("right"), L, wallTop, windows.right, "right");
@@ -4713,42 +4725,19 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           drawWall(sideSection(side), L, wallTop, side === "left" ? door : windows.right, side === "left" ? "door" : "right");
         }
         if (sideElevation) drawSideWallBasementJunction(side);
-        if (iso) drawRoofAssembly();
-        orderScene(wallScene);
-        const stepStart = shapes.length;
         drawEntryStep();
         if (doorVisible) shapes.push(["door-leaf", []]);
-        if (iso && camera[0] > 0) shapes.splice(wallScene, 0, ...shapes.splice(stepStart));
-        const roofStart = shapes.length;
-        const aboveRoofPlane = iso && camera[2] + slope * camera[1] > epsilon;
-        if (roofTiles && aboveRoofPlane) drawDownspout();
-        const coveringStart = shapes.length;
+        drawRoofAssembly();
         if (roofTiles) {
           drawRafterTails();
-          drawBargeboards(true);
+          if (!iso) drawBargeboards(true);
           if (iso || front) face(roof, roofPaint, { class: "face roof-covering" });
           drawRoofCovering();
           drawRoofEdgeDetails();
         }
-        const coveringEnd = shapes.length;
-        if (!iso) {
-          drawRoofAssembly();
-          shapes.splice(coveringStart, 0, ...shapes.splice(coveringEnd));
-        }
         if (roofTiles) {
-          if (!aboveRoofPlane) drawDownspout();
+          drawDownspout();
           drawGutter();
-        }
-        if (iso && !aboveRoofPlane) {
-          const accessories = eyePosition[2] < Math.min(R, E);
-          const start = accessories ? roofStart : coveringStart;
-          const end = accessories ? shapes.length : coveringEnd;
-          shapes.splice(wallScene, 0, ...shapes.splice(start, end - start));
-        }
-        if (behindHouse) {
-          const entryStart = shapes.length;
-          drawHouseEntry();
-          orderScene(entryStart);
         }
         if (sideElevation) {
           drawHedge();
@@ -5130,12 +5119,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           const path = swingArc.map((p, i) => `${i ? "L" : "M"}${project(p).join(",")}`).join(" ");
           node("path", { d: path, fill: "none", stroke: "#9a693c", "stroke-dasharray": "4 4" });
         }
-        const leaf = node("g", {
+        const leafAttrs = {
           class: "door-leaf",
           opacity: timberOnly && !plan ? ".5" : "1",
           "data-thickness": doorThickness,
           "data-door-window": doorWindow.value
-        });
+        };
+        const leaf = iso ? null : node("g", leafAttrs);
         const w = doorWidth, h = doorHeight, d = doorThickness;
         const surfaces = [
           { name: "outer", normal: [0, -1, 0], points: [[0, 0, 0], [w, 0, 0], [w, 0, h], [0, 0, h]], colour: "#f5ead7", depth: 0 },
@@ -5203,23 +5193,42 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           surface.parts.push(rect(w * 0.76, w * 0.87, h * 0.425, h * 0.435, "#edf8f7", "handle"));
         }
         const eye = plan ? [0, 0, 1] : iso ? camera : [-1, 0, 0];
+        const tree = depthTree(iso ? [...scene, ...doorTrimFaces] : doorTrimFaces, eye);
+        const parent = iso ? geometry : leaf;
+        visitDepthTree(tree, [], eye, (part) => {
+          const previous = parent.lastChild;
+          drawShape(part.tag || "polygon", part.points, part.attrs, part.original, parent);
+          part.anchor = previous ? previous.nextSibling : parent.firstChild;
+        });
+        let doorGroups = [];
         paintDoor = () => {
           const sin = Math.sin(doorAngle), cos = Math.cos(doorAngle), direction = rtl ? -1 : 1;
-          const polygons = [...doorTrimFaces];
+          const polygons = [];
           for (const surface of surfaces) {
             const [u, d2, z] = surface.normal;
             const normal = [-sin * u + cos * d2, direction * (cos * u + sin * d2), z];
-            if (dot(normal, eye) <= epsilon) continue;
+            if (dot2(normal, eye) <= epsilon2) continue;
             for (const part of surface.parts) {
               const points = part.points.map(([u2, d3, z2]) => doorPoint(doorAngle, u2, d3, z2));
-              polygons.push({ points, original: points, normal, offset: dot(normal, points[0]), attrs: part.attrs });
+              polygons.push({ points, original: points, normal, offset: dot2(normal, points[0]), attrs: part.attrs, door: true });
             }
           }
-          const ordered = [];
-          orderFraming(polygons, ordered, eye);
-          leaf.replaceChildren();
-          for (const { points, original, attrs } of ordered) drawShape("polygon", points, attrs, original, leaf);
-          if (zoom !== 1 && leaf.isConnected) preserveZoomStrokes(leaf);
+          for (const group2 of doorGroups) group2.remove();
+          doorGroups = [];
+          let doorGroup;
+          visitDepthTree(tree, polygons, eye, (part) => {
+            if (part.door) {
+              if (!doorGroup) {
+                doorGroup = node("g", iso ? leafAttrs : {}, void 0, parent);
+                doorGroups.push(doorGroup);
+              }
+              drawShape("polygon", part.points, part.attrs, part.original, doorGroup);
+            } else if (doorGroup && part.anchor) {
+              parent.insertBefore(doorGroup, part.anchor);
+              doorGroup = void 0;
+            }
+          });
+          if (zoom !== 1 && parent.isConnected) doorGroups.forEach(preserveZoomStrokes);
         };
         paintDoor();
       }
@@ -5234,20 +5243,16 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           node(tag, { points: coords, ...attrs }, void 0, parent);
           return;
         }
-        if (attrs.fill !== "none") node("polygon", { points: coords, ...attrs, style: "stroke:none" }, void 0, parent);
-        if (attrs.class.includes("cladding-facet")) return;
+        if (attrs.fill !== "none") node("polygon", { points: coords, ...attrs, style: `${attrs.style || ""};stroke:none` }, void 0, parent);
+        if (attrs.style === "stroke:none" || attrs.class.includes("cladding-facet") || attrs.class.includes("tile-facet")) return;
         const edges = original.map((p, i) => [p, subtract(original[(i + 1) % original.length], p)]);
         for (let i = 0; i < points.length; i++) {
           const j = (i + 1) % points.length;
           const onEdge = edges.some(([p, d]) => {
-            const tolerance = epsilon * Math.hypot(...d);
+            const tolerance = epsilon2 * Math.hypot(...d);
             return tolerance > 0 && [points[i], points[j]].every((q) => Math.hypot(...cross(subtract(q, p), d)) <= tolerance);
           });
-          if (onEdge) stroke(polygon[i], polygon[j], {
-            class: attrs.class,
-            ...attrs["data-layer"] && { "data-layer": attrs["data-layer"] },
-            ...attrs["vector-effect"] && { "vector-effect": attrs["vector-effect"] }
-          }, parent);
+          if (onEdge) stroke(polygon[i], polygon[j], attrs, parent);
         }
       }
       const names = { "3d": "3D porch sketch", front: "Front elevation", left: "Left elevation", right: "Right elevation", plan: "Top view" };
@@ -5255,10 +5260,40 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       paintDoor = void 0;
       doorButton.disabled = !doorVisible;
       doorButton.title = doorVisible ? "Preview the outward door swing" : "Available in 3D, Left, and Top view";
-      for (const [tag, points, attrs, original] of shapes) {
-        if (tag === "door-leaf") drawDoorLeaf();
-        else drawShape(tag, points, attrs, original);
+      const scene = [];
+      const geometry = iso ? node("g", { class: "scene-geometry" }) : null;
+      for (const [tag, points, attrs] of shapes) {
+        if (!iso) {
+          if (tag === "door-leaf") drawDoorLeaf();
+          else drawShape(tag, points, attrs);
+          continue;
+        }
+        if (tag === "door-leaf") continue;
+        if (tag === "polygon") {
+          const normal = plane(points);
+          if (!normal) continue;
+          const offset2 = dot2(normal, points[0]);
+          const faces = points.every((p) => Math.abs(dot2(normal, p) - offset2) <= epsilon2) ? [points] : points.slice(2).map((p, i) => [points[0], points[i + 1], p]);
+          for (const piece of faces) {
+            const n2 = piece === points ? normal : plane(piece);
+            if (!n2) continue;
+            let area = 0;
+            for (let i = 1; i < piece.length - 1; i++) {
+              area += dot2(n2, cross(subtract(piece[i], piece[0]), subtract(piece[i + 1], piece[0])));
+            }
+            scene.push({ tag, points: piece, original: points, attrs, normal: n2, area: Math.abs(area), offset: dot2(n2, piece[0]) });
+          }
+        } else {
+          for (let i = 1; i < points.length; i++) {
+            const a = points[i - 1], b = points[i], direction = subtract(b, a);
+            const n2 = cross(direction, cross(camera, direction)), length = Math.hypot(...n2);
+            if (length <= epsilon2) continue;
+            const normal = n2.map((value) => value / length);
+            scene.push({ tag: "line", points: [a, b], attrs, normal, offset: dot2(normal, a) });
+          }
+        }
       }
+      if (iso) drawDoorLeaf();
       for (const { a, b, gap, text } of dims) {
         const p = project(a), q = project(b);
         const u = [p[0] + gap[0], p[1] + gap[1]], v = [q[0] + gap[0], q[1] + gap[1]];
