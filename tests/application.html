@@ -1823,8 +1823,8 @@ try {
     const trimRows = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent === 'Opening trim');
     const checkBargeboards = colour => {
       const boards = [...field('drawing').querySelectorAll('.roof-bargeboard-panel')];
-      assert(boards.length === 4 && boards.every(board => win.getComputedStyle(board).fill === colour),
-        'Both bargeboards should match the shared trim colour');
+      assert(boards.length >= 4 && boards.every(board => win.getComputedStyle(board).fill === colour),
+        'All bargeboard faces should match the shared trim colour');
     };
     checkBargeboards('rgb(245, 239, 225)');
     edit('trimWidth',145);

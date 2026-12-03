@@ -3564,7 +3564,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           if (length > epsilon) return n2.map((v) => v / length);
         }
       }
-      function timberPrism(outer2, inner2, kind, colour, extra, returnColours = ["#f1cb9a", "#b3875c"]) {
+      function timberPrism(outer2, inner2, kind, colour, extra, returnColours = ["#f1cb9a", "#b3875c"], eye = camera) {
         const centre2 = outer2[0].map((_, i) => outer2.reduce((sum, p, j) => sum + p[i] + inner2[j][i], 0) / (2 * outer2.length));
         const sides = outer2.map((p, i) => {
           const j = (i + 1) % outer2.length;
@@ -3572,7 +3572,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         });
         for (const [i, points] of [outer2, inner2, ...sides].entries()) {
           const n2 = plane(points);
-          if (!n2 || dot(n2, camera) * dot(n2, subtract(points[0], centre2)) <= epsilon) continue;
+          if (!n2 || dot(n2, eye) * dot(n2, subtract(points[0], centre2)) <= epsilon) continue;
           lumber(
             points,
             i < 2 ? kind : `${kind} lumber-return`,
@@ -3979,8 +3979,51 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           );
         }
       }
+      function drawRafterTails() {
+        if (iso ? camera[1] <= epsilon : !front) return;
+        for (const { x, height } of frame.rafters) {
+          face([
+            roofAt(x, eaveY, -roofDepth + 10),
+            roofAt(x + rafterWidth, eaveY, -roofDepth + 10),
+            roofAt(x + rafterWidth, eaveY, height - roofDepth - 10),
+            roofAt(x, eaveY, height - roofDepth - 10)
+          ], "#c18a5f", { class: "face roof-rafter-tail" });
+        }
+      }
+      function drawBargeboards(farSide) {
+        const { thickness, lower, upper, overlap } = bargeboard;
+        const top = material === "tiles" ? tileRise + 14 : 18;
+        const lowerTop = top - upper + overlap;
+        const eye = iso ? camera : front ? [0, 1, 0] : [side === "left" ? -1 : 1, 0, 0];
+        const wood = trimColour.value;
+        for (const [edge, direction] of [[roofLeft, 1], [roofRight, -1]]) {
+          if (direction * eye[0] > epsilon !== farSide) continue;
+          const sideFace = (offset2, bottom, top2) => {
+            const x = edge + direction * offset2;
+            return [
+              roofAt(x, housePlanRecession, bottom),
+              roofAt(x, eaveY, bottom),
+              roofAt(x, eaveY, top2),
+              roofAt(x, housePlanRecession, top2)
+            ];
+          };
+          const boards = [[0, lowerTop - lower, lowerTop], [-thickness, top - upper, top]];
+          if (farSide) boards.reverse();
+          for (const [inner2, bottom, top2] of boards) {
+            timberPrism(
+              sideFace(inner2 - thickness, bottom, top2),
+              sideFace(inner2, bottom, top2),
+              "roof-bargeboard-panel",
+              wood,
+              {},
+              [wood, wood],
+              eye
+            );
+          }
+        }
+      }
       function drawRoofEdgeDetails() {
-        const start = roofLeft, end = roofRight, eave = L + F;
+        const start = roofLeft, end = roofRight;
         const metal = "#555b5c";
         const vergeMetal = "#a3a8a9";
         const [inboard, edge] = eaveProfile.apron;
@@ -3993,6 +4036,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           {},
           [trimColour.value, trimColour.value]
         );
+        drawBargeboards(false);
         const flashingStrip = (a, b, cls) => face(
           [eavePoint(start, a), eavePoint(end, a), eavePoint(end, b), eavePoint(start, b)],
           metal,
@@ -4000,36 +4044,25 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         );
         flashingStrip(inboard, edge, "face roof-eave-flashing");
         flashingStrip(edge, eaveProfile.drip, "face roof-eave-flashing roof-eave-drip");
-        const { thickness, lower, upper, overlap } = bargeboard;
+        const { thickness } = bargeboard;
         const tiles = material === "tiles";
         const top = tiles ? tileRise + 14 : 18;
-        const lowerTop = top - upper + overlap;
         for (const [edge2, direction] of [[start, 1], [end, -1]]) {
           const at = (x, y, z) => roofAt(edge2 + direction * x, y, z);
           const panel2 = (a, b, colour, kind) => face([
             at(a[0], housePlanRecession, a[1]),
-            at(a[0], eave, a[1]),
-            at(b[0], eave, b[1]),
+            at(a[0], eaveY, a[1]),
+            at(b[0], eaveY, b[1]),
             at(b[0], housePlanRecession, b[1])
           ], colour, { class: `face ${kind}` });
           const wood = trimColour.value, outer3 = -2 * thickness - 8;
           const wing = tiles ? 100 : 55;
-          panel2([-thickness, lowerTop - lower], [-thickness, lowerTop], wood, "roof-bargeboard-panel");
-          panel2([-2 * thickness, top - upper], [-2 * thickness, top], wood, "roof-bargeboard-panel");
           if (tiles) panel2([-2 * thickness, top - 2], [wing, top - 8], wood, "roof-verge-cap");
           panel2([outer3, top + 2], [wing, top - 4], vergeMetal, "roof-verge-flashing");
           panel2([outer3, top + 2], [outer3, top - 24], vergeMetal, "roof-verge-flashing");
           panel2([wing, top - 4], [wing + 15, tiles ? tileRise + 2 : 8], vergeMetal, "roof-verge-flashing");
         }
         drawStandingFlashing();
-        for (const { x, height } of frame.rafters) {
-          face([
-            roofAt(x, eave, -roofDepth + 10),
-            roofAt(x + rafterWidth, eave, -roofDepth + 10),
-            roofAt(x + rafterWidth, eave, height - roofDepth - 10),
-            roofAt(x, eave, height - roofDepth - 10)
-          ], "#c18a5f", { class: "face roof-rafter-tail" });
-        }
       }
       function drawPiers() {
         const pier = (points) => face(points, footingColor, { class: "face pier" });
@@ -4673,6 +4706,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (roofTiles && aboveRoofPlane) drawDownspout();
         const coveringStart = shapes.length;
         if (roofTiles) {
+          drawRafterTails();
+          drawBargeboards(true);
           if (iso || front) face(roof, roofPaint, { class: "face roof-covering" });
           drawRoofCovering();
           drawRoofEdgeDetails();

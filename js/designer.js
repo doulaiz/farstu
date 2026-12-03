@@ -795,7 +795,7 @@ export function initDesigner() {
       }
     }
 
-    function timberPrism(outer, inner, kind, colour, extra, returnColours = ['#f1cb9a','#b3875c']) {
+    function timberPrism(outer, inner, kind, colour, extra, returnColours = ['#f1cb9a','#b3875c'], eye = camera) {
       const centre = outer[0].map((_,i) => outer.reduce((sum,p,j) => sum+p[i]+inner[j][i],0)/(2*outer.length));
       const sides = outer.map((p,i) => {
         const j = (i+1)%outer.length;
@@ -803,7 +803,7 @@ export function initDesigner() {
       });
       for (const [i,points] of [outer,inner,...sides].entries()) {
         const n = plane(points);
-        if (!n || dot(n,camera)*dot(n,subtract(points[0],centre))<=epsilon) continue;
+        if (!n || dot(n,eye)*dot(n,subtract(points[0],centre))<=epsilon) continue;
         lumber(points,i<2 ? kind : `${kind} lumber-return`,
           i<2 ? colour : returnColours[i===4 ? 0 : 1],extra);
       }
@@ -1189,8 +1189,40 @@ export function initDesigner() {
       }
     }
 
+    function drawRafterTails() {
+      if (iso ? camera[1] <= epsilon : !front) return;
+      for (const {x,height} of frame.rafters) {
+        face([
+          roofAt(x,eaveY,-roofDepth+10),roofAt(x+rafterWidth,eaveY,-roofDepth+10),
+          roofAt(x+rafterWidth,eaveY,height-roofDepth-10),roofAt(x,eaveY,height-roofDepth-10)
+        ],'#c18a5f',{class:'face roof-rafter-tail'});
+      }
+    }
+
+    function drawBargeboards(farSide) {
+      const {thickness,lower,upper,overlap} = bargeboard;
+      const top = material === 'tiles' ? tileRise+14 : 18;
+      const lowerTop = top-upper+overlap;
+      const eye = iso ? camera : front ? [0,1,0] : [side === 'left' ? -1 : 1,0,0];
+      const wood = trimColour.value;
+      for (const [edge,direction] of [[roofLeft,1],[roofRight,-1]]) {
+        if ((direction*eye[0] > epsilon) !== farSide) continue;
+        const sideFace = (offset,bottom,top) => {
+          const x = edge+direction*offset;
+          return [roofAt(x,housePlanRecession,bottom),roofAt(x,eaveY,bottom),
+            roofAt(x,eaveY,top),roofAt(x,housePlanRecession,top)];
+        };
+        const boards = [[0,lowerTop-lower,lowerTop],[-thickness,top-upper,top]];
+        if (farSide) boards.reverse();
+        for (const [inner,bottom,top] of boards) {
+          timberPrism(sideFace(inner-thickness,bottom,top),sideFace(inner,bottom,top),
+            'roof-bargeboard-panel',wood,{},[wood,wood],eye);
+        }
+      }
+    }
+
     function drawRoofEdgeDetails() {
-      const start=roofLeft, end=roofRight, eave=L+F;
+      const start=roofLeft, end=roofRight;
       const metal='#555b5c';
       const vergeMetal='#a3a8a9';
       const [inboard,edge] = eaveProfile.apron;
@@ -1198,36 +1230,28 @@ export function initDesigner() {
       timberPrism([eavePoint(start,back),eavePoint(end,back),eavePoint(end,outer),eavePoint(start,outer)],
         [eavePoint(start,heel),eavePoint(end,heel),eavePoint(end,bottom),eavePoint(start,bottom)],
         'roof-eave-fascia',trimColour.value,{},[trimColour.value,trimColour.value]);
+      drawBargeboards(false);
       const flashingStrip = (a,b,cls) => face(
         [eavePoint(start,a),eavePoint(end,a),eavePoint(end,b),eavePoint(start,b)],metal,{class:cls});
       flashingStrip(inboard,edge,'face roof-eave-flashing');
       flashingStrip(edge,eaveProfile.drip,'face roof-eave-flashing roof-eave-drip');
-      const {thickness,lower,upper,overlap} = bargeboard;
+      const {thickness} = bargeboard;
       const tiles = material === 'tiles';
       const top = tiles ? tileRise+14 : 18;
-      const lowerTop = top-upper+overlap;
       for (const [edge, direction] of [[start,1],[end,-1]]) {
         const at = (x,y,z) => roofAt(edge+direction*x,y,z);
         const panel = (a,b,colour,kind) => face([
-          at(a[0],housePlanRecession,a[1]),at(a[0],eave,a[1]),
-          at(b[0],eave,b[1]),at(b[0],housePlanRecession,b[1])
+          at(a[0],housePlanRecession,a[1]),at(a[0],eaveY,a[1]),
+          at(b[0],eaveY,b[1]),at(b[0],housePlanRecession,b[1])
         ],colour,{class:`face ${kind}`});
         const wood = trimColour.value, outer = -2*thickness-8;
         const wing = tiles ? 100 : 55;
-        panel([-thickness,lowerTop-lower],[-thickness,lowerTop],wood,'roof-bargeboard-panel');
-        panel([-2*thickness,top-upper],[-2*thickness,top],wood,'roof-bargeboard-panel');
         if (tiles) panel([-2*thickness,top-2],[wing,top-8],wood,'roof-verge-cap');
         panel([outer,top+2],[wing,top-4],vergeMetal,'roof-verge-flashing');
         panel([outer,top+2],[outer,top-24],vergeMetal,'roof-verge-flashing');
         panel([wing,top-4],[wing+15,tiles ? tileRise+2 : 8],vergeMetal,'roof-verge-flashing');
       }
       drawStandingFlashing();
-      for (const {x,height} of frame.rafters) {
-        face([
-          roofAt(x,eave,-roofDepth+10),roofAt(x+rafterWidth,eave,-roofDepth+10),
-          roofAt(x+rafterWidth,eave,height-roofDepth-10),roofAt(x,eave,height-roofDepth-10)
-        ],'#c18a5f',{class:'face roof-rafter-tail'});
-      }
     }
 
     function drawPiers() {
@@ -1709,6 +1733,9 @@ export function initDesigner() {
       if (roofTiles && aboveRoofPlane) drawDownspout();
       const coveringStart = shapes.length;
       if (roofTiles) {
+        drawRafterTails();
+        // The roof hides the inside faces of the far verge where they overlap in projection.
+        drawBargeboards(true);
         if (iso || front) face(roof,roofPaint,{class:'face roof-covering'});
         drawRoofCovering();
         drawRoofEdgeDetails();

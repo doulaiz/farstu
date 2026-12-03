@@ -179,7 +179,7 @@ try {
   close(Number(field('roofWidth').value),3160);
   assert(field('roof-layout-guidance').textContent.includes('Opposite (right) overhang: 60 mm'),'Wrong opposite overhang');
   doc().querySelector('[data-view="left"]').click();
-  assert(doc().querySelectorAll('.roof-bargeboard-panel').length === 4 &&
+  assert(doc().querySelectorAll('.roof-bargeboard-panel:not(.lumber-return)').length === 4 &&
     doc().querySelectorAll('.roof-verge-flashing').length === 6,
     'Metal roof must show two capped bargeboards per verge');
   for (const material of ['standingSeam','tiles']) {
@@ -217,11 +217,44 @@ try {
   for (const view of ['3d','front','left','right']) {
     doc().querySelector(`[data-view="${view}"]`).click();
     const panels = [...doc().querySelectorAll('.roof-bargeboard-panel, .roof-verge-cap')];
-    assert(panels.length === 6 && panels.every(panel => panel.getAttribute('fill') === field('trim-colour').value),
+    assert(panels.length >= 6 && panels.every(panel => panel.getAttribute('fill') === field('trim-colour').value),
       `Tile verge timber is missing or does not match the trim in ${view}`);
     assert(doc().querySelectorAll('.roof-verge-flashing').length === 6,
       `Tile verge cap flashing is missing in ${view}`);
+    const precedes = (a,b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    if (view === '3d' || view === 'front') {
+      const tiles = doc().querySelector('.tile-facet');
+      const fascia = doc().querySelector('.roof-eave-fascia');
+      const tails = [...doc().querySelectorAll('.roof-rafter-tail')];
+      assert(tails.length && tails.every(tail => precedes(tail,tiles) && precedes(tail,fascia)),
+        `Rafter ends paint over the roof finish in ${view}`);
+    }
+    if (view === '3d') {
+      const tiles = doc().querySelector('.tile-facet');
+      const sides = panels.filter(panel => panel.matches('.roof-bargeboard-panel:not(.lumber-return)'));
+      assert(sides.filter(panel => precedes(panel,tiles)).length === 2 &&
+        sides.filter(panel => precedes(tiles,panel)).length === 2 && panels.some(panel => panel.matches('.lumber-return')),
+        'The far verge should sit behind the tiles and the near verge should show its thickness');
+    }
+    if (view === 'front') {
+      const [a,b] = polygonPoints(doc().querySelector('.slab-edge'));
+      const scale = (b[0]-a[0])/Number(field('width').value);
+      const ends = [...doc().querySelectorAll('.roof-bargeboard-panel')].map(polygonPoints);
+      for (const points of ends) {
+        const xs = points.map(([x]) => x);
+        close((Math.max(...xs)-Math.min(...xs))/scale,22);
+      }
+      const heights = ends.map(points => {
+        const ys = points.map(([,y]) => y);
+        return (Math.max(...ys)-Math.min(...ys))/scale;
+      });
+      for (const height of [120,145]) {
+        assert(heights.filter(value => Math.abs(value-height) < 1e-8).length === 2,
+          `The front elevation should show a ${height} mm board end at each verge`);
+      }
+    }
   }
+  passed.push('Rafter ends sit behind the roof finish and bargeboards have 22 mm end faces');
   assert(doc().querySelector('.verge-detail') && doc().querySelector('.verge-detail').closest('details').textContent.includes('not to scale'),
     'Schematic tile verge detail or its limitation is missing');
   doc().querySelector('[data-view="3d"]').click();
