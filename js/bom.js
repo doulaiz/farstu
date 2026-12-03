@@ -1,6 +1,7 @@
 import { deromeCatalogue } from './derome.js';
 import { claddingLayout, clippedHeight, counterBattenSpans, sideFrameEnd, wallMembers } from './framing.js';
 import { bargeboard, fascia, outriggerWidth, roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset } from './roofing.js';
+import { porchWindowTrim } from './windows.js';
 
 const kerf = 3;
 const roles = {
@@ -62,7 +63,11 @@ function takeoff(model) {
       } else nailer(run);
     }
     const trimWidth = model.trimWidth;
-    if (trimWidth > 0) {
+    if (key !== 'door') {
+      for (const board of porchWindowTrim(op,{start:key === 'front' ? 0 : start,end:face,top},model.wallThickness,trimWidth)) {
+        add('Window trim','panel',board.width,board.thickness,board.length);
+      }
+    } else if (trimWidth > 0) {
       for (const u of [op.start,op.end]) add('Opening trim','panel',trimWidth,22,Math.min(top(u),op.top)-op.bottom);
       const span = Math.min(face,op.end+trimWidth)-Math.max(0,op.start-trimWidth);
       add('Opening trim','panel',trimWidth,22,span);

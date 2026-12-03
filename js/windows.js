@@ -8,16 +8,19 @@ export const muntinPatterns = {
 export const sillProjection = 40;
 const sillExtension = (width, trim) => Math.max(trim+8,Math.min(25,width*.1));
 const casingDepth = 22;
+const capProjection = 35;
+export const windowCapOverhang = 15;
 const sillSlope = Math.tan(14*Math.PI/180);
 
-export function openingHeadFlashing(op, wall, trim) {
-  const start = Math.max(wall.start,op.start-trim-8);
-  const end = Math.min(wall.end,op.end+trim+8);
+export function openingHeadFlashing(op, wall, trim, overhang = 0) {
+  const extension = trim+overhang+8;
+  const start = Math.max(wall.start,op.start-extension);
+  const end = Math.min(wall.end,op.end+extension);
   const top = Math.min(op.top+trim+12,wall.top(start),wall.top(end));
   return {
     start, end, top,
     visible: end > start && top >= op.top+trim+10,
-    clipped: start > op.start-trim-8 || end < op.end+trim+8
+    clipped: start > op.start-extension || end < op.end+extension
   };
 }
 
@@ -31,12 +34,43 @@ export function windowSillFlashing(op, wall, thickness, trim) {
     clipped:start > op.start-extension || end < op.end+extension};
 }
 
-export function drawOpeningHead(draw, op, wall, trim) {
-  const {start,end,top,visible} = openingHeadFlashing(op,wall,trim);
+export function drawOpeningHead(draw, op, wall, trim, overhang) {
+  const {start,end,top,visible} = openingHeadFlashing(op,wall,trim,overhang);
   if (!visible) return;
   draw([[start,0,top],[end,0,top],[end,-sillProjection,top-5],[start,-sillProjection,top-5]],'#bccacc','head');
   draw([[start,-sillProjection,top-5],[end,-sillProjection,top-5],
     [end,-sillProjection,top-10],[start,-sillProjection,top-10]],'#76898e','head');
+}
+
+function casingBoard(wall, start, end, bottom, top, part, width, vertical = false) {
+  const a = Math.max(wall.start,start);
+  let b = Math.min(wall.end,end);
+  if (b <= a || top <= bottom || wall.top(a) <= bottom) return;
+  const cross = z => a+(b-a)*(wall.top(a)-z)/(wall.top(a)-wall.top(b));
+  if (wall.top(b)<bottom) b = cross(bottom);
+  const upper = [[b,Math.min(top,wall.top(b))]];
+  if (wall.top(a)>top && wall.top(b)<top) upper.push([cross(top),top]);
+  upper.push([a,Math.min(top,wall.top(a))]);
+  return {part, start:a, end:b, bottom, top, width, thickness:casingDepth,
+    length:vertical ? upper.at(-1)[1]-bottom : b-a, outline:[[a,bottom],[b,bottom],...upper]};
+}
+
+export function porchWindowTrim(op, wall, thickness, trim) {
+  if (!(trim > 0)) return [];
+  const {start:a,end:b,top:d} = op;
+  const apronTop = windowSillFlashing(op,wall,thickness,trim).drip;
+  const foot = apronTop-trim-Math.min(20,trim/3);
+  const capTop = d+trim;
+  const capStart = Math.max(wall.start,a-trim-windowCapOverhang);
+  const capEnd = Math.min(wall.end,b+trim+windowCapOverhang);
+  return [
+    casingBoard(wall,a-trim,a,foot,d,'jamb',trim,true),
+    casingBoard(wall,b,b+trim,foot,d,'jamb',trim,true),
+    casingBoard(wall,a-trim,b+trim,d,d+trim,'head',trim),
+    casingBoard(wall,a,b,apronTop-trim,apronTop,'apron',trim),
+    Math.min(wall.top(capStart),wall.top(capEnd)) >= capTop
+      ? casingBoard(wall,capStart,capEnd,capTop-casingDepth,capTop,'cap',capProjection) : undefined
+  ].filter(Boolean);
 }
 
 export function windowProfile(op, wallThickness) {
@@ -50,13 +84,13 @@ export function windowProfile(op, wallThickness) {
 }
 
 export function drawWindow(face, section, op, wall, options) {
-  const {key, pattern, thickness, trim, trimColour, flashing = true} = options;
+  const {key, pattern, thickness, trim, trimColour, flashing = true, traditionalTrim = false} = options;
   const {gap,setBack,rim,glassDepth} = windowProfile(op,thickness);
   const {start:a,end:b,bottom:c,top:d} = op;
   const l = a+gap, r = b-gap, s = c+gap, h = d-gap;
   const x = l+rim, y = r-rim, bottom = s+rim, top = h-rim;
-  const draw = (points, fill, part) => face(points.map(point => section(...point)),fill,{
-    class:`window-detail window-${part}`, 'data-window':key, 'data-window-part':part
+  const draw = (points, fill, part, attrs) => face(points.map(point => section(...point)),fill,{
+    class:`window-detail window-${part}`, 'data-window':key, 'data-window-part':part, ...attrs
   });
   const rect = (u,v,z,t,depth,fill,part) => {
     if (v>u && t>z) draw([[u,depth,z],[v,depth,z],[v,depth,t],[u,depth,t]],fill,part);
@@ -84,23 +118,25 @@ export function drawWindow(face, section, op, wall, options) {
     rect(x,y,z-half,z+half,barDepth,'#eaece1','muntin');
   }
 
-  function casing(u,v,z,t) {
-    u = Math.max(wall.start,u);
-    v = Math.min(wall.end,v);
-    if (v<=u || t<=z || wall.top(u)<=z) return;
-    if (wall.top(v)<z) v = u+(v-u)*(wall.top(u)-z)/(wall.top(u)-wall.top(v));
-    const corners = [[u,-casingDepth,z],[v,-casingDepth,z],[v,-casingDepth,Math.min(t,wall.top(v))]];
-    if (wall.top(u)>t && wall.top(v)<t) {
-      corners.push([u+(v-u)*(wall.top(u)-t)/(wall.top(u)-wall.top(v)),-casingDepth,t]);
+  if (traditionalTrim) {
+    for (const board of porchWindowTrim(op,wall,thickness,trim)) {
+      const {part,start,end,bottom,top,outline} = board;
+      const attrs = {'data-casing-part':part};
+      const depth = part === 'cap' ? -capProjection : -casingDepth;
+      draw(outline.map(([u,z]) => [u,depth,z]),trimColour,'casing',attrs);
+      if (part === 'cap') {
+        draw([[start,0,top],[end,0,top],[end,depth,top],[start,depth,top]],trimColour,'casing',attrs);
+        for (const u of [start,end]) {
+          draw([[u,0,bottom],[u,depth,bottom],[u,depth,top],[u,0,top]],trimColour,'casing',attrs);
+        }
+      }
     }
-    corners.push([u,-casingDepth,Math.min(t,wall.top(u))]);
-    draw(corners,trimColour,'casing');
-  }
-  if (trim>0) {
+  } else if (trim>0) {
     const foot = flashing ? c+6 : c;
-    casing(a-trim,a,foot,d);
-    casing(b,b+trim,foot,d);
-    casing(a-trim,b+trim,d,d+trim);
+    for (const [u,v,z,t] of [[a-trim,a,foot,d],[b,b+trim,foot,d],[a-trim,b+trim,d,d+trim]]) {
+      const board = casingBoard(wall,u,v,z,t);
+      if (board) draw(board.outline.map(([x,y]) => [x,-casingDepth,y]),trimColour,'casing');
+    }
   }
   if (!flashing) return;
   const {start:sillA,end:sillB,drip,lip} = windowSillFlashing(op,wall,thickness,trim);
@@ -110,5 +146,5 @@ export function drawWindow(face, section, op, wall, options) {
   for (const u of [sillA,sillB]) {
     draw([[u,setBack,c],[u,-sillProjection,drip],[u,-sillProjection,drip+lip],[u,setBack,c+lip]],'#83989b','end-dam');
   }
-  drawOpeningHead(draw,op,wall,trim);
+  drawOpeningHead(draw,op,wall,trim,traditionalTrim && trim > 0 ? windowCapOverhang : 0);
 }

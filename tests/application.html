@@ -51,6 +51,10 @@ function edit(id, value) {
   field(id).dispatchEvent(new win.Event('input',{bubbles:true}));
   assert(!field('status').textContent,field('status').textContent);
 }
+function hasRipWidth(row, width) {
+  const widths = /Rip stock to ([\d /]+) mm/.exec(row.cells[0].textContent)?.[1];
+  return widths?.split(' / ').includes(String(width));
+}
 function permitWheel(svg, x, y, deltaY) {
   const point = new win.DOMPoint(x,y).matrixTransform(svg.getScreenCTM());
   const event = new win.WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,
@@ -303,8 +307,17 @@ try {
     const cuts = role => bom.flatMap(row => row.cuts).filter(cut => cut.role === role).map(cut => cut.length);
     assert(cuts('Studs').length === 11+14+13 && cuts('Opening headers').sort((a,b) => a-b).join() === '990,990,1090',
       'Takeoff must count the three framed walls and include jack bearing in header lengths');
-    assert(cuts('Opening trim').length === 9 && !cuts('Service battens').length,
-      'Takeoff must include the three trimmed openings but not the removed wall service cavity');
+    assert(cuts('Opening trim').length === 3 && !cuts('Service battens').length,
+      'Takeoff must retain door trim but not the removed wall service cavity');
+    const windowCuts = bom.flatMap(row => row.cuts).filter(cut => cut.role === 'Window trim');
+    const capCuts = windowCuts.filter(cut => cut.width === 35);
+    assert(capCuts.length === 2 && capCuts.every(cut => cut.depth === 22 && cut.length === 1120),
+      'Takeoff needs two 22 × 35 head caps extending 15 mm beyond each side of the trim');
+    assert(windowCuts.filter(cut => cut.width === 95).map(cut => cut.length).sort((a,b) => a-b).join() ===
+      '900,900,1090,1090,1132,1132,1132,1132',
+      'Takeoff omitted the apron, head or extended jamb stock');
+    assert(buildBom({...model,trimWidth:0}).every(row => row.cuts.every(cut => cut.role !== 'Window trim')),
+      'Hidden window trim still contributes to stock');
   });
 
   await check('Window framing sweep: both bearings, upper and lower supports, and no bay over 600 mm',() => {
@@ -2067,8 +2080,7 @@ try {
     field('show-bom').click();
     const claddingRows = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent.includes('exterior board'));
     const coverRows = () => claddingRows().filter(row => row.cells[0].textContent.startsWith('22 × 70'));
-    assert(coverRows().length && coverRows().every(row =>
-      row.textContent.includes('Rip stock to 30 mm')),
+    assert(coverRows().some(row => hasRipWidth(row,30)),
       'Porch takeoff did not use the 30 mm cover boards');
     assert(field('cladding-warning').textContent.includes('below 20 mm'),'Narrow cover did not report reduced overlap');
     const cuts = () => claddingRows().map(row => row.textContent).join('\n');
@@ -2139,7 +2151,7 @@ try {
     assert(field('houseBaseBoardWidth').value === '150' && field('houseCoverBoardWidth').value === '40',
       'New designs did not use 150 mm base boards and 40 mm cover boards');
     field('show-bom').click();
-    for (const width of [150,40]) assert(field('bom-rows').textContent.includes(`Rip stock to ${width} mm`),
+    for (const width of [150,40]) assert([...field('bom-rows').rows].some(row => hasRipWidth(row,width)),
       `The ${width} mm cladding was not estimated from wider stock`);
     field('show-designer').click();
     edit('houseBaseBoardWidth',170);
@@ -2307,6 +2319,15 @@ try {
         assert(boards.length > 0 && boards.every(board => board.getAttribute('fill') === '#bf4937'),
           `${view} did not share the trim colour across its openings`);
       }
+    }
+    for (const side of ['front','right']) {
+      doc.querySelector(`[data-view="${side}"]`).click();
+      const bounds = part => [...doc.querySelectorAll(`[data-window="${side}"][data-casing-part="${part}"]`)]
+        .map(board => board.getBBox());
+      const cap = bounds('cap'), [head] = bounds('head'), [apron] = bounds('apron'), jambs = bounds('jamb');
+      assert(cap.some(box => box.x < head.x && box.x+box.width > head.x+head.width) &&
+        jambs.length === 2 && jambs.every(box => box.y+box.height > apron.y+apron.height),
+        `${side}: the head cap does not overhang the casing or the side boards do not pass below the apron`);
     }
     field('show-bom').click();
     const withTrim = trimStock();

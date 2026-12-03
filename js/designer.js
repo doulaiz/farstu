@@ -10,7 +10,7 @@ import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
 import { trackTouchGestures } from './touch-gestures.js';
 import { claddingLayout, clippedHeight, counterBattenSpans, openingFrameIssues, porchWallLining, recommendedCladdingOverlap, sideFrameEnd, wallCore, wallMembers, wallPosts as posts } from './framing.js';
-import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowProfile, windowSillFlashing } from './windows.js';
+import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowCapOverhang, windowProfile, windowSillFlashing } from './windows.js';
 import { bargeboard, drainage, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
@@ -719,7 +719,8 @@ export function initDesigner() {
     ];
     const flashingWarnings = [], frameWarnings = [];
     for (const [label,opening,wall,frameEnd] of openings) {
-      const head = openingHeadFlashing(opening,wall,v.trimWidth);
+      const head = openingHeadFlashing(opening,wall,v.trimWidth,
+        label !== 'door' && v.trimWidth > 0 ? windowCapOverhang : 0);
       const issues = [];
       if (!head.visible) issues.push('no room for the schematic head flashing');
       if (head.clipped) issues.push('head flashing or casing is clipped at the wall edge');
@@ -1608,7 +1609,7 @@ export function initDesigner() {
         } else {
           drawWindow(face,section,op,openingWall,{
             key:name,pattern:windowMuntins[name].value,thickness:T,
-            trim:visible('trim') ? latest.trimWidth : 0,trimColour:trimColour.value
+            trim:visible('trim') ? latest.trimWidth : 0,trimColour:trimColour.value,traditionalTrim:true
           });
         }
       }
