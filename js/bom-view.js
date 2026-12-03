@@ -1,5 +1,6 @@
 import { buildBom } from './bom.js';
 import { catalogueDate } from './derome.js';
+import { lumberPrice, lumberPriceDate } from './lumber-prices.js';
 import { buildRoofSchedule } from './roofing.js';
 import { createNumberFormat } from './number-format.js';
 
@@ -10,7 +11,7 @@ const validQuote = amount => amount === null || (Number.isFinite(amount) && amou
 const number = createNumberFormat({ maximumFractionDigits: 3 });
 const money = createNumberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const invalidQuoteMessage = `Enter a quote from 0 to ${number.format(maxQuote)} SEK or leave the field blank. The previous quote is unchanged.`;
-const crossSection = item => `${item.width} × ${item.depth}`;
+const crossSection = item => item.family === 'frame' ? `${item.width} × ${item.depth}` : `${item.depth} × ${item.width}`;
 
 function cell(row, value, className) {
   const td = row.insertCell();
@@ -60,10 +61,12 @@ export function createBomView($) {
   const status = $('bom-status'), priceStatus = $('bom-price-status'), total = $('bom-total');
   const body = $('bom-rows');
   const time = $('bom-catalogue-date');
+  const priceTime = $('bom-price-date');
   const roofBody = $('roof-rows');
   const roofTotal = $('roof-total');
   const roofPriceStatus = $('roof-price-status');
   time.dateTime = time.textContent = catalogueDate;
+  priceTime.dateTime = priceTime.textContent = lumberPriceDate;
   const quotes = readQuotes(priceStatus);
   const roofQuotes = readRoofQuotes(roofPriceStatus);
   let quoteError = priceStatus.textContent, roofQuoteError = roofPriceStatus.textContent;
@@ -88,25 +91,27 @@ export function createBomView($) {
     const priceFields = [];
     const roofPriceFields = [];
 
-    function refreshTotals(changedSku) {
+    function refreshTotals() {
       let subtotal = 0, priced = 0, unpriced = 0, unmatched = 0;
-      for (const {row,output,input,unit} of priceFields) {
+      for (const {row,output,input,unit,estimate,source,reset} of priceFields) {
         if (!row.stock) {
           unmatched += row.cuts.length;
           continue;
         }
-        const quote = quotes.get(row.stock.sku);
+        const override = quotes.get(row.stock.sku);
+        const quote = override ?? estimate;
         const amount = quote?.amount;
-        if (row.stock.sku === changedSku || !input.hasAttribute('aria-invalid')) {
+        if (!input.hasAttribute('aria-invalid')) {
           if (input !== document.activeElement) input.value = amount ?? '';
           unit.value = quote?.unit ?? 'piece';
-          input.removeAttribute('aria-invalid');
         }
+        source.hidden = Boolean(override) || !estimate;
+        reset.hidden = !override || !estimate;
         if (amount == null) {
           output.textContent = 'Quote needed';
           unpriced++;
         } else {
-          const factor = quote.unit === 'metre' ? row.stock.length*row.count/1000 : row.count;
+          const factor = quote.unit === 'metre' ? row.stock.length*row.boards.length/1000 : row.boards.length;
           const cost = Math.round(amount*factor*100)/100;
           output.textContent = money.format(cost);
           subtotal += cost;
@@ -114,9 +119,9 @@ export function createBomView($) {
         }
       }
       const partial = unpriced || unmatched;
-      total.textContent = `${partial ? 'Quoted subtotal' : 'Estimated lumber total'}: ${
+      total.textContent = `${partial ? 'Partial lumber estimate' : 'Estimated lumber total'}: ${
         priced ? `${money.format(subtotal)} SEK` : 'not yet priced'}${unpriced ? ` · ${unpriced} unpriced rows` : ''}${
-        unmatched ? ` · ${unmatched} cuts without a stock match` : ''}`;
+        unmatched ? ` · ${unmatched} pieces need stock` : ''}`;
       showPriceStatus(priceStatus,priceFields,quoteError);
     }
 
@@ -146,38 +151,31 @@ export function createBomView($) {
     for (const row of rows) {
       const tr = document.createElement('tr');
       fragment.append(tr);
-      const role = document.createElement('th');
-      role.scope = 'row';
-      role.textContent = row.role;
-      tr.append(role);
-      cell(tr,crossSection(row),'numeric');
-      const details = document.createElement('details');
-      const summary = document.createElement('summary');
-      summary.textContent = `${row.cuts.length} cuts`;
-      const counts = new Map();
-      for (const length of row.cuts) counts.set(length,(counts.get(length) ?? 0)+1);
-      const lengths = document.createElement('div');
-      lengths.textContent = [...counts].sort(([a],[b]) => b-a).map(([mm,count]) => `${number.format(count)} × ${number.format(mm)}`).join('; ');
-      details.append(summary,lengths);
-      cell(tr,'').append(details);
-      const article = cell(tr,row.product ? `${row.product.name} ${crossSection(row.product)}` : 'No product');
+      const material = document.createElement('th');
+      material.scope = 'row';
+      material.textContent = row.product ? `${crossSection(row.product)} ${row.product.name}` : `${crossSection(row.cuts[0])} ${row.cuts[0].family} timber`;
+      tr.append(material);
+      const ripWidths = [...new Set(row.cuts.filter(cut => cut.width < row.product?.width).map(cut => cut.width))].sort((a,b) => a-b);
+      if (ripWidths.length) {
+        const rip = document.createElement('div');
+        rip.textContent = `Rip stock to ${ripWidths.join(' / ')} mm`;
+        material.append(rip);
+      }
+      const length = cell(tr,'','numeric');
       if (row.stock) {
         const link = document.createElement('a');
         link.href = row.stock.url;
-        link.textContent = row.stock.sku;
+        link.textContent = number.format(row.stock.length);
+        link.title = `Derome stock ${row.stock.sku}`;
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        article.append(document.createElement('br'),link);
+        length.append(link);
+      } else {
+        material.classList.add('bom-flag');
+        const reason = row.product ? 'No listed length fits' : 'Section not listed';
+        length.textContent = `${reason} · longest ${number.format(Math.max(...row.cuts.map(cut => cut.length)))} mm`;
       }
-      const undersize = row.product && (row.product.width < row.width || row.product.depth < row.depth);
-      const ripPanel = row.family === 'panel' && row.product?.width > row.width && !undersize;
-      const match = row.stock ? ripPanel ? `Rip stock to ${row.width} mm` :
-        row.substitution ? undersize ? 'Substitute · smaller dimension' : 'Substitute · larger section' : 'Exact section' :
-        row.product ? 'No listed length fits' : 'No catalogue match';
-      cell(tr,match,!row.stock || row.substitution ? 'bom-flag' : '');
-      cell(tr,row.stock ? number.format(row.stock.length) : '—','numeric');
-      cell(tr,row.count || '—','numeric');
-      cell(tr,row.stock ? number.format(row.count*row.stock.length/1000) : '—','numeric');
+      cell(tr,row.stock ? number.format(row.boards.length) : `${number.format(row.cuts.length)} needed`,'numeric');
       const quoteCell = cell(tr,'—');
       const output = cell(tr,'—','numeric');
       if (!row.stock) {
@@ -189,14 +187,35 @@ export function createBomView($) {
       controls.className = 'bom-quote';
       const input = document.createElement('input');
       Object.assign(input,{type:'number',step:'any',min:'0',max:String(maxQuote),inputMode:'decimal'});
-      input.setAttribute('aria-label',`Quoted SEK for ${row.role}, ${row.stock.sku}`);
+      input.setAttribute('aria-label',`Quoted SEK for ${crossSection(row.product)}, ${row.stock.length} mm`);
       const unit = document.createElement('select');
-      unit.setAttribute('aria-label',`Quote unit for ${row.role}, ${row.stock.sku}`);
+      unit.setAttribute('aria-label',`Quote unit for ${crossSection(row.product)}, ${row.stock.length} mm`);
       unit.add(new Option('per piece','piece'));
       unit.add(new Option('per metre','metre'));
       controls.append(input,unit);
-      quoteCell.append(controls);
-      priceFields.push({row,output,input,unit});
+      const estimate = lumberPrice(row.product);
+      const source = document.createElement('a');
+      if (estimate) {
+        source.href = estimate.url;
+        source.textContent = estimate.basis;
+        source.target = '_blank';
+        source.rel = 'noopener noreferrer';
+      }
+      const reset = document.createElement('button');
+      reset.type = 'button';
+      reset.textContent = 'Use estimate';
+      quoteCell.append(controls,source,reset);
+      priceFields.push({row,output,input,unit,estimate,source,reset});
+      function persistQuotes() {
+        quoteError = '';
+        try {
+          localStorage.setItem(storageKey,JSON.stringify([...quotes]));
+        } catch (error) {
+          console.warn('Lumber quotes could not be saved.', error);
+          quoteError = 'Your quote was applied but could not be saved in this browser.';
+        }
+        refreshTotals();
+      }
       function saveQuote() {
         if (!input.validity.valid) {
           input.setAttribute('aria-invalid','true');
@@ -204,18 +223,16 @@ export function createBomView($) {
           return;
         }
         input.removeAttribute('aria-invalid');
-        quoteError = '';
         quotes.set(row.stock.sku,{amount:input.value === '' ? null : input.valueAsNumber, unit:unit.value});
-        try {
-          localStorage.setItem(storageKey,JSON.stringify([...quotes]));
-        } catch (error) {
-          console.warn('Derome quotes could not be saved.', error);
-          quoteError = 'Your quote was applied but could not be saved in this browser.';
-        }
-        refreshTotals(row.stock.sku);
+        persistQuotes();
       }
       input.addEventListener('change',saveQuote);
       unit.addEventListener('change',saveQuote);
+      reset.addEventListener('click',() => {
+        input.removeAttribute('aria-invalid');
+        quotes.delete(row.stock.sku);
+        persistQuotes();
+      });
     }
     for (const item of roofRows) {
       const tr = document.createElement('tr');

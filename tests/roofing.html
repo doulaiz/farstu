@@ -155,25 +155,39 @@ try {
       const roofArea = model.roofWidth*length/1e6;
       const schedule = buildRoofSchedule(recessed);
       close(schedule.find(row => row.id === 'roof-deck').quantity,roofArea*1.05);
-      close(schedule.find(row => row.id === 'bargeboards-145').quantity,2*length/1000);
-      close(schedule.find(row => row.id === 'roof-ledger').quantity,model.roofWidth/1000);
-      assert(!schedule.some(row => ['verge-cap','roof-tile-battens','roof-counter-battens'].includes(row.id)),
+      assert(!schedule.some(row => ['bargeboards-145','roof-ledger','eave-fascia'].includes(row.id)),
+        'Lumber stock was double-counted in the roofing schedule');
+      assert(!schedule.some(row => row.id === 'verge-cap'),
         'Metal roof includes tile-only materials');
-      const tileSchedule = buildRoofSchedule({...recessed,roofMaterial:'tiles'});
+      const tiled = {...recessed,roofMaterial:'tiles'};
+      const tileSchedule = buildRoofSchedule(tiled);
       for (const id of ['verge-cap','verge-fillet','verge-underflashing','verge-flashing']) {
         close(tileSchedule.find(row => row.id === id).quantity,2*length/1000);
       }
-      close(tileSchedule.find(row => row.id === 'roof-tile-battens').quantity,
-        Math.ceil(length/310)*model.roofWidth/1000);
+      assert(!tileSchedule.some(row => ['roof-tile-battens','roof-counter-battens'].includes(row.id)),
+        'Tile batten stock is double-counted in the roofing schedule');
       const materials = buildBom(recessed);
-      const cuts = materials.filter(row => ['Rafters','Fly rafters','Side bearing rafters'].includes(row.role)).flatMap(row => row.cuts);
+      const cuts = materials.flatMap(row => row.cuts);
+      const rafters = cuts.filter(cut => ['Rafters','Fly rafters','Side bearing rafters'].includes(cut.role));
       const roof = roofFrame(recessed);
+      const tileCuts = buildBom(tiled).flatMap(row => row.cuts);
+      const battens = tileCuts.filter(cut => cut.role === 'Tile battens');
+      const counters = tileCuts.filter(cut => cut.role === 'Roof counter-battens');
+      assert(!cuts.some(cut => cut.role === 'Tile battens' || cut.role === 'Roof counter-battens') &&
+        battens.length === Math.ceil(length/310) && battens.every(cut => cut.length === model.roofWidth) &&
+        counters.length === roof.rafters.length && counters.every(cut => cut.length === Math.ceil(length-1e-8)),
+        'Tile battens did not use the tile gauge and the full modeled roof lengths');
       close(roof.slopedRun,(model.length+model.frontOverhang-effective)/Math.cos(Math.atan(slope)));
       close(roof.rafterLength,(model.length+model.frontOverhang-effective-45)/Math.cos(Math.atan(slope)));
-      assert(cuts.length === roof.rafters.length && cuts.every(cut => cut === Math.ceil(length-45*Math.hypot(1,slope)-1e-8)),
+      assert(rafters.length === roof.rafters.length && rafters.every(cut => cut.length === Math.ceil(length-45*Math.hypot(1,slope)-1e-8)),
         'Rafter cuts do not stop at the ledger');
-      assert(materials.filter(row => row.role === 'Verge outriggers').flatMap(row => row.cuts).length === roof.outriggers.length,
+      assert(cuts.filter(cut => cut.role === 'Verge outriggers').length === roof.outriggers.length,
         'The materials list omitted outrigger cuts');
+      const bargeboards = cuts.filter(cut => cut.role === 'Bargeboards');
+      assert(bargeboards.length === 4 && bargeboards.every(cut => cut.length === Math.ceil(length-1e-8)) &&
+        cuts.find(cut => cut.role === 'Wall ledger')?.length === model.roofWidth &&
+        cuts.find(cut => cut.role === 'Eave fascia')?.length === model.roofWidth,
+        'Roof trim or ledger dimensions did not carry over to the lumber shopping list');
     }
   }
   passed.push('Partial roof increments and basement recession retain the full schedule and rafter cuts');

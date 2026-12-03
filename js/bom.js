@@ -1,6 +1,6 @@
 import { deromeCatalogue } from './derome.js';
 import { claddingLayout, clippedHeight, counterBattenSpans, sideFrameEnd, wallMembers } from './framing.js';
-import { outriggerWidth, roofFrame, roofRearOffset } from './roofing.js';
+import { bargeboard, fascia, outriggerWidth, roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset } from './roofing.js';
 
 const kerf = 3;
 const roles = {
@@ -12,12 +12,10 @@ function takeoff(model) {
     windows, offset, doorWidth, doorHeight, rafterWidth, rafterDepth,
     slabThickness, slabDepth = 0, houseBaseBoardWidth, houseCoverBoardWidth} = model;
   const factor = Math.hypot(1,slope);
-  const groups = new Map();
+  const cuts = [];
   function add(role, family, width, depth, length) {
     if (length <= 0) return;
-    const key = `${role}:${width}:${depth}`;
-    if (!groups.has(key)) groups.set(key,{role,family,width,depth,cuts:[]});
-    groups.get(key).cuts.push(Math.ceil(length-1e-8));
+    cuts.push({role,family,width,depth,length:Math.ceil(length-1e-8)});
   }
   const start = roofRearOffset(model);
   const door = {start:start+offset,end:start+offset+doorWidth,bottom:0,top:doorHeight};
@@ -55,16 +53,13 @@ function takeoff(model) {
         } else put(head-base);
       }
     }
-    for (const [role,family,stockWidth,depth] of [
-      ['Horizontal nailers','batten',48,25], ['Service battens','service',70,28]
-    ]) {
-      for (let z=0;z<top(0);z+=600) {
-        const run = slope && key !== 'front' ? Math.min(face,start+(rear-z)/slope) : face;
-        if (z >= op.bottom && z+stockWidth <= op.top && run > op.start) {
-          add(role,family,stockWidth,depth,op.start);
-          add(role,family,stockWidth,depth,run-op.end);
-        } else add(role,family,stockWidth,depth,run);
-      }
+    for (let z=0;z<top(0);z+=600) {
+      const run = slope && key !== 'front' ? Math.min(face,start+(rear-z)/slope) : face;
+      const nailer = cut => add('Horizontal nailers','batten',48,25,cut);
+      if (z >= op.bottom && z+48 <= op.top && run > op.start) {
+        nailer(op.start);
+        nailer(run-op.end);
+      } else nailer(run);
     }
     const trimWidth = model.trimWidth;
     if (trimWidth > 0) {
@@ -77,6 +72,12 @@ function takeoff(model) {
   for (const {kind} of roof.rafters) {
     const role = kind === 'rafter' ? 'Rafters' : kind === 'bearing-rafter' ? 'Side bearing rafters' : 'Fly rafters';
     add(role,'frame',rafterWidth,rafterDepth,roof.rafterLength);
+    if (model.roofMaterial === 'tiles') add('Roof counter-battens','batten',rafterWidth,25,roof.slopedRun);
+  }
+  if (model.roofMaterial === 'tiles') {
+    for (let i=0;i<Math.ceil(roof.slopedRun/model.tileLength-1e-8);i++) {
+      add('Tile battens','batten',38,25,model.roofWidth);
+    }
   }
   const ripStock = (width,depth) => Math.min(...deromeCatalogue
     .filter(item => item.family === 'frame' && item.width === width && item.depth >= depth)
@@ -87,30 +88,34 @@ function takeoff(model) {
   for (const {start,end} of roof.vergeBlocking) {
     add('Verge infill blocking','frame',rafterWidth,ripStock(rafterWidth,roof.drop/factor),(end-start)*factor);
   }
-  return [...groups.values()];
-}
-
-export function matchLumber(group, catalogue = deromeCatalogue) {
-  function compare(a,b) {
-    const distance = item => Math.hypot(item.width-group.width,item.depth-group.depth);
-    const undersize = item => Number(item.width < group.width || item.depth < group.depth);
-    return distance(a)-distance(b) || undersize(a)-undersize(b) || a.width-b.width || a.depth-b.depth;
+  add('Wall ledger','frame',roofLedgerDepth,roofLedgerSection(model).height,model.roofWidth);
+  add('Eave fascia','panel',fascia.depth,fascia.thickness,model.roofWidth);
+  for (const size of [bargeboard.lower,bargeboard.upper]) {
+    for (let i=0;i<2;i++) add('Bargeboards','panel',size,bargeboard.thickness,roof.slopedRun);
   }
-  return catalogue.filter(item => item.family === group.family &&
-    (group.family !== 'panel' || item.width >= group.width)).sort(compare)[0];
+  for (let y=start;y<length-model.wallThickness;y+=400) {
+    add('Ceiling battens','service',45,28,width-2*model.wallThickness);
+  }
+  return cuts;
 }
 
-function allocate(cuts, variants) {
+export function matchLumber({family,width,depth}, catalogue = deromeCatalogue) {
+  const rippable = family === 'panel' || family === 'service' || family === 'batten';
+  return catalogue.filter(item => item.family === family && item.depth === depth &&
+    (rippable ? item.width >= width : item.width === width)).sort((a,b) => a.width-b.width)[0];
+}
+
+function allocate(cuts, variants, minimumLength) {
   const boards = [];
   const missing = [];
-  for (const cut of [...cuts].sort((a,b) => b-a)) {
-    const usable = board => board.left === cut || board.left >= cut+kerf;
+  for (const cut of cuts) {
+    const usable = length => length === cut.length || length >= cut.length+kerf;
     let best;
     for (const board of boards) {
-      if (usable(board) && (!best || board.left < best.left)) best = board;
+      if (usable(board.left) && (!best || board.left < best.left)) best = board;
     }
     if (!best) {
-      const stock = variants.find(item => usable({left:item.length}));
+      const stock = variants.find(item => item.length >= minimumLength && usable(item.length));
       if (!stock) {
         missing.push(cut);
         continue;
@@ -118,25 +123,43 @@ function allocate(cuts, variants) {
       best = {stock,left:stock.length,cuts:[]};
       boards.push(best);
     }
-    best.left = Math.max(0,best.left-cut-kerf);
+    best.left = Math.max(0,best.left-cut.length-kerf);
     best.cuts.push(cut);
   }
   return {boards,missing};
 }
 
-export function buildBom(model) {
-  return takeoff(model).flatMap(group => {
-    const product = matchLumber(group);
-    const {boards,missing} = allocate(group.cuts,product?.stock ?? []);
-    const substitution = product && (product.width !== group.width || product.depth !== group.depth);
+export function planLumber(requirements, catalogue = deromeCatalogue) {
+  const pools = new Map();
+  for (const cut of requirements) {
+    const product = matchLumber(cut,catalogue);
+    const key = product ?? `${cut.family}:${cut.width}:${cut.depth}`;
+    if (!pools.has(key)) pools.set(key,{product,cuts:[]});
+    pools.get(key).cuts.push(cut);
+  }
+  return [...pools.values()].flatMap(({product,cuts}) => {
+    const variants = [...(product?.stock ?? [])].sort((a,b) => a.length-b.length);
+    cuts.sort((a,b) => b.length-a.length);
+    let plan = allocate(cuts,variants,0);
+    const metres = ({boards}) => boards.reduce((sum,board) => sum+board.stock.length,0);
+    for (const {length} of variants.slice(1)) {
+      const candidate = allocate(cuts,variants,length);
+      if (candidate.missing.length === plan.missing.length && (metres(candidate) < metres(plan) ||
+        (metres(candidate) === metres(plan) && candidate.boards.length < plan.boards.length))) plan = candidate;
+    }
     const rows = new Map();
-    for (const {stock,cuts} of boards) {
-      if (!rows.has(stock.sku)) rows.set(stock.sku,{...group,product,substitution,stock,cuts:[],count:0});
+    for (const {stock,cuts} of plan.boards) {
+      if (!rows.has(stock.sku)) rows.set(stock.sku,{product,stock,cuts:[],boards:[]});
       const row = rows.get(stock.sku);
       row.cuts.push(...cuts);
-      row.count++;
+      row.boards.push(cuts);
     }
-    if (missing.length) rows.set('missing',{...group,product,substitution,cuts:missing,count:0});
-    return [...rows.values()];
+    const stockRows = [...rows.values()].sort((a,b) => a.stock.length-b.stock.length);
+    if (plan.missing.length) stockRows.push({product,cuts:plan.missing,boards:[]});
+    return stockRows;
   });
+}
+
+export function buildBom(model) {
+  return planLumber(takeoff(model));
 }

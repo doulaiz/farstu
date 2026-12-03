@@ -501,17 +501,7 @@
     return { valid: true, message: `${underlay} Confirm deck support spacing, minimum pitch and clip fixings with the sheet supplier. Lighter sheets do not remove the need to check snow loads and wind uplift.` };
   }
   function buildRoofSchedule(model) {
-    const {
-      roofWidth: widthWithOverhang,
-      frontOverhang,
-      slope,
-      pitch,
-      roofMaterial,
-      doorSideOverhang,
-      rafterWidth,
-      rafterSpacing,
-      tileLength
-    } = model;
+    const { roofWidth: widthWithOverhang, frontOverhang, slope, pitch, roofMaterial } = model;
     const slopedRun = roofRun(model) * Math.hypot(1, slope);
     const area = widthWithOverhang * slopedRun / 1e6;
     const edgeLength = widthWithOverhang / 1e3;
@@ -537,13 +527,6 @@
         basis: "Continuous secondary water barrier"
       },
       {
-        id: "roof-ledger",
-        role: "Wall ledger (b\xE4rlina)",
-        quantity: edgeLength,
-        unit: "m",
-        basis: `${roofLedgerDepth} \xD7 ${roofLedgerSection(model).height} mm shown; verify section, backing and fixings`
-      },
-      {
         id: "front-bearing-cap",
         role: "Bevelled front bearing cap",
         quantity: model.width / 1e3,
@@ -551,31 +534,8 @@
         basis: "Continuous bearing over the front wall framing; specify section and fixings separately"
       },
       { id: "roof-fasteners", role: "Roofing fasteners, closures & seals", quantity: 1, unit: "allowance", basis: "System-specific; verify with supplier" },
-      {
-        id: "eave-fascia",
-        role: "Eave fascia board (takfotsbr\xE4da)",
-        quantity: edgeLength,
-        unit: "m",
-        basis: `${fascia.thickness} \xD7 ${fascia.depth} mm shown across the front eave; verify sizing and gutter fixings`
-      },
       { id: "eave-soffit", role: "Vented eaves soffit / rafter-tail protection", quantity: widthWithOverhang * frontOverhang / 1e6, unit: "m\xB2", basis: "Front overhang area; coordinate ventilation with the roof system" },
-      { id: "bargeboards-145", role: `Lower bargeboards, ${bargeboard.thickness} \xD7 ${bargeboard.lower} mm`, quantity: vergeLength, unit: "m", basis: "Both sloping roof edges" },
-      { id: "bargeboards-120", role: `Upper bargeboards, ${bargeboard.thickness} \xD7 ${bargeboard.upper} mm`, quantity: vergeLength, unit: "m", basis: "Overlaps the lower board on both verges" },
       ...roofMaterial === "tiles" ? [
-        {
-          id: "roof-counter-battens",
-          role: "Counter-battens (str\xF6l\xE4kt)",
-          quantity: roofFrame(model).rafters.length * slopedRun / 1e3,
-          unit: "m",
-          basis: "One downslope run per rafter line"
-        },
-        {
-          id: "roof-tile-battens",
-          role: "Tile battens (b\xE4rl\xE4kt)",
-          quantity: Math.ceil(slopedRun / tileLength) * edgeLength,
-          unit: "m",
-          basis: "Model tile gauge; confirm eave and high-side spacing with the roofing supplier"
-        },
         { id: "verge-cap", role: "Timber verge cap", quantity: vergeLength, unit: "m", basis: "Both verges; dimensions to be verified" },
         { id: "verge-fillet", role: "Verge support fillet", quantity: vergeLength, unit: "m", basis: "Both verges; dimensions and fixing to be verified" },
         { id: "verge-underflashing", role: "Verge underflashing / underlay upstand", quantity: vergeLength, unit: "m", basis: "Allowance; confirm the selected roof system" }
@@ -938,12 +898,10 @@
       houseCoverBoardWidth
     } = model;
     const factor = Math.hypot(1, slope);
-    const groups = /* @__PURE__ */ new Map();
+    const cuts = [];
     function add(role, family, width2, depth, length2) {
       if (length2 <= 0) return;
-      const key = `${role}:${width2}:${depth}`;
-      if (!groups.has(key)) groups.set(key, { role, family, width: width2, depth, cuts: [] });
-      groups.get(key).cuts.push(Math.ceil(length2 - 1e-8));
+      cuts.push({ role, family, width: width2, depth, length: Math.ceil(length2 - 1e-8) });
     }
     const start = roofRearOffset(model);
     const door = { start: start + offset, end: start + offset + doorWidth, bottom: 0, top: doorHeight };
@@ -979,17 +937,13 @@
           } else put(head - base);
         }
       }
-      for (const [role, family, stockWidth, depth] of [
-        ["Horizontal nailers", "batten", 48, 25],
-        ["Service battens", "service", 70, 28]
-      ]) {
-        for (let z = 0; z < top(0); z += 600) {
-          const run = slope && key !== "front" ? Math.min(face, start + (rear - z) / slope) : face;
-          if (z >= op.bottom && z + stockWidth <= op.top && run > op.start) {
-            add(role, family, stockWidth, depth, op.start);
-            add(role, family, stockWidth, depth, run - op.end);
-          } else add(role, family, stockWidth, depth, run);
-        }
+      for (let z = 0; z < top(0); z += 600) {
+        const run = slope && key !== "front" ? Math.min(face, start + (rear - z) / slope) : face;
+        const nailer = (cut) => add("Horizontal nailers", "batten", 48, 25, cut);
+        if (z >= op.bottom && z + 48 <= op.top && run > op.start) {
+          nailer(op.start);
+          nailer(run - op.end);
+        } else nailer(run);
       }
       const trimWidth = model.trimWidth;
       if (trimWidth > 0) {
@@ -1002,6 +956,12 @@
     for (const { kind } of roof.rafters) {
       const role = kind === "rafter" ? "Rafters" : kind === "bearing-rafter" ? "Side bearing rafters" : "Fly rafters";
       add(role, "frame", rafterWidth, rafterDepth, roof.rafterLength);
+      if (model.roofMaterial === "tiles") add("Roof counter-battens", "batten", rafterWidth, 25, roof.slopedRun);
+    }
+    if (model.roofMaterial === "tiles") {
+      for (let i = 0; i < Math.ceil(roof.slopedRun / model.tileLength - 1e-8); i++) {
+        add("Tile battens", "batten", 38, 25, model.roofWidth);
+      }
     }
     const ripStock = (width2, depth) => Math.min(...deromeCatalogue.filter((item) => item.family === "frame" && item.width === width2 && item.depth >= depth).map((item) => item.depth));
     for (const { left, right } of roof.outriggers) {
@@ -1010,27 +970,31 @@
     for (const { start: start2, end } of roof.vergeBlocking) {
       add("Verge infill blocking", "frame", rafterWidth, ripStock(rafterWidth, roof.drop / factor), (end - start2) * factor);
     }
-    return [...groups.values()];
-  }
-  function matchLumber(group, catalogue = deromeCatalogue) {
-    function compare(a, b) {
-      const distance = (item) => Math.hypot(item.width - group.width, item.depth - group.depth);
-      const undersize = (item) => Number(item.width < group.width || item.depth < group.depth);
-      return distance(a) - distance(b) || undersize(a) - undersize(b) || a.width - b.width || a.depth - b.depth;
+    add("Wall ledger", "frame", roofLedgerDepth, roofLedgerSection(model).height, model.roofWidth);
+    add("Eave fascia", "panel", fascia.depth, fascia.thickness, model.roofWidth);
+    for (const size of [bargeboard.lower, bargeboard.upper]) {
+      for (let i = 0; i < 2; i++) add("Bargeboards", "panel", size, bargeboard.thickness, roof.slopedRun);
     }
-    return catalogue.filter((item) => item.family === group.family && (group.family !== "panel" || item.width >= group.width)).sort(compare)[0];
+    for (let y = start; y < length - model.wallThickness; y += 400) {
+      add("Ceiling battens", "service", 45, 28, width - 2 * model.wallThickness);
+    }
+    return cuts;
   }
-  function allocate(cuts, variants) {
+  function matchLumber({ family, width, depth }, catalogue = deromeCatalogue) {
+    const rippable = family === "panel" || family === "service" || family === "batten";
+    return catalogue.filter((item) => item.family === family && item.depth === depth && (rippable ? item.width >= width : item.width === width)).sort((a, b) => a.width - b.width)[0];
+  }
+  function allocate(cuts, variants, minimumLength) {
     const boards = [];
     const missing = [];
-    for (const cut of [...cuts].sort((a, b) => b - a)) {
-      const usable = (board) => board.left === cut || board.left >= cut + kerf;
+    for (const cut of cuts) {
+      const usable = (length) => length === cut.length || length >= cut.length + kerf;
       let best;
       for (const board of boards) {
-        if (usable(board) && (!best || board.left < best.left)) best = board;
+        if (usable(board.left) && (!best || board.left < best.left)) best = board;
       }
       if (!best) {
-        const stock = variants.find((item) => usable({ left: item.length }));
+        const stock = variants.find((item) => item.length >= minimumLength && usable(item.length));
         if (!stock) {
           missing.push(cut);
           continue;
@@ -1038,26 +1002,85 @@
         best = { stock, left: stock.length, cuts: [] };
         boards.push(best);
       }
-      best.left = Math.max(0, best.left - cut - kerf);
+      best.left = Math.max(0, best.left - cut.length - kerf);
       best.cuts.push(cut);
     }
     return { boards, missing };
   }
-  function buildBom(model) {
-    return takeoff(model).flatMap((group) => {
-      const product2 = matchLumber(group);
-      const { boards, missing } = allocate(group.cuts, product2?.stock ?? []);
-      const substitution = product2 && (product2.width !== group.width || product2.depth !== group.depth);
-      const rows = /* @__PURE__ */ new Map();
-      for (const { stock, cuts } of boards) {
-        if (!rows.has(stock.sku)) rows.set(stock.sku, { ...group, product: product2, substitution, stock, cuts: [], count: 0 });
-        const row = rows.get(stock.sku);
-        row.cuts.push(...cuts);
-        row.count++;
+  function planLumber(requirements, catalogue = deromeCatalogue) {
+    const pools = /* @__PURE__ */ new Map();
+    for (const cut of requirements) {
+      const product2 = matchLumber(cut, catalogue);
+      const key = product2 ?? `${cut.family}:${cut.width}:${cut.depth}`;
+      if (!pools.has(key)) pools.set(key, { product: product2, cuts: [] });
+      pools.get(key).cuts.push(cut);
+    }
+    return [...pools.values()].flatMap(({ product: product2, cuts }) => {
+      const variants = [...product2?.stock ?? []].sort((a, b) => a.length - b.length);
+      cuts.sort((a, b) => b.length - a.length);
+      let plan = allocate(cuts, variants, 0);
+      const metres = ({ boards }) => boards.reduce((sum, board) => sum + board.stock.length, 0);
+      for (const { length } of variants.slice(1)) {
+        const candidate = allocate(cuts, variants, length);
+        if (candidate.missing.length === plan.missing.length && (metres(candidate) < metres(plan) || metres(candidate) === metres(plan) && candidate.boards.length < plan.boards.length)) plan = candidate;
       }
-      if (missing.length) rows.set("missing", { ...group, product: product2, substitution, cuts: missing, count: 0 });
-      return [...rows.values()];
+      const rows = /* @__PURE__ */ new Map();
+      for (const { stock, cuts: cuts2 } of plan.boards) {
+        if (!rows.has(stock.sku)) rows.set(stock.sku, { product: product2, stock, cuts: [], boards: [] });
+        const row = rows.get(stock.sku);
+        row.cuts.push(...cuts2);
+        row.boards.push(cuts2);
+      }
+      const stockRows = [...rows.values()].sort((a, b) => a.stock.length - b.stock.length);
+      if (plan.missing.length) stockRows.push({ product: product2, cuts: plan.missing, boards: [] });
+      return stockRows;
     });
+  }
+  function buildBom(model) {
+    return planLumber(takeoff(model));
+  }
+
+  // js/lumber-prices.js
+  var lumberPriceDate = "2026-12-03";
+  var hornbach = (amount, path) => ({
+    amount,
+    url: `https://www.hornbach.se/p/${path}/`,
+    basis: "Hornbach retail estimate",
+    unit: "metre"
+  });
+  var kBygg = (piecePrice, length, path) => ({
+    amount: Math.round(piecePrice / length * 100) / 100,
+    url: `https://k-bygg.se/produkt/${path}`,
+    basis: "K-Bygg retail estimate",
+    unit: "metre"
+  });
+  var c24Short = kBygg(85, 2.5, "regel-obh-45x70x2500-gran-c24/7322660079138");
+  var prices = {
+    "frame:45:70": c24Short,
+    "frame:45:95": hornbach(30.75, "regel-45x95x3600-mm-c24/5116758"),
+    "frame:45:120": hornbach(39.95, "regel-45x120x3600-mm-c24/5116761"),
+    "frame:45:145": hornbach(51.65, "regel-45x145x3600-mm-c24/8552046"),
+    "frame:45:170": hornbach(60.45, "regel-45x170x3600-mm-c24/8552048"),
+    "frame:45:195": hornbach(65.95, "regel-45x195x3600-mm-c24/8552050"),
+    "frame:45:220": hornbach(76.95, "regel-45x220x3600-mm-c24/8552052"),
+    "frame:45:245": kBygg(629, 5.4, "regel-obh-45x245x5400-gran-c24/7340011920182"),
+    "frame:70:70": {
+      ...c24Short,
+      amount: Math.round(c24Short.amount * 70 / 45 * 100) / 100,
+      basis: "70 \xD7 70 proxy \xB7 scaled from K-Bygg 45 \xD7 70 C24"
+    },
+    "panel:70:22": hornbach(14.95, "ytterpanel-obehandlad-22x70x4200-mm/8350902"),
+    "panel:95:22": hornbach(16.95, "ytterpanel-obehandlad-22x95x3000-mm/8350903"),
+    "panel:120:22": hornbach(20.95, "ytterpanel-obehandlad-22x120x3000-mm/8350887"),
+    "panel:145:22": hornbach(26.95, "ytterpanel-obehandlad-22x145x4200mm/8350891"),
+    "panel:170:22": hornbach(30.95, "ytterpanel-obehandlad-22x170x4200-mm/8350893"),
+    "panel:195:22": hornbach(37.95, "ytterpanel-obehandlad-22x195x4200-mm/8350894"),
+    "batten:36:25": hornbach(6.95, "lakt-25x36x3600mm-g4-0-g4-3/5116786"),
+    "batten:48:25": hornbach(8.75, "lakt-25x48x3600-mm-g4-0-g4-3/5116782"),
+    "service:70:28": hornbach(18.45, "glespanel-28x70x4200-mm/8212211")
+  };
+  function lumberPrice({ family, width, depth }) {
+    return prices[`${family}:${width}:${depth}`];
   }
 
   // js/bom-view.js
@@ -1068,7 +1091,7 @@
   var number = createNumberFormat({ maximumFractionDigits: 3 });
   var money = createNumberFormat({ minimumFractionDigits: 2, maximumFractionDigits: 2 });
   var invalidQuoteMessage = `Enter a quote from 0 to ${number.format(maxQuote)} SEK or leave the field blank. The previous quote is unchanged.`;
-  var crossSection = (item) => `${item.width} \xD7 ${item.depth}`;
+  var crossSection = (item) => item.family === "frame" ? `${item.width} \xD7 ${item.depth}` : `${item.depth} \xD7 ${item.width}`;
   function cell(row, value, className) {
     const td = row.insertCell();
     td.textContent = value;
@@ -1110,10 +1133,12 @@
     const status = $("bom-status"), priceStatus = $("bom-price-status"), total = $("bom-total");
     const body = $("bom-rows");
     const time = $("bom-catalogue-date");
+    const priceTime = $("bom-price-date");
     const roofBody = $("roof-rows");
     const roofTotal = $("roof-total");
     const roofPriceStatus = $("roof-price-status");
     time.dateTime = time.textContent = catalogueDate;
+    priceTime.dateTime = priceTime.textContent = lumberPriceDate;
     const quotes = readQuotes(priceStatus);
     const roofQuotes = readRoofQuotes(roofPriceStatus);
     let quoteError = priceStatus.textContent, roofQuoteError = roofPriceStatus.textContent;
@@ -1135,25 +1160,27 @@
       const roofFragment = document.createDocumentFragment();
       const priceFields = [];
       const roofPriceFields = [];
-      function refreshTotals(changedSku) {
+      function refreshTotals() {
         let subtotal = 0, priced = 0, unpriced = 0, unmatched = 0;
-        for (const { row, output, input, unit } of priceFields) {
+        for (const { row, output, input, unit, estimate, source, reset } of priceFields) {
           if (!row.stock) {
             unmatched += row.cuts.length;
             continue;
           }
-          const quote = quotes.get(row.stock.sku);
+          const override = quotes.get(row.stock.sku);
+          const quote = override ?? estimate;
           const amount = quote?.amount;
-          if (row.stock.sku === changedSku || !input.hasAttribute("aria-invalid")) {
+          if (!input.hasAttribute("aria-invalid")) {
             if (input !== document.activeElement) input.value = amount ?? "";
             unit.value = quote?.unit ?? "piece";
-            input.removeAttribute("aria-invalid");
           }
+          source.hidden = Boolean(override) || !estimate;
+          reset.hidden = !override || !estimate;
           if (amount == null) {
             output.textContent = "Quote needed";
             unpriced++;
           } else {
-            const factor = quote.unit === "metre" ? row.stock.length * row.count / 1e3 : row.count;
+            const factor = quote.unit === "metre" ? row.stock.length * row.boards.length / 1e3 : row.boards.length;
             const cost = Math.round(amount * factor * 100) / 100;
             output.textContent = money.format(cost);
             subtotal += cost;
@@ -1161,7 +1188,7 @@
           }
         }
         const partial = unpriced || unmatched;
-        total.textContent = `${partial ? "Quoted subtotal" : "Estimated lumber total"}: ${priced ? `${money.format(subtotal)} SEK` : "not yet priced"}${unpriced ? ` \xB7 ${unpriced} unpriced rows` : ""}${unmatched ? ` \xB7 ${unmatched} cuts without a stock match` : ""}`;
+        total.textContent = `${partial ? "Partial lumber estimate" : "Estimated lumber total"}: ${priced ? `${money.format(subtotal)} SEK` : "not yet priced"}${unpriced ? ` \xB7 ${unpriced} unpriced rows` : ""}${unmatched ? ` \xB7 ${unmatched} pieces need stock` : ""}`;
         showPriceStatus(priceStatus, priceFields, quoteError);
       }
       function refreshRoofTotals(changedId) {
@@ -1186,55 +1213,52 @@
         showPriceStatus(roofPriceStatus, roofPriceFields, roofQuoteError);
       }
       for (const row of rows) {
-        let saveQuote = function() {
+        let persistQuotes = function() {
+          quoteError = "";
+          try {
+            localStorage.setItem(storageKey, JSON.stringify([...quotes]));
+          } catch (error) {
+            console.warn("Lumber quotes could not be saved.", error);
+            quoteError = "Your quote was applied but could not be saved in this browser.";
+          }
+          refreshTotals();
+        }, saveQuote = function() {
           if (!input.validity.valid) {
             input.setAttribute("aria-invalid", "true");
             showPriceStatus(priceStatus, priceFields, quoteError);
             return;
           }
           input.removeAttribute("aria-invalid");
-          quoteError = "";
           quotes.set(row.stock.sku, { amount: input.value === "" ? null : input.valueAsNumber, unit: unit.value });
-          try {
-            localStorage.setItem(storageKey, JSON.stringify([...quotes]));
-          } catch (error) {
-            console.warn("Derome quotes could not be saved.", error);
-            quoteError = "Your quote was applied but could not be saved in this browser.";
-          }
-          refreshTotals(row.stock.sku);
+          persistQuotes();
         };
         const tr = document.createElement("tr");
         fragment.append(tr);
-        const role = document.createElement("th");
-        role.scope = "row";
-        role.textContent = row.role;
-        tr.append(role);
-        cell(tr, crossSection(row), "numeric");
-        const details = document.createElement("details");
-        const summary = document.createElement("summary");
-        summary.textContent = `${row.cuts.length} cuts`;
-        const counts = /* @__PURE__ */ new Map();
-        for (const length of row.cuts) counts.set(length, (counts.get(length) ?? 0) + 1);
-        const lengths = document.createElement("div");
-        lengths.textContent = [...counts].sort(([a], [b]) => b - a).map(([mm3, count]) => `${number.format(count)} \xD7 ${number.format(mm3)}`).join("; ");
-        details.append(summary, lengths);
-        cell(tr, "").append(details);
-        const article = cell(tr, row.product ? `${row.product.name} ${crossSection(row.product)}` : "No product");
+        const material = document.createElement("th");
+        material.scope = "row";
+        material.textContent = row.product ? `${crossSection(row.product)} ${row.product.name}` : `${crossSection(row.cuts[0])} ${row.cuts[0].family} timber`;
+        tr.append(material);
+        const ripWidths = [...new Set(row.cuts.filter((cut) => cut.width < row.product?.width).map((cut) => cut.width))].sort((a, b) => a - b);
+        if (ripWidths.length) {
+          const rip = document.createElement("div");
+          rip.textContent = `Rip stock to ${ripWidths.join(" / ")} mm`;
+          material.append(rip);
+        }
+        const length = cell(tr, "", "numeric");
         if (row.stock) {
           const link = document.createElement("a");
           link.href = row.stock.url;
-          link.textContent = row.stock.sku;
+          link.textContent = number.format(row.stock.length);
+          link.title = `Derome stock ${row.stock.sku}`;
           link.target = "_blank";
           link.rel = "noopener noreferrer";
-          article.append(document.createElement("br"), link);
+          length.append(link);
+        } else {
+          material.classList.add("bom-flag");
+          const reason = row.product ? "No listed length fits" : "Section not listed";
+          length.textContent = `${reason} \xB7 longest ${number.format(Math.max(...row.cuts.map((cut) => cut.length)))} mm`;
         }
-        const undersize = row.product && (row.product.width < row.width || row.product.depth < row.depth);
-        const ripPanel = row.family === "panel" && row.product?.width > row.width && !undersize;
-        const match = row.stock ? ripPanel ? `Rip stock to ${row.width} mm` : row.substitution ? undersize ? "Substitute \xB7 smaller dimension" : "Substitute \xB7 larger section" : "Exact section" : row.product ? "No listed length fits" : "No catalogue match";
-        cell(tr, match, !row.stock || row.substitution ? "bom-flag" : "");
-        cell(tr, row.stock ? number.format(row.stock.length) : "\u2014", "numeric");
-        cell(tr, row.count || "\u2014", "numeric");
-        cell(tr, row.stock ? number.format(row.count * row.stock.length / 1e3) : "\u2014", "numeric");
+        cell(tr, row.stock ? number.format(row.boards.length) : `${number.format(row.cuts.length)} needed`, "numeric");
         const quoteCell = cell(tr, "\u2014");
         const output = cell(tr, "\u2014", "numeric");
         if (!row.stock) {
@@ -1246,16 +1270,32 @@
         controls.className = "bom-quote";
         const input = document.createElement("input");
         Object.assign(input, { type: "number", step: "any", min: "0", max: String(maxQuote), inputMode: "decimal" });
-        input.setAttribute("aria-label", `Quoted SEK for ${row.role}, ${row.stock.sku}`);
+        input.setAttribute("aria-label", `Quoted SEK for ${crossSection(row.product)}, ${row.stock.length} mm`);
         const unit = document.createElement("select");
-        unit.setAttribute("aria-label", `Quote unit for ${row.role}, ${row.stock.sku}`);
+        unit.setAttribute("aria-label", `Quote unit for ${crossSection(row.product)}, ${row.stock.length} mm`);
         unit.add(new Option("per piece", "piece"));
         unit.add(new Option("per metre", "metre"));
         controls.append(input, unit);
-        quoteCell.append(controls);
-        priceFields.push({ row, output, input, unit });
+        const estimate = lumberPrice(row.product);
+        const source = document.createElement("a");
+        if (estimate) {
+          source.href = estimate.url;
+          source.textContent = estimate.basis;
+          source.target = "_blank";
+          source.rel = "noopener noreferrer";
+        }
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.textContent = "Use estimate";
+        quoteCell.append(controls, source, reset);
+        priceFields.push({ row, output, input, unit, estimate, source, reset });
         input.addEventListener("change", saveQuote);
         unit.addEventListener("change", saveQuote);
+        reset.addEventListener("click", () => {
+          input.removeAttribute("aria-invalid");
+          quotes.delete(row.stock.sku);
+          persistQuotes();
+        });
       }
       for (const item of roofRows) {
         const tr = document.createElement("tr");

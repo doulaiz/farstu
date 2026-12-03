@@ -6,7 +6,8 @@
 <script type="module">
 import { deromeCatalogue } from '../js/derome.js';
 import { openingFrameIssues, wallMembers, wallPosts } from '../js/framing.js';
-import { buildBom, matchLumber } from '../js/bom.js';
+import { buildBom, matchLumber, planLumber } from '../js/bom.js';
+import { lumberPrice } from '../js/lumber-prices.js';
 import { createNumberFormat } from '../js/number-format.js';
 import { openingHeadFlashing, windowSillFlashing } from '../js/windows.js';
 import { overlapInDrawing } from './projected-overlap.js';
@@ -288,9 +289,11 @@ try {
       rafterSpacing:600,roofMaterial:'standingSeam',houseBaseBoardWidth:145,houseCoverBoardWidth:120,trimWidth:95
     };
     const bom = buildBom(model);
-    const cuts = role => bom.filter(row => row.role === role).flatMap(row => row.cuts);
+    const cuts = role => bom.flatMap(row => row.cuts).filter(cut => cut.role === role).map(cut => cut.length);
     assert(cuts('Studs').length === 11+14+13 && cuts('Opening headers').sort((a,b) => a-b).join() === '990,990,1090',
       'Takeoff must count the three framed walls and include jack bearing in header lengths');
+    assert(cuts('Opening trim').length === 9 && !cuts('Service battens').length,
+      'Takeoff must include the three trimmed openings but not the removed wall service cavity');
   });
 
   await check('Window framing sweep: both bearings, upper and lower supports, and no bay over 600 mm',() => {
@@ -366,34 +369,43 @@ try {
       doc.body.textContent.includes('Saved rafter spacing was reduced'),'Legacy layout was discarded or not capped');
   });
 
-  await check('Stock matching prefers exact or equally close non-undersized lumber within the right family', () => {
+  await check('Stock matching keeps structural sections exact and allows wider boards for ripping', () => {
     const undersized = {family:'frame',width:45,depth:90};
     const oversized = {family:'frame',width:45,depth:100};
     const exact = {family:'frame',width:45,depth:95};
     const otherFamily = {...exact,family:'panel'};
     const request = {...exact};
-    assert(matchLumber(request,[undersized,otherFamily,oversized]) === oversized,
-      'An equal-distance undersized or wrong-family board won the match');
+    assert(!matchLumber(request,[undersized,otherFamily,oversized]),
+      'A different structural section or wrong-family board was matched');
     assert(matchLumber(request,[undersized,exact,oversized]) === exact,'An exact size was substituted');
     assert(matchLumber({...request,family:'service'},[otherFamily,oversized]) === undefined,
       'A missing lumber family was matched to unrelated stock');
+    const narrow = {...otherFamily,width:22}, wide = {...otherFamily,width:70};
+    assert(matchLumber({...otherFamily,width:40},[narrow,wide]) === wide,
+      'A board that cannot be ripped to the required width was selected');
   });
 
-  await check('Rafter takeoff reuses offcuts, respects kerf and retains cuts longer than available stock', () => {
-    const opening = {start:400,end:1300,bottom:900,top:1900};
-    const rafters = cut => buildBom({
-      width:645,length:cut+45,wallThickness:145,slabThickness:140,frontWallHeight:2350,rear:2350,slope:0,
-      windows:{front:opening,right:opening},offset:400,doorWidth:900,doorHeight:2100,
-      studWidth:45,studDepth:145,studSpacing:600,roofWidth:645,doorSideOverhang:0,frontOverhang:0,
-      rafterWidth:45,rafterDepth:170,rafterSpacing:600,houseBaseBoardWidth:145,houseCoverBoardWidth:120
-    }).filter(row => row.role === 'Side bearing rafters');
-    for (const [cut,length,count] of [[1497,3000,1],[1498,3000,2],[3000,3000,2],[5401,undefined,0]]) {
-      const rows = rafters(cut);
-      assert(rows.length === 1 && rows[0].cuts.join(',') === `${cut},${cut}`,
-        `${cut} mm: rafter cuts were lost or changed`);
-      assert(rows[0].stock?.length === length && rows[0].count === count,
-        `${cut} mm: wrong stock length or number of boards`);
-    }
+  await check('Shopping stock pools cuts across roles, accounts for kerf and flags unbuyable pieces', () => {
+    const frame = {family:'frame',width:45,depth:95};
+    const short = {sku:'short',length:1000}, long = {sku:'long',length:1600};
+    const catalogue = [{...frame,stock:[long,short]}];
+    const stud = {...frame,role:'Stud',length:800};
+    const plate = {...frame,role:'Plate',length:797};
+    const pooled = planLumber([stud,plate],catalogue);
+    assert(pooled.length === 1 && pooled[0].stock === long && pooled[0].boards.length === 1 &&
+      pooled[0].boards[0].includes(stud) && pooled[0].boards[0].includes(plate),
+      'Compatible cuts did not reuse one longer stock length across roles');
+    const longer = {...plate,length:1601};
+    const differentDepth = {...stud,depth:120};
+    const rows = planLumber([stud,{...plate,length:798},longer,differentDepth],catalogue);
+    assert(rows.find(row => row.stock === short)?.boards.every(board => board.length === 1) &&
+      rows.find(row => row.stock === short)?.boards.length === 2 && !rows.some(row => row.stock === long),
+      'Cuts exceeding the longer stock once kerf was added were bought as one board');
+    const unbuyable = rows.filter(row => !row.stock).flatMap(row => row.cuts);
+    assert(unbuyable.length === 2 && unbuyable.includes(longer) && unbuyable.includes(differentDepth),
+      'An overlong piece or a different-depth structural piece was silently substituted');
+    const [exact] = planLumber([{...plate,length:1600}],catalogue);
+    assert(exact.stock === long && exact.boards.length === 1,'A full-length piece was charged an unnecessary kerf');
   });
 
   await check('All four workspaces open and wall elevations share the model geometry',async () => {
@@ -655,8 +667,8 @@ try {
     edit('rafterDepth',145);
     verifyRoof(245);
     field('show-bom').click();
-    assert(field('roof-rows').textContent.includes('45 × 245 mm shown'),
-      'Materials schedule disagrees with the framing ledger');
+    assert(field('bom-rows').textContent.includes('45 × 245 Spruce C24M') &&
+      !field('roof-rows').textContent.includes('Wall ledger'), 'Ledger stock was omitted or double-counted');
     field('show-drawings').click();
     const permit = doc.querySelector('[data-sheet="A-4"] svg');
     const clip = permit.querySelector('[data-zoom-label="D1 / wall connection"]');
@@ -2042,10 +2054,10 @@ try {
       });
     }
     field('show-bom').click();
-    const claddingRows = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent.includes('cladding boards'));
-    const coverRows = () => claddingRows().filter(row => row.cells[0].textContent.startsWith('Cover'));
+    const claddingRows = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent.includes('exterior board'));
+    const coverRows = () => claddingRows().filter(row => row.cells[0].textContent.startsWith('22 × 70'));
     assert(coverRows().length && coverRows().every(row =>
-      row.cells[1].textContent === '30 \u00d7 22' && row.textContent.includes('Rip stock to 30 mm')),
+      row.textContent.includes('Rip stock to 30 mm')),
       'Porch takeoff did not use the 30 mm cover boards');
     assert(field('cladding-warning').textContent.includes('below 20 mm'),'Narrow cover did not report reduced overlap');
     const cuts = () => claddingRows().map(row => row.textContent).join('\n');
@@ -2225,8 +2237,8 @@ try {
         `Incorrect grouping in ${view}`);
     }
     field('show-bom').click();
-    assert(/\d\u202f\d{3}/.test(field('bom-rows').querySelector('details div').textContent),
-      'Cut lengths do not use space grouping');
+    assert(/\d\u202f\d{3}/.test(field('bom-rows').querySelector('a').textContent),
+      'Stock lengths do not use space grouping');
     const quote = field('bom-rows').querySelector('input');
     change(quote,1234.5);
     assert(/\d\u202f\d{3}\.\d{2} SEK/.test(field('bom-total').textContent),
@@ -2249,7 +2261,8 @@ try {
     const casings = () => [...doc.querySelectorAll(
       'polygon[data-trim="door"], polygon[data-window="front"][data-window-part="casing"], polygon[data-window="right"][data-window-part="casing"]'
     )];
-    const trimRows = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent === 'Opening trim');
+    const trimStock = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent.startsWith('22 × 145'))
+      .reduce((sum,row) => sum + Number(row.cells[1].textContent.replace(/\s/g,'')) * Number(row.cells[2].textContent),0);
     const checkBargeboards = colour => {
       const boards = [...field('drawing').querySelectorAll('polygon.roof-bargeboard-panel')];
       assert(boards.length >= 4 && boards.every(board => win.getComputedStyle(board).fill === colour),
@@ -2272,17 +2285,15 @@ try {
       }
     }
     field('show-bom').click();
-    const rows = trimRows();
-    assert(rows.length > 0 && rows.every(row => row.cells[1].textContent === '145 \u00d7 22') &&
-      rows.reduce((sum,row) => sum+Number.parseInt(row.querySelector('summary').textContent,10),0) === 9,
-      'The lumber estimate did not use the shared width for all nine trim boards');
+    const withTrim = trimStock();
+    assert(withTrim > 0,'The shared 145 mm trim stock is missing');
     field('show-designer').click();
     edit('trimWidth',0);
     doc.querySelector('[data-view="3d"]').click();
     assert(casings().length === 0,'Zero width left a door or window casing visible');
     checkBargeboards('rgb(191, 73, 55)');
     field('show-bom').click();
-    assert(trimRows().length === 0,'Zero width left trim in the lumber estimate');
+    assert(trimStock() < withTrim,'Zero width did not reduce the shared trim stock');
     field('show-designer').click();
     edit('trimWidth',145);
     let exported;
@@ -2709,35 +2720,52 @@ try {
       'A quote at the permitted upper limit was rejected');
   });
 
-  await check('Duplicate article quotes synchronize values, units and validation state',async () => {
+  await check('The shopping list quotes each stock SKU once and preserves editable retail defaults',async () => {
     await load(true);
     field('show-bom').click();
-    const groups = new Map();
-    for (const row of field('bom-rows').rows) {
-      const sku = row.querySelector('a')?.textContent;
-      if (!sku) continue;
-      if (!groups.has(sku)) groups.set(sku,[]);
-      groups.get(sku).push(row);
+    const stockRows = () => [...field('bom-rows').rows].filter(row => row.querySelector('input'));
+    const rows = stockRows();
+    const skus = rows.map(row => row.cells[1].querySelector('a').href);
+    assert(rows.length && new Set(skus).size === rows.length && !field('bom-rows').querySelector('details'),
+      'Shopping rows repeat an article or show individual cuts');
+    for (const product of deromeCatalogue) {
+      const estimate = lumberPrice(product);
+      assert(estimate?.amount > 0 && estimate.unit === 'metre' && estimate.url.startsWith('https://'),
+        `Missing default price source for ${product.width} × ${product.depth}`);
     }
-    const duplicates = [...groups.values()].find(rows => rows.length > 1);
-    assert(duplicates,'No repeated stock article was exercised');
-    change(duplicates[0].querySelector('input'),-1);
-    change(duplicates[1].querySelector('input'),25);
-    for (const row of duplicates) {
+    for (const row of rows) {
       const input = row.querySelector('input');
-      assert(input.value === '25' && !input.hasAttribute('aria-invalid'),'Synchronized quote retained a stale validation error');
+      const length = Number(row.cells[1].textContent.replace(/\s/g,''))/1000;
+      const count = Number(row.cells[2].textContent);
+      const cost = Number(row.cells[4].textContent.replace(/\s/g,''));
+      assert(input.valueAsNumber > 0 && row.querySelector('select').value === 'metre' &&
+        row.cells[3].querySelector('a:not([hidden])') && Math.abs(cost-input.valueAsNumber*length*count) <= .005001,
+        'A default estimate did not give a linked retail rate on the purchased metre quantity');
     }
-    change(duplicates[1].querySelector('select'),'metre');
-    assert(duplicates.every(row => row.querySelector('select').value === 'metre'),'Quote units did not synchronize');
-    assert(!field('bom-price-status').textContent,'Resolved quote still reports an error');
+    const input = rows[0].querySelector('input'), estimate = input.value;
+    change(input,25);
+    change(rows[0].querySelector('select'),'piece');
+    await load();
+    field('show-bom').click();
+    const restored = stockRows()[0];
+    assert(restored.querySelector('input').value === '25' && restored.querySelector('select').value === 'piece',
+      'A saved supplier quote did not override the estimate');
+    change(restored.querySelector('input'),'');
+    await load();
+    field('show-bom').click();
+    const cleared = stockRows()[0];
+    assert(cleared.querySelector('input').value === '' && cleared.cells[4].textContent === 'Quote needed',
+      'An intentionally blank quote was replaced by the retail default');
+    cleared.querySelector('button').click();
+    assert(cleared.querySelector('input').value === estimate && cleared.querySelector('select').value === 'metre',
+      'Restoring the estimate did not reset the price and quote unit');
   });
 
   await check('Unrelated invalid quote drafts and notices survive other edits, then clear when rows rebuild',async () => {
     await load(true);
     field('show-bom').click();
     const rows = [...field('bom-rows').rows].filter(row => row.querySelector('input'));
-    const first = rows[0], sku = first.querySelector('a').textContent;
-    const other = rows.find(row => row.querySelector('a').textContent !== sku);
+    const [first,other] = rows;
     const bad = first.querySelector('input');
     change(bad,-1);
     change(other.querySelector('input'),30);

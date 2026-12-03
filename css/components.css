@@ -141,7 +141,6 @@
   .bom-table .numeric { text-align:right; white-space:nowrap; }
   .bom-table .bom-flag { color:var(--error-text); font-weight:700; }
   .bom-table a { color:var(--green); }
-  .bom-table details { min-width:100px; }
   .bom-quote { display:flex; gap:4px; min-width:165px; }
   .bom-quote input { padding:5px 8px; min-width:70px; }
   .bom-quote select { font:inherit; }

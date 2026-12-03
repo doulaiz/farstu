@@ -358,27 +358,29 @@
   <main id="bom-view" class="card bom" aria-labelledby="bom-heading" hidden>
     <h2 id="bom-heading">Materials &amp; costs</h2>
     <p class="hint">Estimate lumber, roofing and drainage. Foundations, insulation and labour are excluded. Changing display layers does not change quantities.</p>
-    <p class="hint">Enter supplier quotes in SEK using the same VAT basis. Quotes save in this browser; no tax or delivery is added.</p>
+    <p class="hint">Lumber starts with Swedish retail estimates in SEK, including VAT but not delivery. Enter your own quotes to replace them. Quotes save in this browser.</p>
     <details class="parameter-group">
       <summary>How quantities and stock matches are estimated</summary>
       <p class="hint">Matches use the <a href="https://www.derome.se/handla-online/produkter/traeprodukter">Derome catalogue</a> as of <time id="bom-catalogue-date"></time>, not live stock. Verify sizes, grades and substitutions before ordering.</p>
-      <p class="hint">Cut lengths round up to whole millimetres. Estimates reuse offcuts within each material group and allow 3 mm per cut, but add no general waste allowance.</p>
+      <p class="hint">Retail price references checked <time id="bom-price-date"></time> are linked in the shopping list. They are estimates per metre, not live Derome prices. Quoted stock lengths are charged in full.</p>
+      <p class="hint">Compatible cuts share stock by section and grade, including offcuts. The estimate allows a 3 mm saw kerf and rounds cuts up to whole millimetres. It does not assume splices, reuse narrow rip offcuts, or add a general waste allowance. Source unlisted sections or lengths separately for flagged pieces.</p>
+      <p class="hint">The wall ledger, fascia, bargeboards and modeled tile battens are included here. Confirm batten sections and spacing with the roofing supplier. Transfer any previous quotes for these items to the relevant stock rows. System-dependent items such as roof sheathing and the bearing cap stay in the roofing schedule.</p>
     </details>
     <p class="status" id="bom-status" role="status"></p>
     <p class="status" id="bom-price-status" role="status"></p>
-    <div class="bom-scroll" role="region" aria-label="Scrollable lumber spreadsheet" tabindex="0">
+    <div class="bom-scroll" role="region" aria-label="Scrollable lumber shopping list" tabindex="0">
       <table class="bom-table">
-        <caption>Estimated lumber takeoff and Derome stock matches</caption>
+        <caption>Lumber shopping list</caption>
         <thead>
           <tr>
-            <th scope="col">Material</th><th scope="col">Needed (mm)</th><th scope="col">Cut list (qty × mm)</th>
-            <th scope="col">Derome article</th><th scope="col">Match</th><th scope="col">Stock (mm)</th>
-            <th scope="col">Buy (pcs)</th><th scope="col">Buy (m)</th><th scope="col">Quote (SEK)</th><th scope="col">Line cost (SEK)</th>
+            <th scope="col">Stock section (mm)</th><th scope="col">Length (mm)</th><th scope="col">Buy (pcs)</th>
+            <th scope="col">Quote (SEK)</th><th scope="col">Line cost (SEK)</th>
           </tr>
         </thead>
         <tbody id="bom-rows"></tbody>
       </table>
     </div>
+    <p id="bom-total" class="bom-total" role="status"></p>
     <h3>Roofing &amp; drainage schedule</h3>
     <p class="hint">Planning quantities include estimated laps or cuts where noted. Enter supplier quotes for the displayed unit; these rows are not Derome stock matches and do not establish compliance or structural suitability.</p>
     <p class="status" id="roof-price-status" role="status"></p>
@@ -393,7 +395,6 @@
         </table>
     </div>
     <p class="bom-total" id="roof-total" aria-live="polite"></p>
-    <p id="bom-total" class="bom-total" role="status"></p>
     <details class="parameter-group">
       <summary>Window installation items to quote separately</summary>
       <ul>

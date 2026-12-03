@@ -170,8 +170,7 @@ export function roofPitchGuidance(material, pitch) {
 }
 
 export function buildRoofSchedule(model) {
-  const { roofWidth: widthWithOverhang, frontOverhang, slope, pitch, roofMaterial,
-    doorSideOverhang, rafterWidth, rafterSpacing, tileLength } = model;
+  const { roofWidth: widthWithOverhang, frontOverhang, slope, pitch, roofMaterial } = model;
   const slopedRun = roofRun(model) * Math.hypot(1, slope);
   const area = widthWithOverhang * slopedRun / 1e6;
   const edgeLength = widthWithOverhang / 1000;
@@ -190,22 +189,11 @@ export function buildRoofSchedule(model) {
     { id: 'roof-deck', role: 'Solid roof deck / sheathing', quantity: area * 1.05, unit: 'm²', basis: 'Net roof area plus 5\u00a0% cuts' },
     { id: `underlayment-${roofMaterial}-${lowPitchMetal ? 'low-pitch-sealed' : sealedTiles ? 'sealed' : 'standard'}`,
       role: underlayment, quantity: area * 1.1, unit: 'm²', basis: 'Continuous secondary water barrier' },
-    { id: 'roof-ledger', role: 'Wall ledger (bärlina)', quantity: edgeLength, unit: 'm',
-      basis: `${roofLedgerDepth} × ${roofLedgerSection(model).height} mm shown; verify section, backing and fixings` },
     { id: 'front-bearing-cap', role: 'Bevelled front bearing cap', quantity: model.width/1000, unit: 'm',
       basis: 'Continuous bearing over the front wall framing; specify section and fixings separately' },
     { id: 'roof-fasteners', role: 'Roofing fasteners, closures & seals', quantity: 1, unit: 'allowance', basis: 'System-specific; verify with supplier' },
-    { id: 'eave-fascia', role: 'Eave fascia board (takfotsbräda)', quantity: edgeLength, unit: 'm',
-      basis: `${fascia.thickness} × ${fascia.depth} mm shown across the front eave; verify sizing and gutter fixings` },
     { id: 'eave-soffit', role: 'Vented eaves soffit / rafter-tail protection', quantity: widthWithOverhang * frontOverhang / 1e6, unit: 'm²', basis: 'Front overhang area; coordinate ventilation with the roof system' },
-    { id: 'bargeboards-145', role: `Lower bargeboards, ${bargeboard.thickness} × ${bargeboard.lower} mm`, quantity: vergeLength, unit: 'm', basis: 'Both sloping roof edges' },
-    { id: 'bargeboards-120', role: `Upper bargeboards, ${bargeboard.thickness} × ${bargeboard.upper} mm`, quantity: vergeLength, unit: 'm', basis: 'Overlaps the lower board on both verges' },
     ...(roofMaterial === 'tiles' ? [
-      { id: 'roof-counter-battens', role: 'Counter-battens (ströläkt)',
-        quantity: roofFrame(model).rafters.length*slopedRun/1000,
-        unit: 'm', basis: 'One downslope run per rafter line' },
-      { id: 'roof-tile-battens', role: 'Tile battens (bärläkt)', quantity: Math.ceil(slopedRun/tileLength)*edgeLength,
-        unit: 'm', basis: 'Model tile gauge; confirm eave and high-side spacing with the roofing supplier' },
       { id: 'verge-cap', role: 'Timber verge cap', quantity: vergeLength, unit: 'm', basis: 'Both verges; dimensions to be verified' },
       { id: 'verge-fillet', role: 'Verge support fillet', quantity: vergeLength, unit: 'm', basis: 'Both verges; dimensions and fixing to be verified' },
       { id: 'verge-underflashing', role: 'Verge underflashing / underlay upstand', quantity: vergeLength, unit: 'm', basis: 'Allowance; confirm the selected roof system' }
