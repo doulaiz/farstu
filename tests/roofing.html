@@ -242,11 +242,12 @@ try {
       gutter.isPointInFill(new frame.contentWindow.DOMPoint(tipX,tipY)),
       'The flashing did not turn downward into the gutter opening');
     assert(trough.length > 4,'The gutter was not modeled as a half-round profile');
-    const outlet = doc().querySelector('line.downspout');
-    assert(outlet,'Missing downspout at the gutter outlet');
+    close((outerX-rimX)/scale,125);
     const [outletX,outletY] = trough.reduce((lowest,point) => point[1]>lowest[1] ? point : lowest);
-    close(Number(outlet.getAttribute('x1')),outletX);
-    close(Number(outlet.getAttribute('y1')),outletY);
+    const rim = [...doc().querySelectorAll('polygon.downspout[data-pipe-segment="1"]')]
+      .flatMap(polygonPoints).filter(([,y])=>Math.abs(y-outletY)<1e-8).map(([x])=>x);
+    close((Math.max(...rim)-Math.min(...rim))/scale,87);
+    close((Math.max(...rim)+Math.min(...rim))/2,outletX);
   }
   passed.push('Both coverings drain over a solid fascia and into a half-round gutter');
   edit('roof-material','tiles','change');

@@ -84,13 +84,14 @@ export function roofLedgerSection({slope,rafterDepth}) {
   return {height,top,bottom:top-height,overshoot:Math.max(0,endHeight-height)};
 }
 export const fascia = { thickness:22, depth:195 };
+export const drainage = {gutterWidth:125, pipeDiameter:87};
 
 // Coordinates relative to the front rafter end and the covering plane at the eave.
 export function roofEaveProfile(model) {
   const {deck,underlay,covering} = roofAssembly(model);
   const fasciaTop = deck-covering;
   const rim = fasciaTop-30;
-  const radius = 62.5;
+  const radius = drainage.gutterWidth/2;
   const centre = fascia.thickness+radius;
   const gutter = Array.from({length:9},(_,i) => {
     const angle = Math.PI*i/8;
@@ -212,8 +213,8 @@ export function buildRoofSchedule(model) {
     { id: 'verge-flashing', role: 'Metal verge flashing', quantity: vergeLength, unit: 'm', basis: roofMaterial === 'tiles' ? 'Cap flashing on both verges' : 'Both sloping roof edges' },
     { id: 'eave-flashing', role: 'Metal eave drip flashing', quantity: edgeLength, unit: 'm', basis: 'Directs water into the gutter' },
     { id: 'wall-abutment', role: 'Standing flashing (ståndskiva) at house wall', quantity: edgeLength, unit: 'm', basis: 'Tie into the wall drainage layer behind the cladding; verify upstand, ends and laps' },
-    { id: 'gutter', role: 'Half-round gutter', quantity: edgeLength, unit: 'm', basis: 'Front eave' },
-    { id: 'downpipe', role: 'Downpipe and outlet', quantity: 1, unit: 'set', basis: 'One outlet at the right-hand end' },
+    { id: 'gutter', role: 'Half-round gutter', quantity: edgeLength, unit: 'm', basis: `${drainage.gutterWidth} mm wide at the front eave` },
+    { id: 'downpipe', role: 'Downpipe and outlet', quantity: 1, unit: 'set', basis: `${drainage.pipeDiameter} mm diameter with a ${drainage.gutterWidth}/${drainage.pipeDiameter} outlet at the right-hand end` },
     { id: 'fascia-fasteners', role: 'Corrosion-resistant trim fixings', quantity: 1, unit: 'allowance', basis: 'For fascia, bargeboards and flashings' }
   ];
 }

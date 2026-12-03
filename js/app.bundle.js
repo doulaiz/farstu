@@ -412,11 +412,12 @@
     return { height, top, bottom: top - height, overshoot: Math.max(0, endHeight - height) };
   }
   var fascia = { thickness: 22, depth: 195 };
+  var drainage = { gutterWidth: 125, pipeDiameter: 87 };
   function roofEaveProfile(model) {
     const { deck, underlay, covering } = roofAssembly(model);
     const fasciaTop = deck - covering;
     const rim = fasciaTop - 30;
-    const radius = 62.5;
+    const radius = drainage.gutterWidth / 2;
     const centre2 = fascia.thickness + radius;
     const gutter = Array.from({ length: 9 }, (_, i) => {
       const angle = Math.PI * i / 8;
@@ -573,8 +574,8 @@
       { id: "verge-flashing", role: "Metal verge flashing", quantity: vergeLength, unit: "m", basis: roofMaterial === "tiles" ? "Cap flashing on both verges" : "Both sloping roof edges" },
       { id: "eave-flashing", role: "Metal eave drip flashing", quantity: edgeLength, unit: "m", basis: "Directs water into the gutter" },
       { id: "wall-abutment", role: "Standing flashing (st\xE5ndskiva) at house wall", quantity: edgeLength, unit: "m", basis: "Tie into the wall drainage layer behind the cladding; verify upstand, ends and laps" },
-      { id: "gutter", role: "Half-round gutter", quantity: edgeLength, unit: "m", basis: "Front eave" },
-      { id: "downpipe", role: "Downpipe and outlet", quantity: 1, unit: "set", basis: "One outlet at the right-hand end" },
+      { id: "gutter", role: "Half-round gutter", quantity: edgeLength, unit: "m", basis: `${drainage.gutterWidth} mm wide at the front eave` },
+      { id: "downpipe", role: "Downpipe and outlet", quantity: 1, unit: "set", basis: `${drainage.pipeDiameter} mm diameter with a ${drainage.gutterWidth}/${drainage.pipeDiameter} outlet at the right-hand end` },
       { id: "fascia-fasteners", role: "Corrosion-resistant trim fixings", quantity: 1, unit: "allowance", basis: "For fascia, bargeboards and flashings" }
     ];
   }
@@ -3931,17 +3932,33 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       function drawDownspout() {
         if (behindHouse) return;
         const [, y, bottom] = eavePoint(W, eaveProfile.outlet);
-        const elbow = Math.max(0, bottom - 200);
-        const points = [
-          [W, y, bottom],
-          [W, y, elbow],
-          [W, L + 35, Math.max(0, elbow - 90)],
-          [W, L + 35, 35],
-          [W, L + 85, 15]
-        ];
-        for (const cls of ["downspout-outline", "downspout"]) {
-          for (let i = 1; i < points.length; i++) line(points[i - 1], points[i], cls);
+        const r = drainage.pipeDiameter / 2, x = Math.min(W, roofRight - r);
+        const wallY = L + r + 15, angles = 12;
+        const foot = Math.min(35, bottom - 30), drop = bottom - foot;
+        const elbow = bottom - Math.min(200, drop / 3);
+        const path = [[y, bottom], [y, elbow], [wallY, elbow - Math.min(90, drop / 3)], [wallY, foot], [wallY + 85, foot - 30]];
+        const normals = path.slice(1).map(([v, z], i) => Math.atan2(v - path[i][0], path[i][1] - z));
+        const rings = path.map(([v, z], i) => {
+          const a = normals[Math.max(0, i - 1)], b = normals[Math.min(i, normals.length - 1)];
+          const turn = Math.atan2(Math.sin(b - a), Math.cos(b - a)), mid = a + turn / 2;
+          return Array.from({ length: angles }, (_, j) => {
+            const angle = j * 2 * Math.PI / angles, offset2 = r * Math.sin(angle) / Math.cos(turn / 2);
+            return [x + r * Math.cos(angle), v + offset2 * Math.cos(mid), z + offset2 * Math.sin(mid)];
+          });
+        });
+        for (let i = 1; i < rings.length; i++) for (let j = 0; j < angles; j++) {
+          const k = (j + 1) % angles;
+          const shade = Math.round(218 + 24 * Math.cos((j + 0.5) * 2 * Math.PI / angles));
+          const points = [rings[i - 1][j], rings[i - 1][k], rings[i][k], rings[i][j]];
+          const eye = iso ? camera : front ? [0, 1, 0] : [side === "left" ? -1 : 1, 0, 0];
+          const normal = plane(points);
+          if (normal && dot2(normal, eye) < -epsilon2) face(
+            points,
+            `rgb(${shade},${shade},${shade})`,
+            { class: "downspout", "data-pipe-segment": i }
+          );
         }
+        face(rings.at(-1), "#667073", { class: "downspout" });
       }
       function drawGutter() {
         const { gutter } = eaveProfile;

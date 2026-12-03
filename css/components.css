@@ -44,9 +44,7 @@
   .roof-bargeboard-secondary { stroke-width:2.1; }
   .eave-gutter:not(.eave-gutter-end) { stroke:#697677; stroke-width:.45; }
   .roof-underlayment-edge { stroke:#51473d; stroke-width:1.7; stroke-dasharray:5 2; }
-  .downspout, .downspout-outline { stroke-linecap:round; }
-  .downspout { stroke:#fff; stroke-width:3.4; }
-  .downspout-outline { stroke:#626c6e; stroke-width:5.1; }
+  .downspout { stroke:none; }
   .pier { stroke:#5d5a78; }
   .ground-plane, .roof-ground-projection { stroke:none; }
   .ground-plane { filter:blur(3px); }

@@ -11,7 +11,7 @@ import { createWorkspaceTabs } from './workspace-tabs.js';
 import { trackTouchGestures } from './touch-gestures.js';
 import { claddingLayout, clippedHeight, counterBattenSpans, openingFrameIssues, recommendedCladdingOverlap, sideFrameEnd, wallCore, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowProfile, windowSillFlashing } from './windows.js';
-import { bargeboard, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
+import { bargeboard, drainage, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
 
@@ -1064,12 +1064,31 @@ export function initDesigner() {
     function drawDownspout() {
       if (behindHouse) return;
       const [,y,bottom] = eavePoint(W,eaveProfile.outlet);
-      const elbow = Math.max(0,bottom-200);
-      const points = [[W,y,bottom],[W,y,elbow],
-        [W,L+35,Math.max(0,elbow-90)],[W,L+35,35],[W,L+85,15]];
-      for (const cls of ['downspout-outline','downspout']) {
-        for (let i=1;i<points.length;i++) line(points[i-1],points[i],cls);
+      const r = drainage.pipeDiameter/2, x = Math.min(W,roofRight-r);
+      const wallY = L+r+15, angles = 12;
+      const foot = Math.min(35,bottom-30), drop = bottom-foot;
+      const elbow = bottom-Math.min(200,drop/3);
+      const path = [[y,bottom],[y,elbow],[wallY,elbow-Math.min(90,drop/3)],[wallY,foot],[wallY+85,foot-30]];
+      // Bisect each bend so adjacent tube segments share a single mitred ring.
+      const normals = path.slice(1).map(([v,z],i) => Math.atan2(v-path[i][0],path[i][1]-z));
+      const rings = path.map(([v,z],i) => {
+        const a = normals[Math.max(0,i-1)], b = normals[Math.min(i,normals.length-1)];
+        const turn = Math.atan2(Math.sin(b-a),Math.cos(b-a)), mid = a+turn/2;
+        return Array.from({length:angles},(_,j) => {
+          const angle = j*2*Math.PI/angles, offset = r*Math.sin(angle)/Math.cos(turn/2);
+          return [x+r*Math.cos(angle),v+offset*Math.cos(mid),z+offset*Math.sin(mid)];
+        });
+      });
+      for (let i=1;i<rings.length;i++) for (let j=0;j<angles;j++) {
+        const k=(j+1)%angles;
+        const shade=Math.round(218+24*Math.cos((j+.5)*2*Math.PI/angles));
+        const points=[rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j]];
+        const eye=iso ? camera : front ? [0,1,0] : [side==='left' ? -1 : 1,0,0];
+        const normal=plane(points);
+        if (normal && dot(normal,eye)<-epsilon) face(points,`rgb(${shade},${shade},${shade})`,
+          {class:'downspout','data-pipe-segment':i});
       }
+      face(rings.at(-1),'#667073',{class:'downspout'});
     }
 
     function drawGutter() {

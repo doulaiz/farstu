@@ -1264,7 +1264,8 @@ try {
     }
     for (const view of ['front','left','right']) {
       doc.querySelector(`[data-view="${view}"]`).click();
-      assert(downspout() === 8,`Downspout disappeared from ${view} elevation`);
+      assert([1,2,3,4].every(i=>svg.querySelector(`.downspout[data-pipe-segment="${i}"]`)),
+        `Downspout section missing from ${view} elevation`);
     }
   });
 
@@ -1426,8 +1427,7 @@ try {
         const {roofs,pipe} = scene();
         let overlaps = 0;
         for (const roof of roofs) for (const segment of pipe) {
-          const [x1,y1,x2,y2] = ['x1','y1','x2','y2'].map(key => Number(segment.getAttribute(key)));
-          if (![.1,.25,.5,.75,.9].some(t => roof.isPointInFill(new win.DOMPoint(x1+(x2-x1)*t,y1+(y2-y1)*t)))) continue;
+          if (!overlapInDrawing(roof,segment)) continue;
           overlaps++;
           assert(precedes(segment,roof) === above,'The pipe and roof were painted in the wrong depth order');
         }
