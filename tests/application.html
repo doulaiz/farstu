@@ -120,14 +120,12 @@ try {
       width.getAttribute('aria-describedby').includes('numeric-limit-feedback') &&
       field('status').textContent.includes('Showing the last valid drawing') && field('area').textContent === area,
       'The maximum or unchanged drawing was not explained');
-    draft(width,3600);
-    assert(!feedback(),'The roof limit appeared before the slab edit settled');
-    width.blur();
-    assert(feedback().includes('Increase roof width to at least') &&
-      feedback().replace(/\s/g,'').includes(`${field('roofWidth').min}mm`),
-      'The slab edit did not identify the minimum roof width needed');
-    edit('roofWidth',field('roofWidth').min);
-    assert(field('area').textContent !== area && !feedback(),'The drawing did not recover after resizing the roof');
+    const overhangs = ['doorSideOverhang','rightOverhang'].map(key => field(key).value);
+    edit('width',3600);
+    assert(field('area').textContent !== area && !feedback() &&
+      ['doorSideOverhang','rightOverhang'].every((key,i) => field(key).value === overhangs[i]) &&
+      field('roof-layout-guidance').textContent.includes('3\u202f960 mm'),
+      'Changing the slab must resize the roof without changing either overhang');
 
     field('show-bom').click();
     const quote = field('roof-rows').querySelector('input[type="number"]');
@@ -494,7 +492,7 @@ try {
     const verifyRoof = expectedLedgerHeight => {
       const [plan, section] = roof();
       assert(roof().length === 2, 'Expected a roof plan and side section');
-      const width = value('roofWidth'), timber = value('rafterWidth');
+      const width = value('width')+value('doorSideOverhang')+value('rightOverhang'), timber = value('rafterWidth');
       const run = value('length') + value('frontOverhang') -
         (value('houseBaseHeight') > 0 ? value('houseBaseRecession') : 0);
       const slope = Math.tan(value('pitch') * Math.PI / 180);
@@ -548,7 +546,7 @@ try {
       field('image-zoom-visual').querySelector('[data-member="roof-ledger"]'), 'Roof plan did not enlarge with the ledger');
     field('image-zoom-close').click();
     edit('rafterSpacing',300);
-    edit('roofWidth',value('roofWidth') + 75);
+    edit('rightOverhang',value('rightOverhang') + 75);
     edit('houseBaseRecession',value('houseBaseRecession') + 40);
     edit('pitch',value('pitch') + 2);
     assert(verifyRoof(195) > initialCount, 'Reduced spacing did not add rafters');
@@ -578,8 +576,8 @@ try {
       'Permit detail did not show and flag the rafter projection');
     field('show-construction').click();
     const [lastPlan] = roof();
-    field('roofWidth').value = '';
-    field('roofWidth').dispatchEvent(new win.Event('input',{bubbles:true}));
+    field('rightOverhang').value = '';
+    field('rightOverhang').dispatchEvent(new win.Event('input',{bubbles:true}));
     assert(roof()[0] === lastPlan && field('construction-status').textContent.includes('last valid'),
       'Invalid roof inputs did not preserve the last valid framing');
   });
@@ -626,20 +624,20 @@ try {
       }
     };
     const cases = [
-      ['compact, low pitch', {width:1200,length:1600,pitch:6,roofWidth:1289,doorSideOverhang:20,
+      ['compact, low pitch', {width:1200,length:1600,pitch:6,rightOverhang:69,doorSideOverhang:20,
         frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:250,offset:180,rafterSpacing:600}],
-      ['short overhang on both sides', {width:1200,length:1601,pitch:6.25,roofWidth:1290,doorSideOverhang:30,
+      ['short overhang on both sides', {width:1200,length:1601,pitch:6.25,rightOverhang:60,doorSideOverhang:30,
         frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:251,offset:180,rafterSpacing:599}],
-      ['odd spans and asymmetric overhangs', {width:2801,length:2333,pitch:14.5,roofWidth:3281,
+      ['odd spans and asymmetric overhangs', {width:2801,length:2333,pitch:14.5,rightOverhang:353,
         doorSideOverhang:127,studSpacing:437,rafterSpacing:487,offset:601,frontLeft:993,rightLeft:480}],
-      ['tiled roof without a recessed base', {width:3303,length:3001,pitch:22,roofWidth:3900,
+      ['tiled roof without a recessed base', {width:3303,length:3001,pitch:22,rightOverhang:280,
         houseBaseHeight:0,doorSideOverhang:317,studSpacing:300,rafterSpacing:300,frontLeft:400,rightLeft:905},'tiles'],
-      ['maximum span and pitch with 70 mm framing', {width:6000,length:6000,pitch:60,roofWidth:7857,
+      ['maximum span and pitch with 70 mm framing', {width:6000,length:6000,pitch:60,rightOverhang:944,
         doorSideOverhang:913,studWidth:70,rafterWidth:70,studSpacing:300,rafterSpacing:591,
         offset:1800,frontLeft:1200,rightLeft:2300}],
       ...[6,60].flatMap(pitch => [0,1000].map(left => [
         `${pitch}° with a ${left ? 'left' : 'right'}-only 1000 mm overhang`,
-        {width:2800,length:2200,pitch,roofWidth:3800,doorSideOverhang:left,wallThickness:120,studDepth:120,
+        {width:2800,length:2200,pitch,rightOverhang:1000-left,doorSideOverhang:left,wallThickness:120,studDepth:120,
           frontOverhang:0,rafterSpacing:600}
       ]))
     ];
@@ -665,7 +663,7 @@ try {
         value('rightWidth'),value('rightBottom'),value('rightBottom')+value('rightHeight'));
 
       const plan = field('construction-drawings').querySelector('.construction-roof svg');
-      const width = value('roofWidth'), timber = value('rafterWidth'), spacing = value('rafterSpacing');
+      const width = value('width')+value('doorSideOverhang')+value('rightOverhang'), timber = value('rafterWidth'), spacing = value('rafterSpacing');
       const ledger = plan.querySelector('[data-member="roof-ledger"]').getBBox();
       const scale = ledger.width/width;
       const actual = [...plan.querySelectorAll('rect[data-member="rafter"]')].map(rect => {
@@ -809,7 +807,7 @@ try {
       brightness(flashingFill) > brightness(upstand.stroke)+25,
       'The standing flashing and metal apron must share a reddish finish with a darker outline');
     const scale = (facade.right-facade.left)/number('houseWallWidth');
-    near((flashing.right-flashing.left)/scale,number('roofWidth'),'Flashing width');
+    near((flashing.right-flashing.left)/scale,number('width')+number('doorSideOverhang')+number('rightOverhang'),'Flashing width');
     near((slab.left-flashing.left)/scale,number('doorSideOverhang'),'Flashing position');
     near((flashing.bottom-flashing.top)/scale,number('flashingHeight'),'Flashing height');
     near((slab.top-flashing.bottom)/scale,bottom,'Flashing base height');
@@ -842,6 +840,7 @@ try {
     edit('houseUpperOffset',3244);
     edit('houseUpperSill',gap+20);
     assert(!warning(),'Metal flashing warned despite a vertical gap');
+    edit('rightOverhang',320);
     change(field('roof-material'),'tiles');
     assert(warning(),'Tile profile rise did not update the flashing collision');
     edit('flashingHeight',50);
@@ -1190,7 +1189,7 @@ try {
     const houseA = Number(field('houseWallLeft').value)-Number(field('slabOriginOffset').value);
     const houseB = houseA+Number(field('houseWallWidth').value);
     const width = Number(field('width').value);
-    const roofLeft = -Number(field('doorSideOverhang').value), roofRight = roofLeft+Number(field('roofWidth').value);
+    const roofLeft = -Number(field('doorSideOverhang').value), roofRight = width+Number(field('rightOverhang').value);
     assert(houseA < roofLeft-1000 && houseB > roofRight+1000,'Test house does not extend beyond the roof');
 
     doc.querySelector('[data-view="plan"]').click();
@@ -1306,6 +1305,7 @@ try {
       }));
     };
     for (const material of ['standingSeam','tiles']) {
+      if (material === 'tiles') edit('rightOverhang',320);
       change(field('roof-material'),material);
       for (const [outward,back,count] of [['ArrowRight','ArrowLeft',6],['ArrowLeft','ArrowRight',16]]) {
         orbit(outward,count-1);
@@ -1511,6 +1511,7 @@ try {
     const precedes = (a,b) => Boolean(a.compareDocumentPosition(b) & win.Node.DOCUMENT_POSITION_FOLLOWING);
     orbit('ArrowRight',5);
     for (const material of ['standingSeam','tiles']) {
+      if (material === 'tiles') edit('rightOverhang',320);
       change(field('roof-material'),material);
       const checkDepth = above => {
         const {roofs,pipe} = scene();
@@ -1936,7 +1937,6 @@ try {
     edit('houseBaseBoardWidth',195);
     edit('frontLeft',0);
     edit('width',2000);
-    edit('roofWidth',2300);
     edit('width',1534);
     const tightGap = checkBoards(elevationBoards('front',1534),1534,195,30,.1);
     assert(tightGap > 10 && field('cladding-warning').textContent.includes('porch front'),
@@ -2718,7 +2718,6 @@ try {
     form.requestSubmit();
     assert(!field('permit-dialog').open && sheet('A-1').textContent.includes('Vägen <1> & 2') &&
       sheet('A-1').textContent.includes('Inget medgivande ingår'), 'Save did not update site graphics and title');
-    field('roofWidth').value = '3300';
     edit('width', 3000);
     edit('length', 5100);
     const siteNotes = sheet('A-1').textContent;
@@ -2773,6 +2772,7 @@ try {
     };
     verify(Number(field('flashingHeight').value));
     field('show-designer').click();
+    edit('rightOverhang',320);
     change(field('roof-material'),'tiles');
     edit('pitch',28);
     edit('flashingHeight',360);

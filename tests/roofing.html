@@ -180,6 +180,8 @@ try {
   await load();
   const doc = () => frame.contentDocument;
   const field = id => doc().getElementById(id);
+  const totalWidth = () => ['width','doorSideOverhang','rightOverhang'].reduce((sum,key) => sum+Number(field(key).value),0);
+  const setTotal = total => edit('rightOverhang',total-Number(field('width').value)-Number(field('doorSideOverhang').value));
   const setRoofPreset = mode => doc().querySelector(`button[data-roof-preset="${mode}"]`).click();
   const edit = (id,value,event='input') => {
     field(id).value = String(value);
@@ -204,17 +206,20 @@ try {
   close(levels('.ceiling-lining')[0],levels('.ceiling-batten')[1]);
   assert(field('wall-layers').querySelector('[data-roof-layer="battens"]').disabled &&
     !doc().querySelector('.roof-counter-batten, .roof-tile-batten'),'Metal roof rendered tile battens');
+  setTotal(3300);
   edit('roof-material','tiles','change');
   assert(doc().querySelector('.roof-counter-batten') && doc().querySelector('.roof-tile-batten'),
     'Tile roof did not render both batten directions');
   edit('roof-material','standingSeam','change');
-  edit('roofWidth',3160);
+  setTotal(3160);
   passed.push('Heated roof leaves a real ventilation gap and adds battens only for tiles');
-  close(Number(field('roofWidth').value),3160);
+  close(totalWidth(),3160);
   edit('doorSideOverhang',300);
   valid();
-  close(Number(field('roofWidth').value),3160);
-  assert(field('roof-layout-guidance').textContent.includes('Opposite (right) overhang: 60 mm'),'Wrong opposite overhang');
+  close(Number(field('rightOverhang').value),180);
+  close(totalWidth(),3280);
+  assert(field('roof-layout-guidance').textContent.includes('3\u202f280 mm'),'Wrong derived total width');
+  setTotal(3300);
   doc().querySelector('[data-view="left"]').click();
   assert(doc().querySelectorAll('.roof-bargeboard-panel:not(.lumber-return)').length === 4 &&
     doc().querySelectorAll('.roof-verge-flashing').length === 6,
@@ -303,9 +308,8 @@ try {
     'Schematic tile verge detail or its limitation is missing');
   doc().querySelector('[data-view="front"]').click();
   close(Number(field('width').value),2800);
-  close(Number(field('roofWidth').value),3300);
+  close(totalWidth(),3300);
   close(Number(field('doorSideOverhang').value),300);
-  close(Number(field('roofWidth').step),300);
   assert(field('tile-layout-guidance').textContent.includes('30 mm side overlap'), 'Missing overlap');
   for (const [width,overhang,total,tile] of [
     [2801,180,3300,300],[2999,0,3000,300],[2801,1000,3900,300],
@@ -314,38 +318,38 @@ try {
     edit('roof-material','standingSeam','change');
     edit('doorSideOverhang',overhang);
     edit('width',width);
-    edit('roofWidth',total);
+    setTotal(total);
     edit('tileWidth',tile);
     edit('roof-material','tiles','change');
     valid();
-    close(Number(field('roofWidth').value),total);
+    close(totalWidth(),total);
     close(Number(field('doorSideOverhang').value),overhang);
     close(Number(field('width').value),width);
     const facets = tile === 300 ? 16 : 8;
     close(doc().querySelectorAll('.tile-profile').length,total/tile*facets);
-    field('roofWidth').stepUp();
-    field('roofWidth').dispatchEvent(new frame.contentWindow.Event('input',{bubbles:true}));
+    const right = total-width-overhang;
+    const alternative = right+tile <= 1000 ? right+tile : right-tile;
+    edit('rightOverhang',alternative);
     valid();
-    const stepped = Math.min(total+tile,Number(field('roofWidth').max));
-    close(Number(field('roofWidth').value),stepped);
-    field('roofWidth').stepDown();
-    field('roofWidth').dispatchEvent(new frame.contentWindow.Event('input',{bubbles:true}));
-    valid();
-    close(Number(field('roofWidth').value),stepped-tile);
-    edit('roofWidth',total);
+    close(doc().querySelectorAll('.tile-profile').length,(width+overhang+alternative)/tile*facets);
+    setTotal(total);
   }
   edit('tileWidth',300);
+  assert(field('status').textContent.includes('columns: 200, 500, 800 mm.') &&
+    Number(field('rightOverhang').value) === 1000 && Number(field('doorSideOverhang').value) === 1000,
+    'Changing tile size must list compatible offsets without changing either overhang');
+  edit('rightOverhang',800);
   valid();
-  close(Number(field('roofWidth').value),4800);
+  close(totalWidth(),4800);
   close(Number(field('doorSideOverhang').value),1000);
   edit('roof-material','standingSeam','change');
   edit('doorSideOverhang',180);
   edit('width',2801);
-  edit('roofWidth',3250);
+  setTotal(3250);
   edit('tileWidth',250);
   edit('roof-material','tiles','change');
   valid();
-  passed.push('Independent door-side offset, tile-stepped roof width and whole drawn tile columns');
+  passed.push('Independent side overhangs, compatible offsets and whole drawn tile columns');
 
   for (const [pitch,max] of [[14,320],[17.99,320],[18,340],[21.99,340],[22,375]]) {
     close(tileGaugeLimit(pitch),max);
@@ -367,21 +371,21 @@ try {
   }
   edit('doorSideOverhang',180);
   valid();
-  for (const invalid of ['',3001,2750,4000]) {
-    edit('roofWidth',invalid);
-    assert(field('roofWidth').getAttribute('aria-invalid') === 'true','Invalid roof width accepted');
+  for (const invalid of ['',-1,1001,270]) {
+    edit('rightOverhang',invalid);
+    assert(field('rightOverhang').getAttribute('aria-invalid') === 'true','Invalid right overhang accepted');
   }
-  edit('roofWidth',3250);
+  setTotal(3250);
   valid();
   edit('doorSideOverhang',500);
-  assert(field('roofWidth').getAttribute('aria-invalid') === 'true','Roof not covering the slab was accepted');
+  assert(field('status').textContent.includes('Right side overhangs that fit whole tile columns'),
+    'An incomplete tile column was accepted when editing the left overhang');
   edit('doorSideOverhang',180);
   valid();
   edit('roof-material','standingSeam','change');
-  edit('roofWidth',3251);
+  setTotal(3251);
   valid();
-  close(Number(field('roofWidth').value),3251);
-  close(Number(field('roofWidth').step),1);
+  close(totalWidth(),3251);
   assert(field('tile-layout-guidance').hidden,'Tile guidance shown for metal');
   passed.push('Pitch limits, invalid widths and overhangs, slab coverage and 1 mm metal steps');
 
@@ -413,6 +417,7 @@ try {
   assert(field('pitch').getAttribute('aria-invalid') === 'true','Metal was accepted below 6°');
   edit('pitch',13.99);
   valid();
+  setTotal(3250);
   edit('roof-material','tiles','change');
   assert(field('pitch').getAttribute('aria-invalid') === 'true' && !drawing.querySelector('.tile-profile'),
     'Tiles were accepted below 14° or replaced the last valid preview');
@@ -421,7 +426,7 @@ try {
   assert(drawing.querySelector('.tile-profile') && drawing.querySelector('.roof-tile-batten'),
     'Tiles were not available at 14°');
   edit('roof-material','standingSeam','change');
-  edit('roofWidth',3251);
+  setTotal(3251);
   passed.push('Low-pitch limits agree in the preview, materials schedule and drawings');
 
   doc().querySelector('[data-view="front"]').click();
@@ -430,6 +435,7 @@ try {
   edit('roof-material','tiles','change');
   for (const [width,pitch] of [[250,20],[300,14]]) {
     edit('tileWidth',width);
+    setTotal(width === 250 ? 3250 : 3300);
     edit('pitch',pitch);
     valid();
     const profiles = [...drawing.querySelectorAll('.tile-profile')].map(polygonPoints);
@@ -455,8 +461,15 @@ try {
   const saved = JSON.parse(localStorage.getItem(key));
   await load();
   valid();
-  assert(field('roofWidth').value === saved.fields.roofWidth,'Saved width did not round-trip');
+  assert(field('rightOverhang').value === saved.fields.rightOverhang,'Saved right overhang did not round-trip');
   assert(field('doorSideOverhang').value === saved.fields.doorSideOverhang,'Saved offset did not round-trip');
+  saved.fields.roofWidth = String(totalWidth());
+  delete saved.fields.rightOverhang;
+  localStorage.setItem(key,JSON.stringify(saved));
+  await load();
+  valid();
+  close(totalWidth(),Number(saved.fields.roofWidth));
+  close(Number(field('rightOverhang').value),Number(saved.fields.roofWidth)-Number(saved.fields.width)-Number(saved.fields.doorSideOverhang));
   saved.fields.tileWidth = '290';
   saved.fields.tileLength = '330';
   saved.fields.sideOverhang = '180';
@@ -468,7 +481,7 @@ try {
   close(Number(field('tileWidth').value),300);
   close(Number(field('tileLength').value),320);
   close(Number(field('doorSideOverhang').value),180);
-  const total = Number(field('roofWidth').value);
+  const total = totalWidth();
   assert(Number.isInteger(total/300),'Legacy width not snapped');
   assert(field('storage-status').textContent.includes('adjusted'),'Missing migration notice');
   passed.push('Asymmetric saved layouts round-trip and old symmetric settings migrate with notice');
@@ -482,6 +495,7 @@ try {
   close(Number(covering.querySelector('td').textContent.replace(/\s/g,'')),Number((area*1.1).toFixed(3)));
   field('show-designer').click();
   edit('doorSideOverhang',400);
+  setTotal(total);
   valid();
   passed.push('Schedule area follows the asymmetric roof');
   for (const mode of ['tiles','rafters']) {
@@ -504,8 +518,8 @@ try {
     ['standingSeam',4201,1000,1000,14],['tiles',4200,800,650,45],['standingSeam',2400,0,0,14]
   ]) {
     edit('roof-material',material,'change');
-    edit('roofWidth',width);
     edit('doorSideOverhang',offset);
+    setTotal(width);
     edit('frontOverhang',overhang);
     edit('pitch',pitch);
     valid();
@@ -610,7 +624,7 @@ try {
   }
   edit('roof-material','standingSeam','change');
   edit('doorSideOverhang',1000);
-  edit('roofWidth',4201);
+  setTotal(4201);
   edit('frontOverhang',1000);
   edit('hedgeDistance',500);
   edit('propertyLineDistance',0);

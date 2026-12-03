@@ -221,12 +221,18 @@ export function initDesigner() {
           typeof colour !== 'string' || colour.toLowerCase() !== savedTrimColour.toLowerCase();
       });
     }
-    if (savedFields.roofWidth === undefined && savedFields.doorSideOverhang === undefined) {
+    if (savedFields.rightOverhang === undefined && savedFields.roofWidth === undefined && savedFields.doorSideOverhang === undefined) {
       const overhang = savedFields.sideOverhang;
       if (typeof overhang !== 'string' || overhang.trim() === '' ||
         !Number.isFinite(Number(overhang)) || Number(overhang) < 0 || Number(overhang) > 1000) return false;
-      savedFields.roofWidth = String(Number(savedFields.width)+2*Number(overhang));
       savedFields.doorSideOverhang = overhang;
+      savedFields.rightOverhang = overhang;
+      adjustedRoofSettings = true;
+    } else if (savedFields.rightOverhang === undefined) {
+      const values = ['roofWidth','width','doorSideOverhang'].map(key => savedFields[key]);
+      if (values.some(value => typeof value !== 'string' || value.trim() === '' || !Number.isFinite(Number(value)))) return false;
+      const [total,slab,left] = values.map(value => Math.round(Number(value)));
+      savedFields.rightOverhang = String(total-slab-left);
       adjustedRoofSettings = true;
     }
     if (savedRoofMaterial !== saved.roofMaterial) adjustedRoofSettings = true;
@@ -414,18 +420,6 @@ export function initDesigner() {
     framing.update(settingsValid ? latest : undefined, settingsValid);
   }
 
-  function roofWidthFeedback() {
-    const roof = fields.roofWidth;
-    if (!fields.width.validity.valid || !fields.doorSideOverhang.validity.valid) return '';
-    if (roof.validity.rangeUnderflow) {
-      return `Increase roof width to at least ${mm(Number(roof.min))} to cover the slab and left overhang.`;
-    }
-    if (roof.validity.rangeOverflow) {
-      return `Reduce roof width to at most ${mm(Number(roof.max))} to keep the opposite overhang within its limit.`;
-    }
-    return '';
-  }
-
   const fieldProblems = new Map();
   let deferredValidation = false;
   const pendingNumericInput = watchNumericLimits(input =>
@@ -438,19 +432,20 @@ export function initDesigner() {
     tileLayoutGuidance.textContent = '';
     roofLayoutGuidance.textContent = '';
     tileLayoutGuidance.hidden = roofMaterial.value !== 'tiles';
-    const roofStep = roofMaterial.value === 'tiles' ? Number(fields.tileWidth.value) : 1;
-    fields.roofWidth.step = String(roofStep);
-    fields.roofWidth.min = '1200';
-    fields.roofWidth.max = '8000';
-    if (fields.width.validity.valid && fields.doorSideOverhang.validity.valid && fields.tileWidth.validity.valid) {
-      const range = roofWidthRange(Number(fields.width.value),Number(fields.doorSideOverhang.value),
-        roofStep,Number(fields.doorSideOverhang.max));
-      fields.roofWidth.min = String(range.min);
-      fields.roofWidth.max = String(range.max);
-      const previous = fields.roofWidth.value === '' ? NaN : Number(fields.roofWidth.value);
-      if (alignRoofWidth && Number.isFinite(previous) && previous >= 1200 && previous <= 8000) {
-        const next = Math.max(range.min,Math.min(range.max,Math.round(previous/roofStep)*roofStep));
-        fields.roofWidth.value = String(next);
+    const tiled = roofMaterial.value === 'tiles';
+    const roofStep = Number(fields.tileWidth.value);
+    let tileOverhangs = '';
+    if (tiled && fields.width.validity.valid && fields.doorSideOverhang.validity.valid && fields.tileWidth.validity.valid) {
+      const slab = Number(fields.width.value), left = Number(fields.doorSideOverhang.value);
+      const right = fields.rightOverhang;
+      const range = roofWidthRange(slab,left,roofStep,Number(right.max));
+      const options = [];
+      for (let total = range.min; total <= range.max; total += roofStep) options.push(fmt(total-slab-left));
+      tileOverhangs = `Right side overhangs that fit whole tile columns: ${options.join(', ')} mm.`;
+      if (alignRoofWidth && right.validity.valid) {
+        const previous = Number(right.value);
+        const next = Math.max(range.min,Math.min(range.max,Math.round((slab+left+previous)/roofStep)*roofStep))-slab-left;
+        right.value = String(next);
         if (next !== previous) adjustedRoofSettings = true;
       }
     }
@@ -472,17 +467,12 @@ export function initDesigner() {
       if (!input.validity.valid || !Number.isFinite(v[key]) ||
         (input.tagName === 'SELECT' && ![...input.options].some(option => option.value === input.value))) {
         const label = input.getAttribute('aria-label');
-        const limit = key === 'roofWidth' ? roofWidthFeedback() : '';
         const bound = numericLimitMessage(input,key === 'pitch' ? '°' : 'mm');
-        if (limit) {
-          fieldProblems.set('width',limit);
-          fieldProblems.set('doorSideOverhang',limit);
-        }
         flag(input.tagName === 'SELECT' ? `Choose a listed standard size for ${label}.`
-          : limit || (bound ? `${label}: ${bound}`
+          : bound ? `${label}: ${bound}`
           : input.validity.stepMismatch
           ? `${label} must be in increments of ${input.step} mm.`
-          : `${label} must be between ${input.min} and ${input.max}.`), key);
+          : `${label} must be between ${input.min} and ${input.max}.`, key);
         v[key] = NaN;
       }
     }
@@ -539,12 +529,12 @@ export function initDesigner() {
     }
     if (v.studWidth >= v.studSpacing) flag('Stud width must be less than the centre-to-centre spacing.', 'studWidth', 'studSpacing');
     if (v.rafterWidth >= v.rafterSpacing) flag('Rafter width must be less than the centre-to-centre spacing.', 'rafterWidth', 'rafterSpacing');
-    const rightOverhang = v.roofWidth-v.width-v.doorSideOverhang;
-    if (rightOverhang < 0 || rightOverhang > 1000) {
-      flag('The roof must cover the slab with each side overhang between 0 and 1000 mm.',
-        'roofWidth','doorSideOverhang','width');
+    const {rightOverhang} = v;
+    v.roofWidth = v.width+v.doorSideOverhang+rightOverhang;
+    if (tileOverhangs && Number.isFinite(v.roofWidth) && v.roofWidth % roofStep !== 0) {
+      flag(tileOverhangs,'rightOverhang','doorSideOverhang','width','tileWidth');
     }
-    if (2 * v.rafterWidth > v.roofWidth) flag('The two edge rafters do not fit within the roof width.', 'rafterWidth', 'roofWidth');
+    if (2 * v.rafterWidth > v.roofWidth) flag('The two edge rafters do not fit within the roof width.', 'rafterWidth', 'rightOverhang');
     const doorEnd = planRecession+v.offset+v.doorWidth;
     if (doorEnd > sideSpan) flag('The left-side door extends into the front wall.', 'offset', 'doorWidth', 'length', 'wallThickness');
     if (v.doorHeight > rear - slope * (doorEnd-planRecession)) flag('The left-side door reaches above the roofline at its front edge.', 'doorHeight', 'frontWallHeight', 'pitch');
@@ -618,6 +608,11 @@ export function initDesigner() {
     });
     const draft = pendingNumericInput();
     deferredValidation = draft?.form === form && fieldProblems.has(draft.id);
+    if (!deferredValidation && Number.isFinite(v.roofWidth)) {
+      roofLayoutGuidance.textContent = `Total roof width: ${mm(v.roofWidth)}.${tileOverhangs ? ` ${tileOverhangs}` : ''}`;
+    } else if (!deferredValidation) {
+      roofLayoutGuidance.textContent = tileOverhangs;
+    }
     for (const [key, input] of Object.entries({
       ...fields, [footingLayout.id]:footingLayout, 'roof-material':roofMaterial
     })) {
@@ -634,8 +629,6 @@ export function initDesigner() {
       return false;
     }
     settingsValid = true;
-    roofLayoutGuidance.textContent = `Roof width: ${mm(v.roofWidth)}. Door-side (left) overhang: ${mm(v.doorSideOverhang)}. ` +
-      `Opposite (right) overhang: ${mm(rightOverhang)}. Width increments: ${mm(roofStep)}.`;
     if (roofMaterial.value === 'tiles') {
       const tile = tileSystems[v.tileWidth];
       tileLayoutGuidance.textContent = `${tile.label}: ${mm(tile.width)} wide × ${mm(tile.length)} long; ` +
@@ -1947,8 +1940,8 @@ export function initDesigner() {
         case 'roof': return [
           { key:'pitch',label:'Roof pitch',value:pitch,angle:true },
           m('frontOverhang','Front overhang',[0,L,E+roofDepth],[0,L+F,E+roofDepth],!front),
-          m('roofWidth','Total roof width',[roofLeft,L,E+roofDepth],[roofRight,L,E+roofDepth],onFacade||plan),
           m('doorSideOverhang','Door-side overhang',[0,L,E+roofDepth],[roofLeft,L,E+roofDepth],onFacade||plan),
+          m('rightOverhang','Right side overhang',[W,L,E+roofDepth],[roofRight,L,E+roofDepth],onFacade||plan),
           m('rightOverhang','Opposite overhang',[W,L,E+roofDepth],[roofRight,L,E+roofDepth],onFacade||plan,rightOverhang),
           m('flashingHeight','Standing flashing height',[roofLeft,housePlanRecession,flashing.bottom],[roofLeft,housePlanRecession,flashing.top],
             roofTiles&&!plan,latest.flashingHeight,[-12,0])
@@ -2318,7 +2311,7 @@ export function initDesigner() {
       return;
     }
     if (target === fields.studWidth || target === fields.rafterWidth) syncTimberSizes();
-    update(target === fields.tileWidth);
+    update();
     if (fields[target.id] === target) showMeasurements(target.id);
   });
   form.addEventListener('submit', (event) => event.preventDefault());
@@ -2556,7 +2549,7 @@ export function initDesigner() {
   $('settings').addEventListener('click', () => { layerMenu.open = false; },true);
   roofMaterial.addEventListener('change', () => {
     persistenceEnabled = true;
-    update(true);
+    update();
   });
   roofFinish.addEventListener('change', () => {
     persistenceEnabled = true;
@@ -2599,7 +2592,7 @@ export function initDesigner() {
     storageStatus.textContent = 'Saved settings are invalid or incomplete; defaults were loaded.';
   }
   for (const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.view === view));
-  const valid = update(true);
+  const valid = update(restored && adjustedRoofSettings);
   if (!valid && restored) {
     persistenceEnabled = false;
     if (!onlyWindowSupportErrors) {
@@ -2610,7 +2603,7 @@ export function initDesigner() {
   } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || cappedRafterSpacing || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth)) {
     const notices = [];
     if (adjustedStockSizes.length) notices.push(`Saved dimensions adjusted to listed stock sizes: ${adjustedStockSizes.map(key => `${key} = ${fields[key].value} mm`).join(', ')}. Review these changes before ordering.`);
-    if (adjustedRoofSettings) notices.push('Saved roof settings were migrated to total roof width and door-side overhang, or adjusted to the selected tile module and pitch-dependent batten gauge.');
+    if (adjustedRoofSettings) notices.push('Saved roof settings were migrated to separate side overhangs or adjusted to the selected roof covering.');
     if (cappedRafterSpacing) notices.push('Saved rafter spacing was reduced to the 600 mm maximum.');
     if (adjustedTrims) notices.push('Saved opening trims were unified using the door trim width and colour.');
     if (migratedHouseReference) notices.push('Saved house and slab positions were converted to the left-window origin.');
