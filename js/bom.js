@@ -7,6 +7,21 @@ const kerf = 3;
 const roles = {
   stud:'Studs', 'wall-plate':'Wall plates', 'window-sill':'Window sills', 'opening-header':'Opening headers'
 };
+const locations = {
+  Studs:'Wall framing', 'Wall plates':'Wall framing', 'Window sills':'Wall framing', 'Opening headers':'Wall framing',
+  'Base cladding boards':'Porch cladding (base boards)', 'Cover cladding boards':'Porch cladding (cover boards)',
+  'Vertical counter-battens':'Behind porch cladding (counter-battens)', 'Horizontal nailers':'Behind porch cladding (nailers)',
+  'Window trim':'Porch window surrounds', 'Opening trim':'Porch door surround',
+  Rafters:'Roof framing (rafters)', 'Side bearing rafters':'Roof framing (side bearing rafters)', 'Fly rafters':'Roof verges (fly rafters)',
+  'Roof counter-battens':'Beneath the tiles (counter-battens)', 'Tile battens':'Beneath the tiles (tile battens)',
+  'Verge outriggers':'Roof overhangs (outriggers)', 'Verge infill blocking':'Roof verges (blocking)',
+  'Wall ledger':'Roof-to-house connection (ledger)', 'Eave fascia':'Front eave (fascia)',
+  Bargeboards:'Roof verges (vindskivor)', 'Ceiling battens':'Porch ceiling (battens)'
+};
+
+export function lumberLocations(cuts) {
+  return [...new Set(cuts.map(({role}) => locations[role] ?? role))].sort();
+}
 
 function takeoff(model) {
   const {width, length, studWidth, studDepth, studSpacing, frontWallHeight, rear, slope,

@@ -2331,7 +2331,7 @@ try {
     await load();
     assert(!field('storage-status').textContent,'Rounding notice repeated after saving');
     field('show-bom').click();
-    assert(!/\d+\.\d+\s*mm\b/.test(field('bom-view').textContent),'Estimate page retained fractional millimetres');
+    assert(!/\d+\.\d+\s*mm\b/.test(field('bom-view').innerText),'Estimate page retained fractional millimetres');
   });
 
   await check('International number grouping and SI percent spacing are consistent across workspaces',async () => {
@@ -2376,7 +2376,7 @@ try {
       'polygon[data-trim="door"], polygon[data-window="front"][data-window-part="casing"], polygon[data-window="right"][data-window-part="casing"]'
     )];
     const trimStock = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent.startsWith('22 × 145'))
-      .reduce((sum,row) => sum + Number(row.cells[1].textContent.replace(/\s/g,'')) * Number(row.cells[2].textContent),0);
+      .reduce((sum,row) => sum + Number(row.cells[2].textContent.replace(/\s/g,'')) * Number(row.cells[3].textContent),0);
     const checkBargeboards = colour => {
       const boards = [...field('drawing').querySelectorAll('polygon.roof-bargeboard-panel')];
       assert(boards.length >= 4 && boards.every(board => win.getComputedStyle(board).fill === colour),
@@ -2855,9 +2855,17 @@ try {
     field('show-bom').click();
     const stockRows = () => [...field('bom-rows').rows].filter(row => row.querySelector('input'));
     const rows = stockRows();
-    const skus = rows.map(row => row.cells[1].querySelector('a').href);
+    const skus = rows.map(row => row.cells[2].querySelector('a').href);
     assert(rows.length && new Set(skus).size === rows.length && !field('bom-rows').querySelector('details'),
       'Shopping rows repeat an article or show individual cuts');
+    const locations = [...field('bom-rows').rows].map(row => row.cells[1].textContent.split('; '));
+    assert(field('bom-rows').closest('table').tHead.rows[0].cells[1].textContent === 'Location' &&
+      locations.every(uses => uses.every(Boolean) && uses.length === new Set(uses).size) &&
+      locations.some(uses => uses.includes('Wall framing')) &&
+      locations.some(uses => uses.includes('Roof verges (vindskivor)')) &&
+      locations.some(uses => uses.includes('Behind porch cladding (counter-battens)') &&
+        uses.includes('Behind porch cladding (nailers)')),
+      'The location column omitted an actual use, duplicated a use, or split pooled stock');
     for (const product of deromeCatalogue) {
       const estimate = lumberPrice(product);
       assert(estimate?.amount > 0 && estimate.unit === 'metre' && estimate.url.startsWith('https://'),
@@ -2865,11 +2873,11 @@ try {
     }
     for (const row of rows) {
       const input = row.querySelector('input');
-      const length = Number(row.cells[1].textContent.replace(/\s/g,''))/1000;
-      const count = Number(row.cells[2].textContent);
-      const cost = Number(row.cells[4].textContent.replace(/\s/g,''));
+      const length = Number(row.cells[2].textContent.replace(/\s/g,''))/1000;
+      const count = Number(row.cells[3].textContent);
+      const cost = Number(row.cells[5].textContent.replace(/\s/g,''));
       assert(input.valueAsNumber > 0 && row.querySelector('select').value === 'metre' &&
-        row.cells[3].querySelector('a:not([hidden])') && Math.abs(cost-input.valueAsNumber*length*count) <= .005001,
+        row.cells[4].querySelector('a:not([hidden])') && Math.abs(cost-input.valueAsNumber*length*count) <= .005001,
         'A default estimate did not give a linked retail rate on the purchased metre quantity');
     }
     const input = rows[0].querySelector('input'), estimate = input.value;
@@ -2884,11 +2892,66 @@ try {
     await load();
     field('show-bom').click();
     const cleared = stockRows()[0];
-    assert(cleared.querySelector('input').value === '' && cleared.cells[4].textContent === 'Quote needed',
+    assert(cleared.querySelector('input').value === '' && cleared.cells[5].textContent === 'Quote needed',
       'An intentionally blank quote was replaced by the retail default');
     cleared.querySelector('button').click();
     assert(cleared.querySelector('input').value === estimate && cleared.querySelector('select').value === 'metre',
       'Restoring the estimate did not reset the price and quote unit');
+  });
+
+  await check('Roof schedule defaults price every row, total costs, and allow saved overrides',async () => {
+    await load(true);
+    const rows = () => [...field('roof-rows').rows];
+    const total = () => field('roof-total').textContent;
+    const amount = text => Number(text.replace(/\s/g,''));
+    const checkTotal = () => {
+      let sum = 0;
+      for (const row of rows()) {
+        const cost = amount(row.cells[4].textContent), quantity = amount(row.cells[1].textContent);
+        const rate = row.querySelector('input').valueAsNumber;
+        assert(rate > 0 && row.cells[5].querySelector('a[href^="https://"]') &&
+          Math.abs(cost-quantity*rate) <= .005001+.0005*rate,
+          `Missing or incorrect default roof price for ${row.cells[0].textContent}`);
+        sum += Math.round(cost*100);
+      }
+      const price = total().match(/^Estimated roof total: (.+) SEK$/)?.[1];
+      assert(price && Math.round(amount(price)*100) === sum,'Roof total differs from the sum of all priced rows');
+      return sum;
+    };
+    field('show-bom').click();
+    const standardTotal = checkTotal(), standardRate = rows()[0].querySelector('input').value;
+    field('show-designer').click();
+    edit('pitch',10);
+    field('show-bom').click();
+    assert(checkTotal() > standardTotal && rows()[0].textContent.includes('Double-seamed'),
+      'Low-pitch standing seam did not use its own allowance');
+    field('show-designer').click();
+    edit('pitch',22);
+    edit('rightOverhang',320);
+    change(field('roof-material'),'tiles');
+    field('show-bom').click();
+    checkTotal();
+    assert(rows()[0].querySelector('input').value !== standardRate &&
+      rows().some(row => row.cells[0].textContent === 'Timber verge cap'),'Tile-specific prices or materials were omitted');
+    field('show-designer').click();
+    edit('pitch',14);
+    field('show-bom').click();
+    const defaults = checkTotal();
+    const estimate = rows()[0].querySelector('input').value;
+    change(rows()[0].querySelector('input'),250);
+    await load();
+    field('show-bom').click();
+    assert(rows()[0].querySelector('input').value === '250' && checkTotal() > defaults,
+      'A saved supplier quote did not update the roof estimate');
+    change(rows()[0].querySelector('input'),'');
+    await load();
+    field('show-bom').click();
+    assert(total().includes('Partial roof estimate') && total().includes('1 unpriced') &&
+      rows()[0].cells[4].textContent === 'Quote needed',
+      'An intentionally blank quote was counted as a default price');
+    rows()[0].querySelector('button').click();
+    assert(rows()[0].querySelector('input').value === estimate && checkTotal() === defaults,
+      'Restoring the estimate did not recover the default total');
   });
 
   await check('Unrelated invalid quote drafts and notices survive other edits, then clear when rows rebuild',async () => {

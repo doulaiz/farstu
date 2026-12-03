@@ -919,6 +919,32 @@
     "window-sill": "Window sills",
     "opening-header": "Opening headers"
   };
+  var locations = {
+    Studs: "Wall framing",
+    "Wall plates": "Wall framing",
+    "Window sills": "Wall framing",
+    "Opening headers": "Wall framing",
+    "Base cladding boards": "Porch cladding (base boards)",
+    "Cover cladding boards": "Porch cladding (cover boards)",
+    "Vertical counter-battens": "Behind porch cladding (counter-battens)",
+    "Horizontal nailers": "Behind porch cladding (nailers)",
+    "Window trim": "Porch window surrounds",
+    "Opening trim": "Porch door surround",
+    Rafters: "Roof framing (rafters)",
+    "Side bearing rafters": "Roof framing (side bearing rafters)",
+    "Fly rafters": "Roof verges (fly rafters)",
+    "Roof counter-battens": "Beneath the tiles (counter-battens)",
+    "Tile battens": "Beneath the tiles (tile battens)",
+    "Verge outriggers": "Roof overhangs (outriggers)",
+    "Verge infill blocking": "Roof verges (blocking)",
+    "Wall ledger": "Roof-to-house connection (ledger)",
+    "Eave fascia": "Front eave (fascia)",
+    Bargeboards: "Roof verges (vindskivor)",
+    "Ceiling battens": "Porch ceiling (battens)"
+  };
+  function lumberLocations(cuts) {
+    return [...new Set(cuts.map(({ role }) => locations[role] ?? role))].sort();
+  }
   function takeoff(model) {
     const {
       width,
@@ -1130,6 +1156,81 @@
     return prices[`${family}:${width}:${depth}`];
   }
 
+  // js/roof-prices.js
+  var roofPriceDate = "2026-12-03";
+  var hornbach2 = (amount, path, basis = "Hornbach retail reference") => ({
+    amount,
+    url: `https://www.hornbach.se/p/${path}/`,
+    basis
+  });
+  var sealed = hornbach2(
+    85,
+    "underlagsduk-mataki-haloten-steel-easyfix-3-1x12m/6102868",
+    "Sealed underlay allowance; confirm the membrane and seams for your roof system"
+  );
+  var prices2 = {
+    "covering-tiles": hornbach2(100, "takpanna-benders-palema-benderit-2-kupig-tegelrod/5135056", "Benders Palema price rounded from 98.21 SEK/m\xB2"),
+    "covering-standingSeam": {
+      amount: 389,
+      url: "https://www.xn--pltgrossisten-qfb.se/takplat/trend/",
+      basis: "Pl\xE5tgrossisten Plannja Trend 475 click-seam price reference"
+    },
+    "covering-standingSeam-low-pitch": {
+      amount: 550,
+      url: "https://www.xn--pltgrossisten-qfb.se/takplat/plannja-trend-275/",
+      basis: "Double-seam materials allowance benchmarked against 559 SEK/m\xB2 narrow click-seam panels; these are not a low-pitch substitute"
+    },
+    "roof-deck": hornbach2(170, "raspontlucka-20x540x3600-mm-c14/8350899", "R\xE5spont decking price rounded from 169.24 SEK/m\xB2"),
+    "underlayment-standingSeam-standard": hornbach2(83.25, "underlagsduk-mataki-haloten-steel-easyfix-3-1x12m/6102868"),
+    "underlayment-standingSeam-low-pitch-sealed": sealed,
+    "underlayment-tiles-standard": hornbach2(41.69, "underlagspapp-mataki-yap-2200-14-0-67x15m/5108188"),
+    "underlayment-tiles-sealed": sealed,
+    "front-bearing-cap": hornbach2(40, "regel-45x120x3600-mm-c24/5116761", "Timber stock allowance before bevel cutting; confirm the required section"),
+    "roof-fasteners": hornbach2(
+      500,
+      "takpanneskruv-benders-palema-rostfri-4-8x75mm-100-pack/7991946",
+      "Budget for system fasteners and seals, based on a 399 SEK screw pack plus a seal allowance"
+    ),
+    "metal-fasteners": hornbach2(
+      500,
+      "farmarskruv-precit-4-8x35mm-svart-250-pack/8457265",
+      "Budget for system fasteners, clips and seals; a 220 SEK screw pack is a price benchmark only"
+    ),
+    "eave-soffit": hornbach2(
+      260,
+      "ytterpanel-grundmalad-22x95x3000-mm/8343217",
+      "Soffit materials allowance: primed boards at 21.95 SEK/m plus ventilation trim"
+    ),
+    "verge-cap": hornbach2(22, "ytterpanel-grundmalad-22x95x3000-mm/8343217"),
+    "verge-fillet": hornbach2(9, "lakt-25x48x3600-mm-g4-0-g4-3/5116782", "Batten stock price rounded; confirm the section"),
+    "verge-underflashing": hornbach2(44, "nock-ranndalsremsa-mataki-haloten-0-5x15m/6754178", "Membrane strip price proxy (659 SEK per 15 m roll)"),
+    "verge-flashing": hornbach2(90, "vindskivebeslag-lindab-visk-110x2000mm-svart/5143562"),
+    "eave-flashing": hornbach2(85, "fotplat-lindab-svart-50x150x2000mm/5099602"),
+    "wall-abutment": hornbach2(
+      160,
+      "vagganslutning-precit-2000x30x0-5mm-antracit/12515989",
+      "Custom st\xE5ndskiva allowance; standard wall flashing at 69.50 SEK/m is a lower-cost benchmark"
+    ),
+    gutter: hornbach2(
+      180,
+      "hangranna-lindab-svart-125x4000mm/5099499",
+      "125 mm gutter at 73.75 SEK/m plus an allowance for brackets, ends and a joiner"
+    ),
+    downpipe: hornbach2(
+      750,
+      "stupror-lindab-silvermetallic-87x2500mm/7799021",
+      "87 mm pipe at 259 SEK plus a 125/87 outlet, bends, clips and discharge fitting"
+    ),
+    "fascia-fasteners": hornbach2(
+      200,
+      "tt-trallskruv-thuresson-fastening-4-2x55mm-rostfritt-stal-a2-250-pack/8023358",
+      "Trim fixing allowance; stainless wood screws and compatible flashing fixings"
+    )
+  };
+  function roofPrice(id, material) {
+    return prices2[id === "roof-fasteners" && material === "standingSeam" ? "metal-fasteners" : id];
+  }
+
   // js/storage.js
   var STORAGE_KEY = "farstu-designer-settings-v1";
   var LUMBER_QUOTES_KEY = "farstu-derome-quotes-v1";
@@ -1204,6 +1305,16 @@
     if (className) td.className = className;
     return td;
   }
+  function priceSource(estimate) {
+    const source = document.createElement("a");
+    if (estimate) {
+      source.href = estimate.url;
+      source.textContent = estimate.basis;
+      source.target = "_blank";
+      source.rel = "noopener noreferrer";
+    }
+    return source;
+  }
   function readQuotes(status) {
     try {
       const text = localStorage.getItem(LUMBER_QUOTES_KEY);
@@ -1243,8 +1354,10 @@
     const roofBody = $("roof-rows");
     const roofTotal = $("roof-total");
     const roofPriceStatus = $("roof-price-status");
+    const roofPriceTime = $("roof-price-date");
     time.dateTime = time.textContent = catalogueDate;
     priceTime.dateTime = priceTime.textContent = lumberPriceDate;
+    roofPriceTime.dateTime = roofPriceTime.textContent = roofPriceDate;
     const quotes = readQuotes(priceStatus);
     const roofQuotes = readRoofQuotes(roofPriceStatus);
     let quoteError = priceStatus.textContent, roofQuoteError = roofPriceStatus.textContent;
@@ -1299,12 +1412,14 @@
       }
       function refreshRoofTotals(changedId) {
         let subtotal = 0, priced = 0, unpriced = 0;
-        for (const { row, output, input } of roofPriceFields) {
-          const amount = roofQuotes.get(row.id);
+        for (const { row, output, input, estimate, reset } of roofPriceFields) {
+          const overridden = roofQuotes.has(row.id);
+          const amount = overridden ? roofQuotes.get(row.id) : estimate?.amount;
           if (row.id === changedId || !input.hasAttribute("aria-invalid")) {
             if (input !== document.activeElement) input.value = amount ?? "";
             input.removeAttribute("aria-invalid");
           }
+          reset.hidden = !overridden || !estimate;
           if (amount == null) {
             output.textContent = "Quote needed";
             unpriced++;
@@ -1315,7 +1430,7 @@
             priced++;
           }
         }
-        roofTotal.textContent = `${unpriced ? "Quoted roof subtotal" : "Estimated roof total"}: ${priced ? `${money.format(subtotal)} SEK` : "not yet priced"}${unpriced ? ` \xB7 ${unpriced} unpriced rows` : ""}`;
+        roofTotal.textContent = `${unpriced ? "Partial roof estimate" : "Estimated roof total"}: ${priced ? `${money.format(subtotal)} SEK` : "not yet priced"}${unpriced ? ` \xB7 ${unpriced} unpriced rows` : ""}`;
         showPriceStatus(roofPriceStatus, roofPriceFields, roofQuoteError);
       }
       for (const row of rows) {
@@ -1344,6 +1459,7 @@
         material.scope = "row";
         material.textContent = row.product ? `${crossSection(row.product)} ${row.product.name}` : `${crossSection(row.cuts[0])} ${row.cuts[0].family} timber`;
         tr.append(material);
+        cell(tr, lumberLocations(row.cuts).join("; "));
         const ripWidths = [...new Set(row.cuts.filter((cut) => cut.width < row.product?.width).map((cut) => cut.width))].sort((a, b) => a - b);
         if (ripWidths.length) {
           const rip = document.createElement("div");
@@ -1383,13 +1499,7 @@
         unit.add(new Option("per metre", "metre"));
         controls.append(input, unit);
         const estimate = lumberPrice(row.product);
-        const source = document.createElement("a");
-        if (estimate) {
-          source.href = estimate.url;
-          source.textContent = estimate.basis;
-          source.target = "_blank";
-          source.rel = "noopener noreferrer";
-        }
+        const source = priceSource(estimate);
         const reset = document.createElement("button");
         reset.type = "button";
         reset.textContent = "Use estimate";
@@ -1404,6 +1514,16 @@
         });
       }
       for (const item of roofRows) {
+        let persistRoofQuote = function() {
+          roofQuoteError = "";
+          try {
+            localStorage.setItem(ROOF_QUOTES_KEY, JSON.stringify([...roofQuotes]));
+          } catch (error) {
+            console.warn("Roof quotes could not be saved.", error);
+            roofQuoteError = "Your roof quote was applied but could not be saved in this browser.";
+          }
+          refreshRoofTotals(item.id);
+        };
         const tr = document.createElement("tr");
         roofFragment.append(tr);
         const role = document.createElement("th");
@@ -1416,26 +1536,31 @@
         const input = document.createElement("input");
         Object.assign(input, { type: "number", step: "any", min: "0", max: String(maxQuote), inputMode: "decimal" });
         input.setAttribute("aria-label", `Quoted SEK per ${item.unit} for ${item.role}`);
-        quoteCell.append(input);
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.textContent = "Use estimate";
+        quoteCell.append(input, reset);
         const output = cell(tr, "\u2014", "numeric");
-        cell(tr, item.basis);
-        roofPriceFields.push({ row: item, output, input });
+        const basis = cell(tr, item.basis);
+        const estimate = roofPrice(item.id, latest.roofMaterial);
+        if (estimate) {
+          const reference = document.createElement("div");
+          reference.append(priceSource(estimate));
+          basis.append(reference);
+        }
+        roofPriceFields.push({ row: item, output, input, estimate, reset });
         input.addEventListener("change", () => {
           if (!input.validity.valid) {
             input.setAttribute("aria-invalid", "true");
             showPriceStatus(roofPriceStatus, roofPriceFields, roofQuoteError);
             return;
           }
-          input.removeAttribute("aria-invalid");
-          roofQuoteError = "";
           roofQuotes.set(item.id, input.value === "" ? null : input.valueAsNumber);
-          try {
-            localStorage.setItem(ROOF_QUOTES_KEY, JSON.stringify([...roofQuotes]));
-          } catch (error) {
-            console.warn("Roof quotes could not be saved.", error);
-            roofQuoteError = "Your roof quote was applied but could not be saved in this browser.";
-          }
-          refreshRoofTotals(item.id);
+          persistRoofQuote();
+        });
+        reset.addEventListener("click", () => {
+          roofQuotes.delete(item.id);
+          persistRoofQuote();
         });
       }
       body.replaceChildren(fragment);

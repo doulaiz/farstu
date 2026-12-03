@@ -10,7 +10,7 @@ For offline use, extract the [project ZIP](https://github.com/doulaiz/farstu/arc
 
 1. **Designer:** Set up the existing house and site, then configure the porch. Enter lengths in millimetres and review the design in 3D, elevation or plan. Orbit underneath the slab to see into the porch while keeping the slab sides in view. Dark red marks the portion below ground; hide the ground to see that portion from above.
 2. **Framing:** Check window supports and centre-to-centre spacing. Stud bays outside clear openings and main rafter bays are limited to 600 mm.
-3. **Materials & costs:** Shop from the grouped lumber stock lengths and quantities. Review the linked SEK estimates or enter your own supplier quotes.
+3. **Materials & costs:** Shop from the grouped lumber stock lengths and quantities. The Location column lists where each stock line is used. The separate roofing and drainage schedule shows a materials budget from linked Swedish retail references and allowances. Replace either estimate with your own supplier quotes.
 4. **Permit drawings:** Add your project details and preview the Swedish site plan, floor plan, elevations and sections. Drag to pan and pinch or Ctrl + scroll to zoom; each drawing’s scale label and bar update as you zoom.
 
 ## Save and share

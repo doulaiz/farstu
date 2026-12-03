@@ -1,7 +1,8 @@
-import { buildBom } from './bom.js';
+import { buildBom, lumberLocations } from './bom.js';
 import { catalogueDate } from './derome.js';
 import { lumberPrice, lumberPriceDate } from './lumber-prices.js';
 import { buildRoofSchedule } from './roofing.js';
+import { roofPrice, roofPriceDate } from './roof-prices.js';
 import { createNumberFormat } from './number-format.js';
 import { LUMBER_QUOTES_KEY as storageKey, ROOF_QUOTES_KEY as roofStorageKey } from './storage.js';
 const maxQuote = 10000000;
@@ -16,6 +17,17 @@ function cell(row, value, className) {
   td.textContent = value;
   if (className) td.className = className;
   return td;
+}
+
+function priceSource(estimate) {
+  const source = document.createElement('a');
+  if (estimate) {
+    source.href = estimate.url;
+    source.textContent = estimate.basis;
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+  }
+  return source;
 }
 
 function readQuotes(status) {
@@ -63,8 +75,10 @@ export function createBomView($) {
   const roofBody = $('roof-rows');
   const roofTotal = $('roof-total');
   const roofPriceStatus = $('roof-price-status');
+  const roofPriceTime = $('roof-price-date');
   time.dateTime = time.textContent = catalogueDate;
   priceTime.dateTime = priceTime.textContent = lumberPriceDate;
+  roofPriceTime.dateTime = roofPriceTime.textContent = roofPriceDate;
   const quotes = readQuotes(priceStatus);
   const roofQuotes = readRoofQuotes(roofPriceStatus);
   let quoteError = priceStatus.textContent, roofQuoteError = roofPriceStatus.textContent;
@@ -125,12 +139,14 @@ export function createBomView($) {
 
     function refreshRoofTotals(changedId) {
       let subtotal = 0, priced = 0, unpriced = 0;
-      for (const {row,output,input} of roofPriceFields) {
-        const amount = roofQuotes.get(row.id);
+      for (const {row,output,input,estimate,reset} of roofPriceFields) {
+        const overridden = roofQuotes.has(row.id);
+        const amount = overridden ? roofQuotes.get(row.id) : estimate?.amount;
         if (row.id === changedId || !input.hasAttribute('aria-invalid')) {
           if (input !== document.activeElement) input.value = amount ?? '';
           input.removeAttribute('aria-invalid');
         }
+        reset.hidden = !overridden || !estimate;
         if (amount == null) {
           output.textContent = 'Quote needed';
           unpriced++;
@@ -141,7 +157,7 @@ export function createBomView($) {
           priced++;
         }
       }
-      roofTotal.textContent = `${unpriced ? 'Quoted roof subtotal' : 'Estimated roof total'}: ${
+      roofTotal.textContent = `${unpriced ? 'Partial roof estimate' : 'Estimated roof total'}: ${
         priced ? `${money.format(subtotal)} SEK` : 'not yet priced'}${unpriced ? ` · ${unpriced} unpriced rows` : ''}`;
       showPriceStatus(roofPriceStatus,roofPriceFields,roofQuoteError);
     }
@@ -153,6 +169,7 @@ export function createBomView($) {
       material.scope = 'row';
       material.textContent = row.product ? `${crossSection(row.product)} ${row.product.name}` : `${crossSection(row.cuts[0])} ${row.cuts[0].family} timber`;
       tr.append(material);
+      cell(tr,lumberLocations(row.cuts).join('; '));
       const ripWidths = [...new Set(row.cuts.filter(cut => cut.width < row.product?.width).map(cut => cut.width))].sort((a,b) => a-b);
       if (ripWidths.length) {
         const rip = document.createElement('div');
@@ -192,13 +209,7 @@ export function createBomView($) {
       unit.add(new Option('per metre','metre'));
       controls.append(input,unit);
       const estimate = lumberPrice(row.product);
-      const source = document.createElement('a');
-      if (estimate) {
-        source.href = estimate.url;
-        source.textContent = estimate.basis;
-        source.target = '_blank';
-        source.rel = 'noopener noreferrer';
-      }
+      const source = priceSource(estimate);
       const reset = document.createElement('button');
       reset.type = 'button';
       reset.textContent = 'Use estimate';
@@ -245,19 +256,21 @@ export function createBomView($) {
       const input = document.createElement('input');
       Object.assign(input,{type:'number',step:'any',min:'0',max:String(maxQuote),inputMode:'decimal'});
       input.setAttribute('aria-label',`Quoted SEK per ${item.unit} for ${item.role}`);
-      quoteCell.append(input);
+      const reset = document.createElement('button');
+      reset.type = 'button';
+      reset.textContent = 'Use estimate';
+      quoteCell.append(input,reset);
       const output = cell(tr,'—','numeric');
-      cell(tr,item.basis);
-      roofPriceFields.push({row:item,output,input});
-      input.addEventListener('change',() => {
-        if (!input.validity.valid) {
-          input.setAttribute('aria-invalid','true');
-          showPriceStatus(roofPriceStatus,roofPriceFields,roofQuoteError);
-          return;
-        }
-        input.removeAttribute('aria-invalid');
+      const basis = cell(tr,item.basis);
+      const estimate = roofPrice(item.id,latest.roofMaterial);
+      if (estimate) {
+        const reference = document.createElement('div');
+        reference.append(priceSource(estimate));
+        basis.append(reference);
+      }
+      roofPriceFields.push({row:item,output,input,estimate,reset});
+      function persistRoofQuote() {
         roofQuoteError = '';
-        roofQuotes.set(item.id,input.value === '' ? null : input.valueAsNumber);
         try {
           localStorage.setItem(roofStorageKey,JSON.stringify([...roofQuotes]));
         } catch (error) {
@@ -265,6 +278,19 @@ export function createBomView($) {
           roofQuoteError = 'Your roof quote was applied but could not be saved in this browser.';
         }
         refreshRoofTotals(item.id);
+      }
+      input.addEventListener('change',() => {
+        if (!input.validity.valid) {
+          input.setAttribute('aria-invalid','true');
+          showPriceStatus(roofPriceStatus,roofPriceFields,roofQuoteError);
+          return;
+        }
+        roofQuotes.set(item.id,input.value === '' ? null : input.valueAsNumber);
+        persistRoofQuote();
+      });
+      reset.addEventListener('click',() => {
+        roofQuotes.delete(item.id);
+        persistRoofQuote();
       });
     }
     body.replaceChildren(fragment);
