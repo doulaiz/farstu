@@ -38,7 +38,7 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
 #drawing[data-orbit="true"]:active { cursor:grabbing; }
 .stage .camera-transition { position:absolute; inset:0; pointer-events:none; }
 .construction-frame svg[tabindex]:focus-visible, #drawing[tabindex]:focus-visible { outline:3px solid var(--focus-ring); }
-.image-zoom-dialog, #permit-dialog {
+.image-zoom-dialog, #permit-dialog, #reset-dialog {
   border:1px solid var(--line);
   border-radius:12px;
   color:var(--ink);
@@ -77,12 +77,14 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
 .permit-sheet [data-navigate] { cursor:grab; }
 .permit-sheet [data-navigate]:active { cursor:grabbing; }
 .permit-sheet [data-navigate]:focus-visible { outline:none; stroke:var(--focus-ring); stroke-width:.6; }
-#permit-dialog {
-  width:min(680px, calc(100% - 28px));
+#permit-dialog, #reset-dialog {
+  width:min(var(--dialog-width), calc(100% - 28px));
   max-height:calc(100% - 28px);
   padding:20px;
 }
-#permit-dialog::backdrop { background:#17252e80; }
+#permit-dialog { --dialog-width:680px; }
+#reset-dialog { --dialog-width:360px; }
+#permit-dialog::backdrop, #reset-dialog::backdrop { background:#17252e80; }
 .permit-fields {
   display:grid;
   grid-template-columns:repeat(auto-fit, minmax(min(100%, 235px), 1fr));

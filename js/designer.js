@@ -12,7 +12,7 @@ import { trackTouchGestures } from './touch-gestures.js';
 import { claddingLayout, clippedHeight, counterBattenSpans, openingFrameIssues, porchWallLining, recommendedCladdingOverlap, sideFrameEnd, wallCore, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowCapOverhang, windowProfile, windowSillFlashing } from './windows.js';
 import { bargeboard, drainage, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
-import { downloadSettings, loadSettings, saveSettings } from './storage.js';
+import { clearLocalConfiguration, downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
 import { numericLimitMessage, watchNumericLimits } from './numeric-limits.js';
 
@@ -2348,16 +2348,44 @@ export function initDesigner() {
       ? downloadSettings(settingsSnapshot())
       : 'Correct the highlighted settings before exporting.';
   });
-  form.addEventListener('reset', (event) => {
+  const resetDialog = $('reset-dialog'), resetStatus = $('reset-status');
+  let escapePresses = [];
+  window.addEventListener('blur', () => { escapePresses = []; });
+  document.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.key !== 'Escape' ||
+      event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+      escapePresses = [];
+      return;
+    }
+    if (event.repeat) return;
+    if (resetDialog.open) {
+      event.preventDefault();
+      resetDialog.close();
+      return;
+    }
+    if (document.querySelector('dialog[open]')) {
+      escapePresses = [];
+      return;
+    }
+    escapePresses = escapePresses.filter(time => event.timeStamp-time < 1000);
+    escapePresses.push(event.timeStamp);
+    if (escapePresses.length !== 3) return;
+    escapePresses = [];
     event.preventDefault();
+    resetStatus.textContent = '';
+    resetDialog.showModal();
+  });
+  $('cancel-reset').addEventListener('click', () => resetDialog.close());
+  $('confirm-reset').addEventListener('click', () => {
+    resetStatus.textContent = clearLocalConfiguration();
+    if (resetStatus.textContent) return;
     clearTimeout(parameterTimer);
     parameterTimer = undefined;
-    persistenceEnabled = true;
-    resetParameters();
-    update();
+    persistenceEnabled = false;
+    window.location.reload();
   });
   const tabs = [...document.querySelectorAll('[data-view]')];
-  function resetParameters(resetView = false) {
+  function resetParameters() {
     for (const input of Object.values(fields)) input.value = input.dataset.initial;
     syncTimberSizes();
     fields.studDepth.value = fields.studDepth.dataset.initial;
@@ -2373,15 +2401,8 @@ export function initDesigner() {
     roofFinish.value = [...roofFinish.options].find(option => option.defaultSelected).value;
     groundHidden = false;
     houseHidden = false;
-    if (resetView) {
-      cancelAnimationFrame(cameraAnimation);
-      pointer = undefined;
-      clearTouch();
-      cameraTransition = false;
-      cameraAngle = { ...defaultCamera };
-      panX = panY = 0;
-      view = '3d';
-    }
+    cameraAngle = { ...defaultCamera };
+    view = '3d';
     for (const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.view === view));
     clearTimeout(guideTimer);
     guideTimer = undefined;
@@ -2619,9 +2640,7 @@ export function initDesigner() {
   storageStatus.textContent = saved.error;
   const restored = saved.value ? restoreSettings(saved.value) : false;
   cameraAngle = { ...cameraViews[view] };
-  if (saved.error || (saved.value && !restored)) {
-    persistenceEnabled = false;
-  }
+  persistenceEnabled = restored && !saved.error;
   if (saved.value && !restored) {
     storageStatus.textContent = 'Saved settings are invalid or incomplete; defaults were loaded.';
   }
@@ -2630,7 +2649,7 @@ export function initDesigner() {
   if (!valid && restored) {
     persistenceEnabled = false;
     if (!onlyWindowSupportErrors) {
-      resetParameters(true);
+      resetParameters();
       storageStatus.textContent = 'Saved settings are incompatible; defaults were loaded.';
       update();
     }

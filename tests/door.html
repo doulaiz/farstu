@@ -252,11 +252,7 @@ try {
   await reload();
   assert(field('storage-status').textContent.includes('invalid') && field('door-window').value === 'rectangular',
     'Unknown saved glazing was not rejected with a notice');
-  edit('door-window','none','change');
-  doc.querySelector('button[type="reset"]').click();
-  assert(field('door-window').value === 'rectangular' &&
-    JSON.parse(localStorage.getItem(key)).doorWindow === 'rectangular','Reset did not restore default glazing');
-  passed.push('All glazing choices persist; export, legacy settings, invalid settings and Reset are handled');
+  passed.push('All glazing choices persist; export, legacy settings and invalid settings are handled');
   results.textContent = `PASS (${passed.length})\n${passed.join('\n')}`;
 } catch (error) {
   results.textContent = `FAIL after ${passed.length} groups: ${error.message}\n${error.stack}`;

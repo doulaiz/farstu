@@ -98,7 +98,7 @@
       </div>
     </section>
     <form class="card settings" id="settings" aria-labelledby="settings-heading">
-      <div class="bar"><h2 id="settings-heading">Project settings</h2><div class="parameter-actions"><button type="button" id="export-settings">Export settings</button><button type="reset">Reset design</button></div></div>
+      <div class="bar"><h2 id="settings-heading">Project settings</h2><div class="parameter-actions"><button type="button" id="export-settings">Export settings</button></div></div>
       <p class="hint">Select a dimension to see it on the drawing. Lengths are in millimetres unless noted. The drawing groups edits into half-second updates. If an edit is out of range, the drawing keeps its last valid dimensions and shows the limit when you pause or leave the field.</p>
       <p class="hint">Listed stock sizes are for estimating only; verify availability and structural suitability.</p>
       <p class="status" id="status" role="status"></p>
@@ -429,6 +429,15 @@
       <span class="hint">PDF uses fitted drawings, not preview zoom. In the print dialog choose Save as PDF, keep the selected paper size in landscape at 100% (actual size), and turn off headers and footers. Allow multiple downloads for SVG.</span>
     </div>
   </main>
+  <dialog id="reset-dialog" aria-labelledby="reset-dialog-heading" aria-describedby="reset-dialog-hint">
+    <h2 id="reset-dialog-heading">Reset Farstu to defaults?</h2>
+    <p id="reset-dialog-hint">This deletes the design settings, price overrides and permit details saved in this browser.</p>
+    <p class="status" id="reset-status" role="alert"></p>
+    <div class="permit-toolbar">
+      <button type="button" id="cancel-reset" autofocus>Cancel</button>
+      <button type="button" id="confirm-reset">Delete and reset</button>
+    </div>
+  </dialog>
   <dialog id="permit-dialog" aria-labelledby="permit-dialog-heading" aria-describedby="permit-dialog-hint">
     <form id="permit-form">
       <h2 id="permit-dialog-heading">Site &amp; Permit Details</h2>

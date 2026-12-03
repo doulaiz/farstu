@@ -32,6 +32,9 @@ async function load(clear = false) {
   frame.src = '../?application-regression';
   if (!frame.isConnected) document.body.append(frame);
   await ready;
+  connectFrame();
+}
+function connectFrame() {
   doc = frame.contentDocument;
   win = frame.contentWindow;
   parameterClock = installParameterClock(win);
@@ -50,6 +53,24 @@ function edit(id, value) {
   field(id).value = String(value);
   field(id).dispatchEvent(new win.Event('input',{bubbles:true}));
   assert(!field('status').textContent,field('status').textContent);
+}
+function pressKey(key, timeStamp, options = {}) {
+  const event = new win.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true,...options});
+  Object.defineProperty(event,'timeStamp',{value:timeStamp});
+  (doc.activeElement || doc.body).dispatchEvent(event);
+  return event.defaultPrevented;
+}
+async function confirmReset() {
+  assert(field('reset-dialog').open,'Reset confirmation did not open');
+  const ready = new Promise(resolve => frame.onload = resolve);
+  field('confirm-reset').click();
+  assert(!field('reset-status').textContent,field('reset-status').textContent);
+  await ready;
+  connectFrame();
+}
+async function resetDesign() {
+  for (const time of [0,100,200]) pressKey('Escape',time);
+  await confirmReset();
 }
 function hasRipWidth(row, width) {
   const widths = /Rip stock to ([\d /]+) mm/.exec(row.cells[0].textContent)?.[1];
@@ -2155,6 +2176,53 @@ try {
     }
   });
 
+  await check('Personal settings reset only after three quick presses and confirmation',async () => {
+    await load(true);
+    assert(!doc.querySelector('#settings button[type=reset], #reset-dialog[open]'),'Reset is exposed on the page');
+    assert(localStorage.getItem(settingsKey) === null,'Opening a default design saved a configuration');
+    edit('width',2900);
+    change(field('door-window'),'none');
+    localStorage.setItem(lumberKey,JSON.stringify([['test-stock',{amount:72,unit:'piece'}]]));
+    localStorage.setItem(roofKey,JSON.stringify([['roof-deck',150]]));
+    localStorage.setItem(permitKey,JSON.stringify({existingGrade:'-200'}));
+    await load();
+    const saved = new Map([...originals.keys()].map(key => [key,localStorage.getItem(key)]));
+    const unrelated = 'application-regression-unrelated';
+    const original = localStorage.getItem(unrelated);
+    localStorage.setItem(unrelated,'keep');
+    try {
+      assert(!pressKey('Escape',0) && !pressKey('Escape',100,{repeat:true}) && !pressKey('Escape',200) &&
+        !field('reset-dialog').open,'Held Escape counted as a separate press');
+      pressKey('a',250);
+      assert(!pressKey('Escape',300) && !field('reset-dialog').open,'An intervening key did not break the sequence');
+      pressKey('a',350);
+      assert(!pressKey('Escape',400) && !pressKey('Escape',900) && !pressKey('Escape',1400) &&
+        !field('reset-dialog').open,'Presses spanning exactly one second opened the confirmation');
+      assert(pressKey('Escape',1500) && field('reset-dialog').open && doc.activeElement === field('cancel-reset'),
+        'Three presses in the rolling window did not focus the safe choice');
+      assert(pressKey('Escape',1600) && !field('reset-dialog').open,'Escape did not dismiss the confirmation');
+      for (const time of [1700,1800,1900]) pressKey('Escape',time);
+      assert(field('reset-dialog').open,'Could not reopen the confirmation after dismissing it');
+      field('cancel-reset').click();
+      assert(!field('reset-dialog').open && field('width').value === '2900' &&
+        [...saved].every(([key,value]) => value !== null && localStorage.getItem(key) === value),
+        'Cancelling changed the model or deleted saved settings');
+      parameterClock.pause();
+      edit('width',3000);
+      await resetDesign();
+      assert([...saved.keys()].every(key => localStorage.getItem(key) === null) &&
+        localStorage.getItem(unrelated) === 'keep','Reset kept Farstu configuration or removed unrelated data');
+      assert(field('width').value === '2800' && field('door-window').value === 'rectangular',
+        'Reset did not reload the default design and glazing');
+      await load();
+      assert(localStorage.getItem(settingsKey) === null && field('width').value === '2800',
+        'Reloading restored an old or pending configuration');
+    } finally {
+      if (original === null) localStorage.removeItem(unrelated);
+      else localStorage.setItem(unrelated,original);
+    }
+  });
+
   await check('House stock widths persist and legacy custom boards migrate without retaining thickness controls',async () => {
     await load(true);
     assert(field('houseBaseBoardWidth').value === '150' && field('houseCoverBoardWidth').value === '40',
@@ -2176,13 +2244,14 @@ try {
       field('storage-status').textContent.includes('adjusted to listed stock sizes') &&
       !field('houseBaseBoardThickness') && !field('houseCoverBoardThickness') && !field('status').textContent,
       'Legacy width was not migrated to the nearest stock size with a notice');
-    doc.querySelector('button[type="reset"]').click();
+    await resetDesign();
     assert(field('houseBaseBoardWidth').value === '150' && field('houseCoverBoardWidth').value === '40',
       'Reset did not restore the default house widths');
   });
 
   await check('Legacy house coordinates migrate to whole millimetres with a rounding notice',async () => {
     await load(true);
+    edit('width',field('width').value);
     const saved = JSON.parse(localStorage.getItem(settingsKey));
     Object.assign(saved.fields, {
       width:'2801',slabThickness:'141',houseLeftWidth:'1301',houseRightWidth:'1303',
@@ -2360,14 +2429,14 @@ try {
     await load();
     assert(field('trimWidth').value === '145' && field('trim-colour').value === '#bf4937',
       'Shared trim settings did not survive reload');
-    field('settings').reset();
-    await load();
+    await resetDesign();
     assert(field('trimWidth').value === '95' && field('trim-colour').value === '#f5efe1',
-      'Reset did not persist the shared trim defaults');
+      'Reset did not restore the shared trim defaults');
   });
 
   await check('Legacy trims migrate from the door with an explicit notice only when styles differ',async () => {
     await load(true);
+    edit('width',field('width').value);
     for (const width of [145,0]) {
       const saved = JSON.parse(localStorage.getItem(settingsKey));
       delete saved.fields.trimWidth;
@@ -2444,7 +2513,7 @@ try {
     edit('footingDepth',900);
     await load();
     verify(2,3,403,900);
-    field('settings').reset();
+    await resetDesign();
     verify(0,0,251,400);
     await load();
     verify(0,0,251,400);
@@ -3462,12 +3531,14 @@ try {
     toggle('houseLeft');
     assert(pane('houseLeft') && pane('houseRight').getAttribute('points') === right,
       'Restoring the reference window changed other window positions');
-    field('settings').reset();
+    await resetDesign();
+    front();
     assert(removed.every(key => field(key+'Present').checked && pane(key)), 'Reset did not restore all windows');
   });
 
   await check('Older saved designs gain four windows without moving existing openings', async () => {
     await load(true);
+    edit('width',field('width').value);
     const saved = JSON.parse(localStorage.getItem(settingsKey));
     delete saved.houseWindowPresence;
     for (const prefix of ['houseExtraLeft','houseExtraRight','houseBasementExtraLeft','houseBasementExtraRight']) {

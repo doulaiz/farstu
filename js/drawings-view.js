@@ -2,8 +2,7 @@ import { compileDrawings } from './drawings.js';
 import { permitFields, permitSettings } from './permit-settings.js';
 import { wheelZoom } from './wheel-zoom.js';
 import { preserveZoomStrokes } from './zoom-strokes.js';
-
-const storageKey = 'farstu-permit-settings-v1';
+import { PERMIT_SETTINGS_KEY as storageKey } from './storage.js';
 const papers = { A3: [420, 297], A4: [297, 210] };
 const ratioFormat = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 });
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));

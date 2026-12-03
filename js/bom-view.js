@@ -3,9 +3,7 @@ import { catalogueDate } from './derome.js';
 import { lumberPrice, lumberPriceDate } from './lumber-prices.js';
 import { buildRoofSchedule } from './roofing.js';
 import { createNumberFormat } from './number-format.js';
-
-const storageKey = 'farstu-derome-quotes-v1';
-const roofStorageKey = 'farstu-roof-quotes-v1';
+import { LUMBER_QUOTES_KEY as storageKey, ROOF_QUOTES_KEY as roofStorageKey } from './storage.js';
 const maxQuote = 10000000;
 const validQuote = amount => amount === null || (Number.isFinite(amount) && amount >= 0 && amount <= maxQuote);
 const number = createNumberFormat({ maximumFractionDigits: 3 });

@@ -1,4 +1,19 @@
 const STORAGE_KEY = 'farstu-designer-settings-v1';
+export const LUMBER_QUOTES_KEY = 'farstu-derome-quotes-v1';
+export const ROOF_QUOTES_KEY = 'farstu-roof-quotes-v1';
+export const PERMIT_SETTINGS_KEY = 'farstu-permit-settings-v1';
+
+export function clearLocalConfiguration() {
+  try {
+    for (const key of [LUMBER_QUOTES_KEY, ROOF_QUOTES_KEY, PERMIT_SETTINGS_KEY, STORAGE_KEY]) {
+      localStorage.removeItem(key);
+    }
+    return '';
+  } catch (error) {
+    console.error('Unable to clear local Farstu configuration.', error);
+    return 'Local configuration could not be fully deleted. Check browser storage settings and try again.';
+  }
+}
 
 export function loadSettings() {
   try {

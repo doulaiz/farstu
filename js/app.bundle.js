@@ -1130,9 +1130,68 @@
     return prices[`${family}:${width}:${depth}`];
   }
 
+  // js/storage.js
+  var STORAGE_KEY = "farstu-designer-settings-v1";
+  var LUMBER_QUOTES_KEY = "farstu-derome-quotes-v1";
+  var ROOF_QUOTES_KEY = "farstu-roof-quotes-v1";
+  var PERMIT_SETTINGS_KEY = "farstu-permit-settings-v1";
+  function clearLocalConfiguration() {
+    try {
+      for (const key of [LUMBER_QUOTES_KEY, ROOF_QUOTES_KEY, PERMIT_SETTINGS_KEY, STORAGE_KEY]) {
+        localStorage.removeItem(key);
+      }
+      return "";
+    } catch (error) {
+      console.error("Unable to clear local Farstu configuration.", error);
+      return "Local configuration could not be fully deleted. Check browser storage settings and try again.";
+    }
+  }
+  function loadSettings() {
+    try {
+      const serialized = localStorage.getItem(STORAGE_KEY);
+      if (serialized === null) return { value: null, error: "" };
+      const value = JSON.parse(serialized);
+      if (!value || value.version !== 1 || typeof value.fields !== "object" || value.fields === null || Array.isArray(value.fields)) {
+        return { value: null, error: "Saved settings are not recognized; defaults were loaded." };
+      }
+      return { value, error: "" };
+    } catch (error) {
+      console.error("Unable to load saved designer settings.", error);
+      return { value: null, error: "Saved settings could not be read; defaults were loaded." };
+    }
+  }
+  function saveSettings(value) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+      return "";
+    } catch (error) {
+      console.error("Unable to save designer settings.", error);
+      return "Settings could not be saved in this browser.";
+    }
+  }
+  function downloadSettings(value) {
+    let url;
+    let link;
+    try {
+      const file = new Blob([JSON.stringify(value, null, 2)], { type: "application/json" });
+      url = URL.createObjectURL(file);
+      link = document.createElement("a");
+      link.href = url;
+      link.download = "farstu-designer-settings.json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1e3);
+      return "Settings exported as farstu-designer-settings.json.";
+    } catch (error) {
+      if (link?.isConnected) link.remove();
+      if (url) URL.revokeObjectURL(url);
+      console.error("Unable to export designer settings.", error);
+      return "Settings could not be exported in this browser.";
+    }
+  }
+
   // js/bom-view.js
-  var storageKey = "farstu-derome-quotes-v1";
-  var roofStorageKey = "farstu-roof-quotes-v1";
   var maxQuote = 1e7;
   var validQuote = (amount) => amount === null || Number.isFinite(amount) && amount >= 0 && amount <= maxQuote;
   var number = createNumberFormat({ maximumFractionDigits: 3 });
@@ -1147,7 +1206,7 @@
   }
   function readQuotes(status) {
     try {
-      const text = localStorage.getItem(storageKey);
+      const text = localStorage.getItem(LUMBER_QUOTES_KEY);
       if (text === null) return /* @__PURE__ */ new Map();
       const quotes = JSON.parse(text);
       if (!Array.isArray(quotes) || !quotes.every((entry) => Array.isArray(entry) && entry.length === 2 && typeof entry[0] === "string" && ["piece", "metre"].includes(entry[1]?.unit) && validQuote(entry[1].amount))) {
@@ -1162,7 +1221,7 @@
   }
   function readRoofQuotes(status) {
     try {
-      const text = localStorage.getItem(roofStorageKey);
+      const text = localStorage.getItem(ROOF_QUOTES_KEY);
       if (text === null) return /* @__PURE__ */ new Map();
       const quotes = JSON.parse(text);
       if (!Array.isArray(quotes) || !quotes.every((entry) => Array.isArray(entry) && entry.length === 2 && typeof entry[0] === "string" && validQuote(entry[1]))) {
@@ -1263,7 +1322,7 @@
         let persistQuotes = function() {
           quoteError = "";
           try {
-            localStorage.setItem(storageKey, JSON.stringify([...quotes]));
+            localStorage.setItem(LUMBER_QUOTES_KEY, JSON.stringify([...quotes]));
           } catch (error) {
             console.warn("Lumber quotes could not be saved.", error);
             quoteError = "Your quote was applied but could not be saved in this browser.";
@@ -1371,7 +1430,7 @@
           roofQuoteError = "";
           roofQuotes.set(item.id, input.value === "" ? null : input.valueAsNumber);
           try {
-            localStorage.setItem(roofStorageKey, JSON.stringify([...roofQuotes]));
+            localStorage.setItem(ROOF_QUOTES_KEY, JSON.stringify([...roofQuotes]));
           } catch (error) {
             console.warn("Roof quotes could not be saved.", error);
             roofQuoteError = "Your roof quote was applied but could not be saved in this browser.";
@@ -2048,7 +2107,6 @@ ${navigationTargets.join("\n")}
   }
 
   // js/drawings-view.js
-  var storageKey2 = "farstu-permit-settings-v1";
   var papers = { A3: [420, 297], A4: [297, 210] };
   var ratioFormat = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2 });
   var clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -2088,7 +2146,7 @@ ${navigationTargets.join("\n")}
     let values = {}, model, valid = false, renderedModel, renderedValues, storageStatus = "", exportStatus = "";
     let originalSheets = [], previewSheets, gesture;
     try {
-      const saved = JSON.parse(localStorage.getItem(storageKey2));
+      const saved = JSON.parse(localStorage.getItem(PERMIT_SETTINGS_KEY));
       if (saved && typeof saved === "object" && !Array.isArray(saved)) values = saved;
     } catch (error) {
       console.error("Unable to load site and permit settings.", error);
@@ -2306,7 +2364,7 @@ ${navigationTargets.join("\n")}
       event.preventDefault();
       values = Object.fromEntries(fields.filter(({ input }) => input.value.trim() !== "").map(({ spec, input }) => [spec.key, input.type === "number" ? input.valueAsNumber : input.value.trim()]));
       try {
-        localStorage.setItem(storageKey2, JSON.stringify(values));
+        localStorage.setItem(PERMIT_SETTINGS_KEY, JSON.stringify(values));
         storageStatus = "";
       } catch (error) {
         console.error("Unable to save site and permit settings.", error);
@@ -2875,53 +2933,6 @@ ${navigationTargets.join("\n")}
       active.onShow?.();
     }
     for (const entry of entries) entry.button.addEventListener("click", () => show(entry));
-  }
-
-  // js/storage.js
-  var STORAGE_KEY = "farstu-designer-settings-v1";
-  function loadSettings() {
-    try {
-      const serialized = localStorage.getItem(STORAGE_KEY);
-      if (serialized === null) return { value: null, error: "" };
-      const value = JSON.parse(serialized);
-      if (!value || value.version !== 1 || typeof value.fields !== "object" || value.fields === null || Array.isArray(value.fields)) {
-        return { value: null, error: "Saved settings are not recognized; defaults were loaded." };
-      }
-      return { value, error: "" };
-    } catch (error) {
-      console.error("Unable to load saved designer settings.", error);
-      return { value: null, error: "Saved settings could not be read; defaults were loaded." };
-    }
-  }
-  function saveSettings(value) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-      return "";
-    } catch (error) {
-      console.error("Unable to save designer settings.", error);
-      return "Settings could not be saved in this browser.";
-    }
-  }
-  function downloadSettings(value) {
-    let url;
-    let link;
-    try {
-      const file = new Blob([JSON.stringify(value, null, 2)], { type: "application/json" });
-      url = URL.createObjectURL(file);
-      link = document.createElement("a");
-      link.href = url;
-      link.download = "farstu-designer-settings.json";
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1e3);
-      return "Settings exported as farstu-designer-settings.json.";
-    } catch (error) {
-      if (link?.isConnected) link.remove();
-      if (url) URL.revokeObjectURL(url);
-      console.error("Unable to export designer settings.", error);
-      return "Settings could not be exported in this browser.";
-    }
   }
 
   // js/numeric-limits.js
@@ -5715,16 +5726,45 @@ ${navigationTargets.join("\n")}
       flushParameterUpdate();
       storageStatus.textContent = settingsValid ? downloadSettings(settingsSnapshot()) : "Correct the highlighted settings before exporting.";
     });
-    form.addEventListener("reset", (event) => {
+    const resetDialog = $("reset-dialog"), resetStatus = $("reset-status");
+    let escapePresses = [];
+    window.addEventListener("blur", () => {
+      escapePresses = [];
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.defaultPrevented || event.isComposing || event.key !== "Escape" || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
+        escapePresses = [];
+        return;
+      }
+      if (event.repeat) return;
+      if (resetDialog.open) {
+        event.preventDefault();
+        resetDialog.close();
+        return;
+      }
+      if (document.querySelector("dialog[open]")) {
+        escapePresses = [];
+        return;
+      }
+      escapePresses = escapePresses.filter((time) => event.timeStamp - time < 1e3);
+      escapePresses.push(event.timeStamp);
+      if (escapePresses.length !== 3) return;
+      escapePresses = [];
       event.preventDefault();
+      resetStatus.textContent = "";
+      resetDialog.showModal();
+    });
+    $("cancel-reset").addEventListener("click", () => resetDialog.close());
+    $("confirm-reset").addEventListener("click", () => {
+      resetStatus.textContent = clearLocalConfiguration();
+      if (resetStatus.textContent) return;
       clearTimeout(parameterTimer);
       parameterTimer = void 0;
-      persistenceEnabled = true;
-      resetParameters();
-      update();
+      persistenceEnabled = false;
+      window.location.reload();
     });
     const tabs = [...document.querySelectorAll("[data-view]")];
-    function resetParameters(resetView = false) {
+    function resetParameters() {
       for (const input of Object.values(fields)) input.value = input.dataset.initial;
       syncTimberSizes();
       fields.studDepth.value = fields.studDepth.dataset.initial;
@@ -5740,15 +5780,8 @@ ${navigationTargets.join("\n")}
       roofFinish.value = [...roofFinish.options].find((option) => option.defaultSelected).value;
       groundHidden = false;
       houseHidden = false;
-      if (resetView) {
-        cancelAnimationFrame(cameraAnimation);
-        pointer = void 0;
-        clearTouch();
-        cameraTransition = false;
-        cameraAngle = { ...defaultCamera };
-        panX = panY = 0;
-        view = "3d";
-      }
+      cameraAngle = { ...defaultCamera };
+      view = "3d";
       for (const tab of tabs) tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
       clearTimeout(guideTimer);
       guideTimer = void 0;
@@ -5985,9 +6018,7 @@ ${navigationTargets.join("\n")}
     storageStatus.textContent = saved.error;
     const restored = saved.value ? restoreSettings(saved.value) : false;
     cameraAngle = { ...cameraViews[view] };
-    if (saved.error || saved.value && !restored) {
-      persistenceEnabled = false;
-    }
+    persistenceEnabled = restored && !saved.error;
     if (saved.value && !restored) {
       storageStatus.textContent = "Saved settings are invalid or incomplete; defaults were loaded.";
     }
@@ -5996,7 +6027,7 @@ ${navigationTargets.join("\n")}
     if (!valid && restored) {
       persistenceEnabled = false;
       if (!onlyWindowSupportErrors) {
-        resetParameters(true);
+        resetParameters();
         storageStatus.textContent = "Saved settings are incompatible; defaults were loaded.";
         update();
       }
