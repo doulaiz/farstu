@@ -17,6 +17,8 @@ The four tabs share the same design:
 
 **On a phone:** Drag with one finger to rotate in 3D. Pinch to zoom or drag with two fingers to move the Designer drawing. In zoomed flat views, permit drawings and enlarged framing drawings, one finger pans instead. Swipe outside the drawing to scroll the page.
 
+**Match your house cladding:** Under **Existing house → Wall, basement & cladding**, choose the widths of the base and cover boards. Spacing adjusts to fit the façade, following [Swedish Wood’s guidance](https://www.byggbeskrivningar.se/utvandigt/utvandiga-trapaneler/) of at least 20 mm of overlap per side. These settings don’t change the porch material estimate.
+
 ## Save and share
 
 - **Save drawings as PDF:** In **Permit drawings**, select **Download All Sheets as PDF**, then choose **Save as PDF**, **A3 landscape**, and **100% / actual size** in the print dialog. Turn off headers and footers and check the scale bar. You can also download the sheets as separate SVG files.

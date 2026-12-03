@@ -15,6 +15,8 @@ import { downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
 
 const houseTrim = 95;
+const houseBoardThickness = 22;
+const houseBoardOverlap = 20;
 
 export function initDesigner() {
   const $ = (id) => {
@@ -274,8 +276,8 @@ export function initDesigner() {
     }
     for (const [key, input] of Object.entries(fields)) {
       const value = (['houseBaseRecession','doorThickness','baseBoardWidth','coverBoardWidth','flashingHeight',
-        'houseEntryWidth','houseEntryDepth','houseEntryOffset','houseBaseBoardWidth','houseBaseBoardThickness',
-        'houseCoverBoardWidth','houseCoverBoardThickness'].includes(key) || legacyBasementFields.has(key)) && savedFields[key] === undefined
+        'houseEntryWidth','houseEntryDepth','houseEntryOffset','houseBaseBoardWidth',
+        'houseCoverBoardWidth'].includes(key) || legacyBasementFields.has(key)) && savedFields[key] === undefined
         ? input.dataset.initial : savedFields[key];
       if (typeof value !== 'string' || value.trim() === '' || !Number.isFinite(Number(value))) return false;
       if (input.tagName === 'SELECT') {
@@ -447,10 +449,6 @@ export function initDesigner() {
     if (v.slabDepth >= v.slabThickness) {
       flag('Slab bottom depth must be less than the slab thickness so that the slab remains above ground.',
         'slabDepth','slabThickness');
-    }
-    if (v.houseBaseBoardThickness+v.houseCoverBoardThickness > v.wallThickness+planRecession) {
-      flag('The existing house cladding is thicker than the wall shown in Top view.',
-        'houseBaseBoardThickness','houseCoverBoardThickness','wallThickness','houseBaseRecession','houseBaseHeight');
     }
     const noPiers = footingColumns === 0 && footingRows === 0;
     if (!noPiers && (![2,3].includes(footingColumns) || ![2,3].includes(footingRows))) {
@@ -637,7 +635,7 @@ export function initDesigner() {
       slabThickness, slabDepth, wallThickness: T, footingColumns, footingRows, footingDiameter, footingDepth, claddingSpacing, baseBoardWidth, coverBoardWidth,
       windows, houseOpenings, basementOpenings, houseA, houseB, houseWallHeight: houseHeightAboveGround,
       houseBaseHeight, houseBaseRecession, slabOriginOffset,
-      houseBaseBoardWidth, houseBaseBoardThickness, houseCoverBoardWidth, houseCoverBoardThickness,
+      houseBaseBoardWidth, houseCoverBoardWidth,
       houseEntryWidth, houseEntryDepth, houseEntryOffset,
       hedgeDistance, hedgeHeight, propertyLineDistance, offset, doorWidth, doorHeight, doorThickness, pitch, slope,
       studSpacing, studWidth, studDepth, rafterSpacing, rafterWidth, rafterDepth, tileWidth, tileLength, tileRise,
@@ -973,16 +971,29 @@ export function initDesigner() {
       };
     }
 
-    function houseCladding(at, start, end, top, bottom, openings) {
-      const strip = wallStrip(at,start,end,top,bottom,openings);
-      const high = top(start);
-      const pitch = claddingSpacing;
-      const edge = Math.min(22,pitch*.08,houseCoverBoardWidth*.2);
-      for (const [a,b] of courses('base',end-start,pitch,houseBaseBoardWidth,houseCoverBoardWidth)) {
-        strip(start+a,start+b,bottom,high,'#b99b63','house-cladding-base',.13);
+    // Fit full base boards at both corners, reducing the pitch just enough to retain the minimum overlap.
+    const houseBoardRun = houseB-houseA-houseBaseBoardWidth;
+    const houseBoardGaps = Math.ceil(houseBoardRun/(houseBaseBoardWidth+houseCoverBoardWidth-2*houseBoardOverlap));
+    const houseBoardPitch = houseBoardRun/houseBoardGaps;
+    const houseBoards = {
+      base: Array.from({length:houseBoardGaps+1},(_,i) => {
+        const a = i === houseBoardGaps ? houseB-houseBaseBoardWidth : houseA+i*houseBoardPitch;
+        return [a,a+houseBaseBoardWidth];
+      }),
+      cover: Array.from({length:houseBoardGaps},(_,i) => {
+        const a = houseA+(i+.5)*houseBoardPitch+(houseBaseBoardWidth-houseCoverBoardWidth)/2;
+        return [a,a+houseCoverBoardWidth];
+      })
+    };
+
+    function houseCladding(at, bottom, openings) {
+      const high = houseWallHeight;
+      const strip = wallStrip(at,houseA,houseB,() => high,bottom,openings);
+      const edge = Math.min(22,houseBoardPitch*.08,houseCoverBoardWidth*.2);
+      for (const [a,b] of houseBoards.base) {
+        strip(a,b,bottom,high,'#b99b63','house-cladding-base',.13);
       }
-      for (const [i,[left,right]] of courses('cover',end-start,pitch,houseBaseBoardWidth,houseCoverBoardWidth).entries()) {
-        const a = start+left, b = start+right;
+      for (const [i,[a,b]] of houseBoards.cover.entries()) {
         strip(a,b,bottom,high,i%3 ? 'hsl(var(--cladding-hue) 80% 94%)' : 'hsl(var(--cladding-hue) 75% 84%)','cladding-cover',.28);
         strip(a,a+edge,bottom,high,'hsl(var(--cladding-hue) 80% 94%)','cladding-highlight',.62);
         strip(b-edge/2,b,bottom,high,'#795a35','cladding-return',.28);
@@ -1283,7 +1294,7 @@ export function initDesigner() {
         }
       }
       houseSurface(houseAt,houseBaseTop,houseWallHeight,houseColor,'face house-facade');
-      houseCladding(houseAt,houseA,houseB,() => houseWallHeight,houseBaseTop,
+      houseCladding(houseAt,houseBaseTop,
         [...houseOpenings.map(w => ({start:w.left,end:w.right,bottom:w.sill,top:w.head})),
           ...(iso ? [entryOpening] : [])]);
       if (houseBaseHeight > 0) {
@@ -1571,12 +1582,12 @@ export function initDesigner() {
           ground(end,houseFace),ground(start,houseFace)],houseColor,{class:'face house-plan'});
       }
       for (const [kind,inner,outer,colour] of [
-        ['base',houseCoverBoardThickness,houseCoverBoardThickness+houseBaseBoardThickness,'hsl(var(--cladding-hue) 65% 82%)'],
-        ['cover',0,houseCoverBoardThickness,'hsl(var(--cladding-hue) 75% 91%)']
+        ['base',houseBoardThickness,2*houseBoardThickness,'hsl(var(--cladding-hue) 65% 82%)'],
+        ['cover',0,houseBoardThickness,'hsl(var(--cladding-hue) 75% 91%)']
       ]) {
-        for (const [a,b] of courses(kind,houseB-houseA,claddingSpacing,houseBaseBoardWidth,houseCoverBoardWidth)) {
+        for (const [a,b] of houseBoards[kind]) {
           for (const [start,end] of wallSpans) {
-            const left = Math.max(start,houseA+a), right = Math.min(end,houseA+b);
+            const left = Math.max(start,a), right = Math.min(end,b);
             if (left < right) face([ground(left,houseFace-inner),ground(right,houseFace-inner),
               ground(right,houseFace-outer),ground(left,houseFace-outer)],colour,
             {class:'house-cladding-plan','data-house-layer':kind});
@@ -1775,12 +1786,12 @@ export function initDesigner() {
         }
         case 'trims': return measurementSpecs(left ? 'door' : right ? 'right' : 'front').filter(spec => spec.key === 'trimWidth');
         case 'walls': {
-          const seam = houseA+claddingSpacing;
-          const guideZ = houseBaseTop+(houseWallHeight-houseBaseTop)*.85;
+          const seam = claddingSpacing;
+          const guideZ = H*.94;
           return [
             m('wallThickness','Wall thickness',[0,L/2,0],[T,L/2,0],plan),
-            m('claddingSpacing','Cover-board spacing',houseAt(seam,guideZ),
-              houseAt(seam+claddingSpacing,guideZ),onFacade&&seam+claddingSpacing<houseB),
+            m('claddingSpacing','Cover-board spacing',frontAt(seam,guideZ),
+              frontAt(seam+claddingSpacing,guideZ),onFacade&&visible('cover')&&seam+claddingSpacing<W),
             m('frontWallHeight','Front wall height',[0,L,0],[0,L,H],!plan,H,[-25,0])
           ];
         }
@@ -1849,17 +1860,9 @@ export function initDesigner() {
           m('houseBaseHeight','Concrete base height',houseBaseAt(houseA,groundLevel),
             houseBaseAt(houseA,houseBaseTop),onFacade,houseBaseHeight,[-15,0]),
           m('houseBaseBoardWidth','House base-board width',
-            houseAt(houseA+claddingSpacing/2-houseBaseBoardWidth/2,houseBaseTop),
-            houseAt(houseA+claddingSpacing/2+houseBaseBoardWidth/2,houseBaseTop),onFacade),
+            ...houseBoards.base[0].map(x => houseAt(x,houseBaseTop)),onFacade),
           m('houseCoverBoardWidth','House cover-board width',
-            houseAt(houseA+claddingSpacing-houseCoverBoardWidth/2,houseBaseTop),
-            houseAt(houseA+claddingSpacing+houseCoverBoardWidth/2,houseBaseTop),onFacade),
-          m('houseBaseBoardThickness','House base-board thickness',
-            ground(houseA+claddingSpacing/2,housePlanRecession-houseCoverBoardThickness-houseBaseBoardThickness),
-            ground(houseA+claddingSpacing/2,housePlanRecession-houseCoverBoardThickness),plan),
-          m('houseCoverBoardThickness','House cover-board thickness',
-            ground(houseA+claddingSpacing,housePlanRecession-houseCoverBoardThickness),
-            ground(houseA+claddingSpacing,housePlanRecession),plan)
+            ...houseBoards.cover[0].map(x => houseAt(x,houseBaseTop)),onFacade)
         ];
         case 'houseEntry': {
           const centre = houseEntryOffset-slabOriginOffset;

@@ -1371,82 +1371,101 @@ try {
     edit('propertyLineDistance',4200);
   });
 
-  await check('Existing house board dimensions affect cladding without changing porch estimates',async () => {
+  await check('Existing house cladding fits full-width stock at both corners and overlaps every gap',async () => {
     await load(true);
     field('show-bom').click();
-    const bomBefore = field('bom-rows').textContent;
+    const quantities = () => field('bom-rows').textContent + field('roof-rows').textContent;
+    const bomBefore = quantities();
     field('show-designer').click();
-    for (const [id,value] of [
-      ['houseBaseBoardWidth',170],['houseBaseBoardThickness',31],
-      ['houseCoverBoardWidth',110],['houseCoverBoardThickness',19]
-    ]) edit(id,value);
-    field('show-bom').click();
-    assert(field('bom-rows').textContent === bomBefore,'House boards changed the porch lumber estimate');
-    field('show-designer').click();
+    const view = name => doc.querySelector(`[data-view="${name}"]`).click();
     const bounds = node => {
       const points = node.getAttribute('points').trim().split(/\s+/).map(pair => pair.split(',').map(Number));
       return {left:Math.min(...points.map(p => p[0])),right:Math.max(...points.map(p => p[0])),
         top:Math.min(...points.map(p => p[1])),bottom:Math.max(...points.map(p => p[1]))};
     };
-    const hasWidth = (nodes,scale,width) => nodes.some(node => {
-      const box = bounds(node);
-      return Math.abs((box.right-box.left)/scale-width) < .01;
-    });
-    doc.querySelector('[data-view="front"]').click();
-    const facade = bounds(doc.querySelector('.house-facade'));
-    const facadeScale = (facade.right-facade.left)/Number(field('houseWallWidth').value);
-    assert(hasWidth([...doc.querySelectorAll('.house-cladding-base')],facadeScale,170),
-      'House base-board width did not change the facade');
-    assert(hasWidth([...doc.querySelectorAll('.cladding-cover:not([data-layer])')],facadeScale,110),
-      'House cover-board width did not change the facade');
-    doc.querySelector('[data-view="plan"]').click();
-    const slab = bounds(doc.querySelector('.slab-plan'));
-    const scale = (slab.right-slab.left)/Number(field('width').value);
-    const boards = layer => [...doc.querySelectorAll(`.house-cladding-plan[data-house-layer="${layer}"]`)];
-    for (const [layer,width,thickness] of [['base',170,31],['cover',110,19]]) {
-      assert(hasWidth(boards(layer),scale,width),`${layer} board width did not change the plan`);
-      assert(boards(layer).every(node => {
-        const box = bounds(node);
-        return Math.abs((box.bottom-box.top)/scale-thickness) < .01;
-      }),`${layer} board thickness did not change the plan`);
+    const elevationBoards = () => {
+      view('front');
+      const facade = bounds(doc.querySelector('.house-facade'));
+      const scale = (facade.right-facade.left)/Number(field('houseWallWidth').value);
+      const slice = facade.top+1;
+      const spans = selector => {
+        const fragments = [...doc.querySelectorAll(selector)].map(bounds)
+          .filter(b => b.top <= slice && slice < b.bottom).sort((a,b) => a.left-b.left);
+        const boards = [];
+        for (const {left,right} of fragments) {
+          const a = (left-facade.left)/scale, b = (right-facade.left)/scale;
+          const last = boards.at(-1);
+          if (last && Math.abs(last[1]-a) < .01) last[1] = b;
+          else boards.push([a,b]);
+        }
+        return boards;
+      };
+      return {base:spans('.house-cladding-base'),cover:spans('.cladding-cover:not([data-layer])')};
+    };
+    for (const [wallWidth,baseWidth,coverWidth] of [[10798,145,120],[11001,170,95],[12005,195,70],[11001,70,70]]) {
+      edit('houseWallWidth',wallWidth);
+      edit('houseBaseBoardWidth',baseWidth);
+      edit('houseCoverBoardWidth',coverWidth);
+      const {base,cover} = elevationBoards();
+      assert(base.length > 10 && cover.length === base.length-1,'A gap was left without a cover board');
+      near(base[0][0],0,'First base board starts at the left corner');
+      near(base.at(-1)[1],wallWidth,'Last base board ends at the right corner');
+      for (const [i,[a,b]] of base.entries()) {
+        near(b-a,baseWidth,`Base board ${i+1} width`);
+        if (!i) continue;
+        const [prevA,prevB] = base[i-1], [c,d] = cover[i-1];
+        near(d-c,coverWidth,`Cover board ${i} width`);
+        near(a-prevA,base[1][0]-base[0][0],`Base-board pitch at gap ${i}`);
+        assert(a > prevB && prevB-c >= 19.99 && d-a >= 19.99,`Gap ${i} lacks 20 mm overlap per side`);
+        near(prevB-c,d-a,`Cover board ${i} is centred over its gap`);
+      }
+
+      view('plan');
+      const slab = bounds(doc.querySelector('.slab-plan'));
+      const scale = (slab.right-slab.left)/Number(field('width').value);
+      const houseLeft = Number(field('houseWallLeft').value)-Number(field('slabOriginOffset').value);
+      const x = value => (value-slab.left)/scale-houseLeft;
+      const walls = [...doc.querySelectorAll('.house-plan')].map(bounds).map(b => [x(b.left),x(b.right)]);
+      assert(walls.length === 2,'Top view did not leave a gap for the existing entry');
+      for (const [layer,layout] of Object.entries({base,cover})) {
+        const actual = [...doc.querySelectorAll(`.house-cladding-plan[data-house-layer="${layer}"]`)]
+          .map(bounds).sort((a,b) => a.left-b.left);
+        const expected = layout.flatMap(([a,b]) => walls.map(([left,right]) =>
+          [Math.max(a,left),Math.min(b,right)]).filter(([left,right]) => right-left > .01));
+        assert(actual.length === expected.length && actual.length > 2,`${layer}: Top view board count differs`);
+        actual.forEach((board,i) => {
+          near(x(board.left),expected[i][0],`${layer}: Top view board start`);
+          near(x(board.right),expected[i][1],`${layer}: Top view board end`);
+          near((board.bottom-board.top)/scale,22,`${layer}: Top view thickness`);
+        });
+      }
     }
-    const coverPoints = boards('cover').map(node => node.getAttribute('points')).join(';');
-    edit('baseBoardWidth',195);
-    assert(boards('cover').map(node => node.getAttribute('points')).join(';') === coverPoints,
-      'Changing porch boards altered house cladding');
-    const floorBefore = doc.querySelector('.house-entry-floor').getAttribute('points');
-    field('houseCoverBoardThickness').value = '0';
-    field('houseCoverBoardThickness').dispatchEvent(new win.Event('input',{bubbles:true}));
-    assert(field('status').textContent && field('houseCoverBoardThickness').getAttribute('aria-invalid') === 'true',
-      'Invalid house board thickness was accepted');
-    assert(doc.querySelector('.house-entry-floor').getAttribute('points') === floorBefore,
-      'Invalid board thickness changed the drawing');
-    edit('houseCoverBoardThickness',19);
-    edit('houseBaseBoardThickness',80);
-    edit('houseCoverBoardThickness',100);
-    field('houseBaseRecession').value = '0';
-    field('houseBaseRecession').dispatchEvent(new win.Event('input',{bubbles:true}));
-    assert(field('status').textContent.includes('cladding is thicker than the wall'),
-      'Cladding thicker than the drawn house wall was accepted');
-    edit('houseCoverBoardThickness',65);
-    edit('houseBaseRecession',100);
-    edit('houseBaseBoardThickness',31);
-    edit('houseCoverBoardThickness',19);
+    field('show-bom').click();
+    assert(quantities() === bomBefore,'Changing house cladding changed the porch estimate');
+    field('show-designer').click();
+    const before = JSON.stringify(elevationBoards());
+    edit('claddingSpacing',205);
+    assert(JSON.stringify(elevationBoards()) === before,'Porch board spacing changed the existing house layout');
+  });
+
+  await check('House stock widths persist and legacy custom boards migrate without retaining thickness controls',async () => {
+    await load(true);
+    edit('houseBaseBoardWidth',170);
+    edit('houseCoverBoardWidth',95);
     await load();
-    for (const [id,value] of [
-      ['houseBaseBoardWidth','170'],['houseBaseBoardThickness','31'],
-      ['houseCoverBoardWidth','110'],['houseCoverBoardThickness','19']
-    ]) assert(field(id).value === value,`${id} did not survive reload`);
+    assert(field('houseBaseBoardWidth').value === '170' && field('houseCoverBoardWidth').value === '95',
+      'Selected house widths did not persist');
     const saved = JSON.parse(localStorage.getItem(settingsKey));
-    for (const id of ['houseBaseBoardWidth','houseBaseBoardThickness','houseCoverBoardWidth','houseCoverBoardThickness']) {
-      delete saved.fields[id];
-    }
+    Object.assign(saved.fields,{houseCoverBoardWidth:'110',houseBaseBoardThickness:'80',houseCoverBoardThickness:'100'});
     localStorage.setItem(settingsKey,JSON.stringify(saved));
     await load();
-    assert(field('houseBaseBoardWidth').value === '145' && field('houseBaseBoardThickness').value === '22' &&
-      field('houseCoverBoardWidth').value === '120' && field('houseCoverBoardThickness').value === '22' &&
-      field('baseBoardWidth').value === '195' && !field('status').textContent,
-    'Older settings did not restore default house boards independently');
+    assert(field('houseBaseBoardWidth').value === '170' && field('houseCoverBoardWidth').value === '120' &&
+      field('storage-status').textContent.includes('adjusted to listed stock sizes') &&
+      !field('houseBaseBoardThickness') && !field('houseCoverBoardThickness') && !field('status').textContent,
+      'Legacy width was not migrated to the nearest stock size with a notice');
+    doc.querySelector('button[type="reset"]').click();
+    assert(field('houseBaseBoardWidth').value === '145' && field('houseCoverBoardWidth').value === '120',
+      'Reset did not restore the default house widths');
   });
 
   await check('Legacy house coordinates migrate to whole millimetres with a rounding notice',async () => {
