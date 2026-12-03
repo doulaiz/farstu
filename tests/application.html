@@ -351,7 +351,7 @@ try {
       windows:{front:opening,right:opening},offset:400,doorWidth:900,doorHeight:2100,
       studWidth:45,studDepth:145,studSpacing:600,roofWidth:645,doorSideOverhang:0,frontOverhang:0,
       rafterWidth:45,rafterDepth:170,rafterSpacing:600,houseBaseBoardWidth:145,houseCoverBoardWidth:120
-    }).filter(row => row.role === 'Rafters');
+    }).filter(row => row.role === 'Side bearing rafters');
     for (const [cut,length,count] of [[1497,3000,1],[1498,3000,2],[3000,3000,2],[5401,undefined,0]]) {
       const rows = rafters(cut);
       assert(rows.length === 1 && rows[0].cuts.join(',') === `${cut},${cut}`,
@@ -640,7 +640,7 @@ try {
         offset:1800,frontLeft:1200,rightLeft:2300}],
       ...[6,60].flatMap(pitch => [0,1000].map(left => [
         `${pitch}° with a ${left ? 'left' : 'right'}-only 1000 mm overhang`,
-        {width:2800,length:2200,pitch,rightOverhang:1000-left,doorSideOverhang:left,wallThickness:120,studDepth:120,
+        {width:2800,length:2200,pitch,rightOverhang:1000-left,doorSideOverhang:left,studDepth:120,
           frontOverhang:0,rafterSpacing:600}
       ]))
     ];
@@ -654,12 +654,13 @@ try {
       if (studWidth) edit('studWidth',studWidth);
       if (rafterWidth) edit('rafterWidth',rafterWidth);
       assert(!field('status').textContent.trim(),`${name}: the test design was rejected`);
-      const span = value('length')-value('wallThickness');
-      const coreInset = (value('wallThickness')-value('studDepth'))*.6;
+      const wallThickness = value('studDepth')+50;
+      const span = value('length')-wallThickness;
+      const coreInset = 24;
       const frameEnd = value('length')-coreInset-value('studDepth');
       const recess = value('houseBaseHeight') ? value('houseBaseRecession') : 0;
       const [front,left,right] = [...field('construction-drawings').querySelectorAll('.construction-wall svg')];
-      verifyWall(front,`${name}, front wall`,value('width'),value('wallThickness')+value('frontLeft'),
+      verifyWall(front,`${name}, front wall`,value('width'),wallThickness+value('frontLeft'),
         value('frontWidth'),value('frontBottom'),value('frontBottom')+value('frontHeight'));
       verifyWall(left,`${name}, door wall`,frameEnd,recess+value('offset'),value('doorWidth'),0,value('doorHeight'));
       verifyWall(right,`${name}, right wall`,frameEnd,span-value('rightLeft')-value('rightWidth'),
@@ -868,21 +869,40 @@ try {
       'Existing designs did not restore the default flashing height');
   });
 
-  await check('Plan framing retains the selected stud depth at the wall-thickness limit',async () => {
+  await check('Stud depth changes the wall cavity but not the interior board thicknesses',async () => {
     await load(true);
-    edit('wallThickness',170);
+    assert(!field('wallThickness'),'Wall thickness must be calculated rather than editable');
     doc.querySelector('[data-view="plan"]').click();
-    const width = selector => {
+    const edges = selector => {
       const polygon = doc.querySelector(selector);
       assert(polygon,`Missing ${selector}`);
       const xs = polygon.getAttribute('points').trim().split(/\s+/).map(pair => Number(pair.split(',')[0]));
-      return Math.max(...xs)-Math.min(...xs);
+      return [Math.min(...xs),Math.max(...xs)];
     };
     for (const depth of [120,145,170]) {
       edit('studDepth',depth);
-      const scale = width('polygon[fill="#f8f6e8"]') / Number(field('width').value);
-      near(width('.wall-plan[data-layer="studs"]') / scale,depth,'Incorrect drawn stud depth');
+      const [left,right] = edges('.slab-plan');
+      const scale = (right-left)/Number(field('width').value);
+      for (const [layer,start,thickness] of [
+        ['studs',24,depth],['cavity',24,depth],['vapour',24+depth,1],
+        ['chipboard',25+depth,12],['gypsum',37+depth,13]
+      ]) {
+        const [a,b] = edges(`.wall-plan[data-layer="${layer}"]`);
+        near((a-left)/scale,start,`${layer} starts at the wrong depth`);
+        near((b-a)/scale,thickness,`${layer} has the wrong thickness`);
+      }
     }
+    const saved = JSON.parse(localStorage.getItem(settingsKey));
+    saved.fields.wallThickness = '300';
+    saved.layers.osb = false;
+    delete saved.layers.chipboard;
+    localStorage.setItem(settingsKey,JSON.stringify(saved));
+    await load();
+    assert(!field('wallThickness') && field('studDepth').value === '170' &&
+      field('assembly').textContent.includes('220 mm') &&
+      !doc.querySelector('.wall-plan[data-layer="chipboard"]') &&
+      doc.querySelector('.wall-plan[data-layer="gypsum"]'),
+      'An old wall thickness or OSB layer setting was not migrated correctly');
   });
 
   await check('House origin fixes windows and wall while slab position, size and thickness change',async () => {
@@ -1100,8 +1120,9 @@ try {
         near((box.right-slab.left)/scale,wallSpans[i][1],'House wall end');
         const recession = Number(field('houseBaseHeight').value) > 0 ? Number(field('houseBaseRecession').value) : 0;
         near((box.bottom-slab.top)/scale,recession,'House face does not project by the basement recession');
-        near((slab.top-box.top)/scale,Number(field('wallThickness').value),'House wall rear edge');
-        near((box.bottom-box.top)/scale,Number(field('wallThickness').value)+recession,'House wall depth');
+        const wallThickness = Number(field('studDepth').value)+50;
+        near((slab.top-box.top)/scale,wallThickness,'House wall rear edge');
+        near((box.bottom-box.top)/scale,wallThickness+recession,'House wall depth');
       });
       const rear = [...doc.querySelectorAll('.slab-plan-edge[data-edge="rear"]')];
       assert(rear.length === rearSpans.length,'Incorrect number of rear slab edges');
@@ -1123,13 +1144,13 @@ try {
     'The entry floor obscures piers when the ground is hidden');
     field('toggle-ground').click();
     edit('offset',500);
-    edit('wallThickness',170);
+    edit('studDepth',120);
     checkSpans([[-1000,400],[2400,3800]],[[0,400],[2400,2800]]);
     edit('houseBaseHeight',0);
     checkSpans([[-1000,400],[2400,3800]],[[0,400],[2400,2800]]);
     edit('houseBaseHeight',600);
     edit('houseBaseRecession',100);
-    edit('wallThickness',145);
+    edit('studDepth',95);
     edit('houseEntryOffset',3294);
     checkSpans([[800,3800]],[[800,2800]]);
     edit('houseEntryOffset',6494);

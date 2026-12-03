@@ -99,9 +99,20 @@ export function openingFrameIssues(start, end, top, op, studWidth, studSpacing) 
 
 export const clippedHeight = (top, fn, u) => Math.max(0,Math.min(top(u),fn(u)));
 
-export function wallCore({wallThickness,studDepth}) {
-  const outer = (wallThickness-studDepth)*.6;
-  return [outer,outer+studDepth];
+const porchExteriorDepth = 24;
+const porchVapourDepth = 1;
+const porchChipboardDepth = 12;
+const porchDrywallDepth = 13;
+
+export function wallCore({studDepth}) {
+  return [porchExteriorDepth,porchExteriorDepth+studDepth];
+}
+
+export function porchWallLining(model) {
+  const [, coreEnd] = wallCore(model);
+  const chipboard = coreEnd+porchVapourDepth;
+  const gypsum = chipboard+porchChipboardDepth;
+  return {vapour:[coreEnd,chipboard], chipboard:[chipboard,gypsum], gypsum:[gypsum,gypsum+porchDrywallDepth]};
 }
 
 export const sideFrameEnd = model => model.length-wallCore(model)[1];

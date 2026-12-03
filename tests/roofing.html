@@ -79,7 +79,7 @@ try {
       }
       let joinedRows = 0;
       for (const [edge,overhang,mirror,wall] of [[first,left,false,main[0]],[last,right,true,main.at(-1)]]) {
-        assert((edge.kind === 'fly-rafter') === (overhang >= 23),`${tag}: wrong edge bearing classification`);
+        assert(edge.kind === 'fly-rafter',`${tag}: edge rafter is outside the stud bearing`);
         if (edge.kind !== 'fly-rafter') continue;
         const rows = frame.outriggers.filter(row => mirror ? matches(row.right,edge.x) : matches(row.left,edge.x+45));
         joinedRows += rows.length;

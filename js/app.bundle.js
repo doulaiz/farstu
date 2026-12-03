@@ -284,9 +284,18 @@
     return issues;
   }
   var clippedHeight = (top, fn, u) => Math.max(0, Math.min(top(u), fn(u)));
-  function wallCore({ wallThickness, studDepth }) {
-    const outer = (wallThickness - studDepth) * 0.6;
-    return [outer, outer + studDepth];
+  var porchExteriorDepth = 24;
+  var porchVapourDepth = 1;
+  var porchChipboardDepth = 12;
+  var porchDrywallDepth = 13;
+  function wallCore({ studDepth }) {
+    return [porchExteriorDepth, porchExteriorDepth + studDepth];
+  }
+  function porchWallLining(model) {
+    const [, coreEnd] = wallCore(model);
+    const chipboard = coreEnd + porchVapourDepth;
+    const gypsum = chipboard + porchChipboardDepth;
+    return { vapour: [coreEnd, chipboard], chipboard: [chipboard, gypsum], gypsum: [gypsum, gypsum + porchDrywallDepth] };
   }
   var sideFrameEnd = (model) => model.length - wallCore(model)[1];
   var recommendedCladdingOverlap = 20;
@@ -623,10 +632,8 @@
       ["studs", "Studs, plates & headers", "#d9ab76"],
       ["cavity", "Stud-bay insulation", "#efd382"],
       ["vapour", "Vapour control", "#8ba8c9"],
-      ["service", "Service battens", "#c49b71"],
-      ["serviceFill", "Service insulation", "#dbc08f"],
-      ["osb", "OSB / plywood", "#bd986d"],
-      ["gypsum", "Gypsum lining", "#ecebe3"]
+      ["chipboard", "Chipboard (sp\xE5nskiva)", "#bd986d"],
+      ["gypsum", "Drywall", "#ecebe3"]
     ];
     const wallVisibility = Object.fromEntries(wallLayers.map(([key, , , checked = true]) => [key, checked]));
     const wallGroups = [
@@ -634,9 +641,9 @@
       ["cover", "Cladding & battens", ["cover", "base", "nailers", "counter"]],
       ["wind", "Wind barrier", ["wind"]],
       ["studs", "Wall framing", ["studs"]],
-      ["cavity", "Wall insulation", ["cavity", "serviceFill"]],
+      ["cavity", "Wall insulation", ["cavity"]],
       ["exterior", "Exterior insulation (optional)", ["exterior"]],
-      ["gypsum", "Interior lining & vapour control", ["vapour", "service", "osb", "gypsum"]]
+      ["gypsum", "Interior lining & vapour control", ["vapour", "chipboard", "gypsum"]]
     ];
     function layerOption(container, key, label, colour, kind) {
       const row = document.createElement("label");
@@ -773,7 +780,6 @@
     trimLabel.append(trimColour);
     $("trims").append(trimLabel);
     addFields("walls", [
-      ["wallThickness", "Wall thickness", 145, 120, "mm", 600, 1],
       ["frontWallHeight", "Front wall height", 2350, 2e3, "mm", 3500, 1]
     ]);
     addFields("roof", [
@@ -3158,7 +3164,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           const value = savedFields[key];
           return typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : NaN;
         };
-        const width = numeric(side + "Width"), thickness = numeric("wallThickness");
+        const width = numeric(side + "Width");
+        const thickness = savedFields.wallThickness === void 0 ? porchWallLining({ studDepth: numeric("studDepth") }).gypsum[1] : numeric("wallThickness");
         const face = numeric("houseBaseHeight") > 0 ? numeric("houseBaseRecession") : 0;
         const span = side === "front" ? numeric("width") - 2 * thickness : numeric("length") - thickness - face;
         const left = (span - width) / 2;
@@ -3240,8 +3247,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           adjustedStockSizes.push(prefix + "Depth");
         }
       }
+      const savedLayers = { ...saved2.layers, chipboard: saved2.layers.chipboard ?? saved2.layers.osb };
       for (const key of Object.keys(wallVisibility)) {
-        if (typeof saved2.layers[key] !== "boolean") return false;
+        if (typeof savedLayers[key] !== "boolean") return false;
       }
       if (saved2.roofDisplay === "custom" && !Object.keys(roofInputs).every((key) => typeof saved2.roofLayers?.[key] === "boolean")) return false;
       if (!hasOption(footingLayout, saved2.footingLayout) || !(saved2.roofDisplay === "custom" || roofPresets.some((b) => b.dataset.roofPreset === saved2.roofDisplay)) || !hasOption(roofMaterial, savedRoofMaterial) || !hasOption(roofFinish, savedRoofFinish) || !hasOption(doorHanding, saved2.doorHanding) || !["3d", "front", "left", "right", "plan"].includes(saved2.view) || typeof saved2.groundHidden !== "boolean" || saved2.houseHidden !== void 0 && typeof saved2.houseHidden !== "boolean") return false;
@@ -3259,7 +3267,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (saved2.windowMuntins) {
         for (const [key, input] of Object.entries(windowMuntins)) input.value = saved2.windowMuntins[key];
       }
-      for (const key of Object.keys(wallVisibility)) wallVisibility[key] = saved2.layers[key];
+      for (const key of Object.keys(wallVisibility)) wallVisibility[key] = savedLayers[key];
       syncWallInputs();
       footingLayout.value = saved2.footingLayout;
       applyRoofPreset(saved2.roofDisplay);
@@ -3375,9 +3383,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const planRecession = roofRearOffset(v);
       const rear = v.frontWallHeight + slope * (v.length - planRecession);
       const eave = v.frontWallHeight - slope * v.frontOverhang;
+      v.wallThickness = porchWallLining(v).gypsum[1];
       const sideSpan = v.length - v.wallThickness;
       const frontSpan = v.width - 2 * v.wallThickness;
-      if (sideSpan <= 0 || frontSpan <= 0) flag("The wall thickness leaves no clear interior span.", "wallThickness", "width", "length");
+      if (sideSpan <= 0 || frontSpan <= 0) flag("The wall thickness leaves no clear interior span.", "studDepth", "width", "length");
       if (v.houseBaseHeight + 1 > v.houseWallHeight) {
         flag("The concrete base must end below the top of the existing house wall.", "houseBaseHeight", "houseWallHeight");
       }
@@ -3398,7 +3407,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           "footingDiameter"
         );
       }
-      if (v.studDepth > v.wallThickness) flag("Stud depth exceeds the overall wall thickness.", "studDepth", "wallThickness");
       const cladding = {};
       const narrowOverlap = [];
       for (const [key, label, dimension2] of [
@@ -3433,7 +3441,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }
       if (2 * v.rafterWidth > v.roofWidth) flag("The two edge rafters do not fit within the roof width.", "rafterWidth", "rightOverhang");
       const doorEnd = planRecession + v.offset + v.doorWidth;
-      if (doorEnd > sideSpan) flag("The left-side door extends into the front wall.", "offset", "doorWidth", "length", "wallThickness");
+      if (doorEnd > sideSpan) flag("The left-side door extends into the front wall.", "offset", "doorWidth", "length", "studDepth");
       if (v.doorHeight > rear - slope * (doorEnd - planRecession)) flag("The left-side door reaches above the roofline at its front edge.", "doorHeight", "frontWallHeight", "pitch");
       if (eave <= 0) flag("The front roof edge reaches slab level. Reduce the pitch or front overhang, or raise the front wall.", "pitch", "frontOverhang", "frontWallHeight");
       const windows = {};
@@ -3445,7 +3453,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const start = isFront ? v.wallThickness + v[side + "Left"] : sideSpan - v[side + "Left"] - w;
         const end = start + w;
         const available = (isFront ? v.frontWallHeight : rear - slope * (end - planRecession)) - h;
-        if (w > span) flag(`The ${side} window is wider than its clear wall span.`, side + "Width", isFront ? "width" : "length", "wallThickness");
+        if (w > span) flag(`The ${side} window is wider than its clear wall span.`, side + "Width", isFront ? "width" : "length", "studDepth");
         if (v[side + "Left"] + w > span) flag(`The ${side} window extends beyond its clear wall span.`, side + "Left", side + "Width", isFront ? "width" : "length");
         const bottom = v[side + "Bottom"];
         if (bottom > available + 1e-8) flag(`The ${side} window does not fit between the slab and the roofline.`, side + "Height", side + "Bottom", side + "Left");
@@ -3788,7 +3796,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const sideSection = (which) => (u, d, z) => [which === "left" ? d : W - d, u, z];
       const core = studDepth;
       const [outer, coreEnd] = wallCore(latest);
-      const inner = T - coreEnd;
       const bands = {
         trim: [0, 0],
         cover: [0, outer * 0.15],
@@ -3797,13 +3804,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         counter: [outer * 0.49, outer * 0.65],
         wind: [outer * 0.65, outer * 0.72],
         exterior: [outer * 0.72, outer],
-        studs: [outer, outer + core],
-        cavity: [outer, outer + core],
-        vapour: [T - inner, T - inner * 0.91],
-        service: [T - inner * 0.91, T - inner * 0.39],
-        serviceFill: [T - inner * 0.91, T - inner * 0.39],
-        osb: [T - inner * 0.39, T - inner * 0.19],
-        gypsum: [T - inner * 0.19, T]
+        studs: [outer, coreEnd],
+        cavity: [outer, coreEnd],
+        ...porchWallLining(latest)
       };
       const wallColour = Object.fromEntries(wallLayers.map(([key, , colour]) => [key, colour]));
       const lumber = (points, kind, color = "#d9ab76", extra = {}) => face(points, color, { class: `face lumber ${kind}`, ...extra });
@@ -3831,13 +3834,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
         return result;
       }
-      function timberPrism(outer2, inner2, kind, colour, extra, returnColours = ["#f1cb9a", "#b3875c"], eye = camera) {
-        const centre2 = outer2[0].map((_, i) => outer2.reduce((sum, p, j) => sum + p[i] + inner2[j][i], 0) / (2 * outer2.length));
+      function timberPrism(outer2, inner, kind, colour, extra, returnColours = ["#f1cb9a", "#b3875c"], eye = camera) {
+        const centre2 = outer2[0].map((_, i) => outer2.reduce((sum, p, j) => sum + p[i] + inner[j][i], 0) / (2 * outer2.length));
         const sides = outer2.map((p, i) => {
           const j = (i + 1) % outer2.length;
-          return [p, outer2[j], inner2[j], inner2[i]];
+          return [p, outer2[j], inner[j], inner[i]];
         });
-        for (const [i, points] of [outer2, inner2, ...sides].entries()) {
+        for (const [i, points] of [outer2, inner, ...sides].entries()) {
           const n2 = plane(points);
           if (!n2 || dot2(n2, eye) * dot2(n2, subtract(points[0], centre2)) <= epsilon2) continue;
           lumber(
@@ -4240,10 +4243,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           };
           const boards = [[0, lowerTop - lower, lowerTop], [-thickness, top - upper, top]];
           if (!iso && farSide) boards.reverse();
-          for (const [inner2, bottom, top2] of boards) {
+          for (const [inner, bottom, top2] of boards) {
             timberPrism(
-              sideFace(inner2 - thickness, bottom, top2),
-              sideFace(inner2, bottom, top2),
+              sideFace(inner - thickness, bottom, top2),
+              sideFace(inner, bottom, top2),
               "roof-bargeboard-panel",
               wood,
               {},
@@ -4532,13 +4535,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const colour = trimColour.value;
         function board(a, b, base, top) {
           if (b <= a) return;
-          const inner2 = [a, b];
+          const inner = [a, b];
           if (wallTop2(a) > top && wallTop2(b) < top) {
-            inner2.splice(1, 0, a + (b - a) * (wallTop2(a) - top) / (wallTop2(a) - wallTop2(b)));
+            inner.splice(1, 0, a + (b - a) * (wallTop2(a) - top) / (wallTop2(a) - wallTop2(b)));
           }
           const point = (u, z) => at(u, Math.min(z, wallTop2(u)));
           if (Math.min(top, wallTop2(a)) <= base) return;
-          const points = [point(a, base), point(b, base), ...inner2.reverse().map((u) => point(u, top))];
+          const points = [point(a, base), point(b, base), ...inner.reverse().map((u) => point(u, top))];
           const normal = plane(points);
           if (normal) doorTrimFaces.push({
             points,
@@ -4581,14 +4584,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               paint(a + (b - a) * 0.58, a + (b - a) * 0.63, low, high, "#754e2c", "cladding-grain", 0.14);
               paint(a, b, low, low + 12, "#745430", "cladding-drip", 0.5);
             }
-          } else if (["nailers", "service", "serviceFill"].includes(key)) {
-            const battenWidth = key === "nailers" ? 48 : 70;
+          } else if (key === "nailers") {
             for (let z = 0; z < high; z += 600) {
-              paint(0, end, z + (key === "serviceFill" ? battenWidth : 0), key === "serviceFill" ? z + 600 : z + battenWidth);
+              paint(0, end, z, z + 48);
             }
           } else {
             paint(0, end, 0, high);
-            if (key === "wind" || key === "osb" || key === "gypsum") {
+            if (key === "wind" || key === "chipboard" || key === "gypsum") {
               for (let u = 1200; u < end; u += 1200) paint(u, u + 7, 0, high, "#394735", "sheet-joint", 0.3);
             }
           }
@@ -4680,14 +4682,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             }
             part(key, a, end, d, e);
           } else {
-            const middle = (d + e) / 2;
-            part(
-              key,
-              0,
-              end,
-              key === "serviceFill" && visible("service") ? middle : d,
-              key === "service" && visible("serviceFill") ? middle : e
-            );
+            part(key, 0, end, d, e);
           }
         }
         if (visible("trim")) {
@@ -4845,7 +4840,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             ground(start, houseFace)
           ], houseColor, { class: "face house-plan" });
         }
-        for (const [kind, inner2, outer2, colour] of [
+        for (const [kind, inner, outer2, colour] of [
           ["base", houseBoardThickness, 2 * houseBoardThickness, "hsl(var(--cladding-hue) 65% 82%)"],
           ["cover", 0, houseBoardThickness, "hsl(var(--cladding-hue) 75% 91%)"],
           ["gap", houseBoardThickness, 2 * houseBoardThickness, "#000"]
@@ -4857,8 +4852,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               const left = Math.max(start, a), right = Math.min(end, b);
               if (left < right) face(
                 [
-                  ground(left, houseFace - inner2),
-                  ground(right, houseFace - inner2),
+                  ground(left, houseFace - inner),
+                  ground(right, houseFace - inner),
                   ground(right, houseFace - outer2),
                   ground(left, houseFace - outer2)
                 ],
@@ -5073,7 +5068,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             return measurementSpecs(left ? "door" : right ? "right" : "front").filter((spec) => spec.key === "trimWidth");
           case "walls": {
             return [
-              m("wallThickness", "Wall thickness", [0, L / 2, 0], [T, L / 2, 0], plan),
               m("frontWallHeight", "Front wall height", [0, L, 0], [0, L, H], !plan, H, [-25, 0])
             ];
           }

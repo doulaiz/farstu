@@ -9,7 +9,7 @@ import { preserveZoomStrokes } from './zoom-strokes.js';
 import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
 import { trackTouchGestures } from './touch-gestures.js';
-import { claddingLayout, clippedHeight, counterBattenSpans, openingFrameIssues, recommendedCladdingOverlap, sideFrameEnd, wallCore, wallMembers, wallPosts as posts } from './framing.js';
+import { claddingLayout, clippedHeight, counterBattenSpans, openingFrameIssues, porchWallLining, recommendedCladdingOverlap, sideFrameEnd, wallCore, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowProfile, windowSillFlashing } from './windows.js';
 import { bargeboard, drainage, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { downloadSettings, loadSettings, saveSettings } from './storage.js';
@@ -259,7 +259,9 @@ export function initDesigner() {
         const value = savedFields[key];
         return typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : NaN;
       };
-      const width = numeric(side+'Width'), thickness = numeric('wallThickness');
+      const width = numeric(side+'Width');
+      const thickness = savedFields.wallThickness === undefined
+        ? porchWallLining({studDepth:numeric('studDepth')}).gypsum[1] : numeric('wallThickness');
       const face = numeric('houseBaseHeight') > 0 ? numeric('houseBaseRecession') : 0;
       const span = side === 'front' ? numeric('width') - 2*thickness : numeric('length') - thickness - face;
       const left = (span-width)/2;
@@ -341,8 +343,9 @@ export function initDesigner() {
         adjustedStockSizes.push(prefix+'Depth');
       }
     }
+    const savedLayers = {...saved.layers, chipboard:saved.layers.chipboard ?? saved.layers.osb};
     for (const key of Object.keys(wallVisibility)) {
-      if (typeof saved.layers[key] !== 'boolean') return false;
+      if (typeof savedLayers[key] !== 'boolean') return false;
     }
     if (saved.roofDisplay === 'custom' && !Object.keys(roofInputs).every(key =>
       typeof saved.roofLayers?.[key] === 'boolean')) return false;
@@ -370,7 +373,7 @@ export function initDesigner() {
     if (saved.windowMuntins) {
       for (const [key,input] of Object.entries(windowMuntins)) input.value = saved.windowMuntins[key];
     }
-    for (const key of Object.keys(wallVisibility)) wallVisibility[key] = saved.layers[key];
+    for (const key of Object.keys(wallVisibility)) wallVisibility[key] = savedLayers[key];
     syncWallInputs();
     footingLayout.value = saved.footingLayout;
     applyRoofPreset(saved.roofDisplay);
@@ -495,9 +498,10 @@ export function initDesigner() {
     const planRecession = roofRearOffset(v);
     const rear = v.frontWallHeight + slope * (v.length-planRecession);
     const eave = v.frontWallHeight - slope * v.frontOverhang;
+    v.wallThickness = porchWallLining(v).gypsum[1];
     const sideSpan = v.length - v.wallThickness;
     const frontSpan = v.width - 2 * v.wallThickness;
-    if (sideSpan <= 0 || frontSpan <= 0) flag('The wall thickness leaves no clear interior span.', 'wallThickness', 'width', 'length');
+    if (sideSpan <= 0 || frontSpan <= 0) flag('The wall thickness leaves no clear interior span.', 'studDepth', 'width', 'length');
     if (v.houseBaseHeight + 1 > v.houseWallHeight) {
       flag('The concrete base must end below the top of the existing house wall.', 'houseBaseHeight', 'houseWallHeight');
     }
@@ -512,7 +516,6 @@ export function initDesigner() {
       flag(`The ${footingColumns} × ${footingRows} pier grid does not fit under this slab without touching. Choose a smaller grid, reduce the pier diameter, or enlarge the slab.`,
         footingLayout.id,'footingDiameter');
     }
-    if (v.studDepth > v.wallThickness) flag('Stud depth exceeds the overall wall thickness.', 'studDepth', 'wallThickness');
     const cladding = {};
     const narrowOverlap = [];
     for (const [key,label,dimension] of [
@@ -541,7 +544,7 @@ export function initDesigner() {
     }
     if (2 * v.rafterWidth > v.roofWidth) flag('The two edge rafters do not fit within the roof width.', 'rafterWidth', 'rightOverhang');
     const doorEnd = planRecession+v.offset+v.doorWidth;
-    if (doorEnd > sideSpan) flag('The left-side door extends into the front wall.', 'offset', 'doorWidth', 'length', 'wallThickness');
+    if (doorEnd > sideSpan) flag('The left-side door extends into the front wall.', 'offset', 'doorWidth', 'length', 'studDepth');
     if (v.doorHeight > rear - slope * (doorEnd-planRecession)) flag('The left-side door reaches above the roofline at its front edge.', 'doorHeight', 'frontWallHeight', 'pitch');
     if (eave <= 0) flag('The front roof edge reaches slab level. Reduce the pitch or front overhang, or raise the front wall.', 'pitch', 'frontOverhang', 'frontWallHeight');
 
@@ -554,7 +557,7 @@ export function initDesigner() {
       const start = isFront ? v.wallThickness + v[side+'Left'] : sideSpan - v[side+'Left'] - w;
       const end = start + w;
       const available = (isFront ? v.frontWallHeight : rear - slope * (end-planRecession)) - h;
-      if (w > span) flag(`The ${side} window is wider than its clear wall span.`, side + 'Width', isFront ? 'width' : 'length', 'wallThickness');
+      if (w > span) flag(`The ${side} window is wider than its clear wall span.`, side + 'Width', isFront ? 'width' : 'length', 'studDepth');
       if (v[side+'Left'] + w > span) flag(`The ${side} window extends beyond its clear wall span.`, side+'Left', side+'Width', isFront ? 'width' : 'length');
       const bottom = v[side+'Bottom'];
       if (bottom > available + 1e-8) flag(`The ${side} window does not fit between the slab and the roofline.`, side + 'Height', side + 'Bottom', side+'Left');
@@ -853,13 +856,11 @@ export function initDesigner() {
     const sideSection = (which) => (u,d,z) => [which === 'left' ? d : W-d,u,z];
     const core = studDepth;
     const [outer,coreEnd] = wallCore(latest);
-    const inner = T-coreEnd;
     const bands = {
       trim:[0,0], cover:[0,outer*.15], base:[outer*.15,outer*.31],
       nailers:[outer*.31,outer*.49], counter:[outer*.49,outer*.65], wind:[outer*.65,outer*.72],
-      exterior:[outer*.72,outer], studs:[outer,outer+core], cavity:[outer,outer+core],
-      vapour:[T-inner,T-inner*.91], service:[T-inner*.91,T-inner*.39],
-      serviceFill:[T-inner*.91,T-inner*.39], osb:[T-inner*.39,T-inner*.19], gypsum:[T-inner*.19,T]
+      exterior:[outer*.72,outer], studs:[outer,coreEnd], cavity:[outer,coreEnd],
+      ...porchWallLining(latest)
     };
     const wallColour = Object.fromEntries(wallLayers.map(([key,,colour]) => [key,colour]));
     const lumber = (points, kind, color = '#d9ab76', extra = {}) =>
@@ -1535,14 +1536,13 @@ export function initDesigner() {
             paint(a+(b-a)*.58,a+(b-a)*.63,low,high,'#754e2c','cladding-grain',.14);
             paint(a,b,low,low+12,'#745430','cladding-drip',.5);
           }
-        } else if (['nailers','service','serviceFill'].includes(key)) {
-          const battenWidth = key === 'nailers' ? 48 : 70;
+        } else if (key === 'nailers') {
           for (let z=0;z<high;z+=600) {
-            paint(0,end,z+(key === 'serviceFill' ? battenWidth : 0),key === 'serviceFill' ? z+600 : z+battenWidth);
+            paint(0,end,z,z+48);
           }
         } else {
           paint(0,end,0,high);
-          if (key === 'wind' || key === 'osb' || key === 'gypsum') {
+          if (key === 'wind' || key === 'chipboard' || key === 'gypsum') {
             for (let u=1200;u<end;u+=1200) paint(u,u+7,0,high,'#394735','sheet-joint',.30);
           }
         }
@@ -1625,9 +1625,7 @@ export function initDesigner() {
           }
           part(key,a,end,d,e);
         } else {
-          const middle = (d+e)/2;
-          part(key,0,end,key === 'serviceFill' && visible('service') ? middle : d,
-            key === 'service' && visible('serviceFill') ? middle : e);
+          part(key,0,end,d,e);
         }
       }
       if (visible('trim')) {
@@ -1922,7 +1920,6 @@ export function initDesigner() {
         case 'trims': return measurementSpecs(left ? 'door' : right ? 'right' : 'front').filter(spec => spec.key === 'trimWidth');
         case 'walls': {
           return [
-            m('wallThickness','Wall thickness',[0,L/2,0],[T,L/2,0],plan),
             m('frontWallHeight','Front wall height',[0,L,0],[0,L,H],!plan,H,[-25,0])
           ];
         }

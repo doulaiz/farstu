@@ -32,10 +32,8 @@ export function createControls($) {
     ['studs','Studs, plates & headers','#d9ab76'],
     ['cavity','Stud-bay insulation','#efd382'],
     ['vapour','Vapour control','#8ba8c9'],
-    ['service','Service battens','#c49b71'],
-    ['serviceFill','Service insulation','#dbc08f'],
-    ['osb','OSB / plywood','#bd986d'],
-    ['gypsum','Gypsum lining','#ecebe3']
+    ['chipboard','Chipboard (spånskiva)','#bd986d'],
+    ['gypsum','Drywall','#ecebe3']
   ];
   const wallVisibility = Object.fromEntries(wallLayers.map(([key,,,checked = true]) => [key,checked]));
   const wallGroups = [
@@ -43,9 +41,9 @@ export function createControls($) {
     ['cover','Cladding & battens',['cover','base','nailers','counter']],
     ['wind','Wind barrier',['wind']],
     ['studs','Wall framing',['studs']],
-    ['cavity','Wall insulation',['cavity','serviceFill']],
+    ['cavity','Wall insulation',['cavity']],
     ['exterior','Exterior insulation (optional)',['exterior']],
-    ['gypsum','Interior lining & vapour control',['vapour','service','osb','gypsum']]
+    ['gypsum','Interior lining & vapour control',['vapour','chipboard','gypsum']]
   ];
   function layerOption(container,key,label,colour,kind) {
     const row = document.createElement('label');
@@ -180,7 +178,6 @@ export function createControls($) {
   trimLabel.append(trimColour);
   $('trims').append(trimLabel);
   addFields('walls', [
-    ['wallThickness', 'Wall thickness', 145, 120, 'mm', 600, 1],
     ['frontWallHeight', 'Front wall height', 2350, 2000, 'mm', 3500, 1]
   ]);
   addFields('roof', [
