@@ -10,6 +10,10 @@
   .tabs button { background:transparent; border-color:transparent; }
   button:hover { border-color:var(--green); }
   .tabs button[aria-pressed="true"] { background:var(--green); color:#fff; }
+  .app-views { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-bottom:14px; padding:6px; background:var(--card); border:1px solid var(--line); }
+  .app-views button { min-height:44px; }
+  .app-views button[aria-pressed="false"]:hover { background:var(--tint); }
+  @media(max-width:560px) { .app-views { grid-template-columns:repeat(2,minmax(0,1fr)); } }
   .drawing-bar { display:grid; grid-template-columns:minmax(0,1fr); }
   .drawing-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; }
   .view-controls summary { cursor:pointer; color:var(--green); font-size:13px; font-weight:750; }
@@ -90,12 +94,14 @@
   .swatch-property { width:18px; height:0; border:0; border-top:2px dotted #a34235; vertical-align:middle; }
   .settings .bar { padding:0 0 10px; }
   .parameter-actions { display:flex; flex-wrap:wrap; gap:8px; }
+  .parameter-heading { margin:16px 0 0; color:var(--ink); font-size:14px; }
   .hint { font-size:12px; margin:4px 0 10px; }
   .parameter-group { margin-top:8px; border:1px solid var(--line); border-radius:9px; }
   .parameter-group > summary { cursor:pointer; padding:9px 11px; color:var(--green); font-weight:750; }
   .parameter-group > summary:hover, .parameter-group[open] > summary { background:var(--tint); border-radius:8px; }
   .parameter-group:has([aria-invalid="true"]) > summary { color:var(--error-text); background:var(--error-background); }
   .parameter-body { padding:3px 8px 8px; }
+  .bom .parameter-group > .hint { margin-inline:11px; }
   .parameter-section + .parameter-section { border-top:1px solid var(--line); }
   .parameter-section > summary { cursor:pointer; padding:8px 4px; font-size:13px; font-weight:700; }
   .parameter-section > summary:hover { color:var(--green); }

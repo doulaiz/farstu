@@ -215,13 +215,17 @@ try {
   await check('All four workspaces open and wall elevations share the model geometry',async () => {
     await load(true);
     const buttons = [...doc.querySelectorAll('.app-views button')];
-    assert(buttons.map(button => button.id).join(',') === 'show-designer,show-bom,show-drawings,show-construction' &&
-      !field('loads-view'), 'The load workspace remains available');
-    for (const [button,panel] of [['show-bom','bom-view'],['show-drawings','drawings-view'],
-      ['show-construction','construction-view'],['show-designer','designer-view']]) {
+    assert(buttons.map(button => button.textContent).join('|') === 'Designer|Framing|Materials & costs|Permit drawings' &&
+      !field('loads-view'), 'The workspace navigation does not match the project workflow');
+    const workspaces = [['show-construction','construction-view'],['show-bom','bom-view'],
+      ['show-drawings','drawings-view'],['show-designer','designer-view']];
+    for (const [button,panel] of workspaces) {
       field(button).click();
       assert(!field(panel).hidden && field(button).getAttribute('aria-pressed') === 'true',
         `${panel} did not open`);
+      assert(workspaces.every(([otherButton,otherPanel]) => otherPanel === panel ||
+        (field(otherPanel).hidden && field(otherButton).getAttribute('aria-pressed') === 'false')),
+        `Opening ${panel} did not deactivate the previous workspace`);
     }
     field('drawing').dispatchEvent(new win.MouseEvent('click',{bubbles:true}));
     field('drawing').dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
@@ -1409,7 +1413,7 @@ try {
     await load(true);
     const section = field('trims').closest('details');
     assert(section.querySelector('summary').textContent === 'Trims' &&
-      section.closest('.parameter-group').querySelector('summary').textContent === 'Openings',
+      section.closest('.parameter-group').querySelector('summary').textContent === 'Doors, windows & trim',
       'Shared trim controls are not under Openings > Trims');
     const casings = () => [...doc.querySelectorAll(
       'polygon[data-trim="door"], polygon[data-window="front"][data-window-part="casing"], polygon[data-window="right"][data-window-part="casing"]'

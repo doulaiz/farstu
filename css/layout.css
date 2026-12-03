@@ -14,5 +14,4 @@
   .footer { padding:12px 18px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
   .legend { display:flex; flex-wrap:wrap; gap:6px 16px; margin-bottom:6px; }
   main[hidden] { display:none; }
-  .app-views { width:fit-content; margin-bottom:14px; }
   main.bom:not([hidden]) { display:block; padding:18px; }

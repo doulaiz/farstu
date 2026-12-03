@@ -10,15 +10,15 @@ To work offline, download and extract the [project ZIP](https://github.com/doula
 
 The four tabs share the same design:
 
-1. **Designer:** Start by measuring the existing house, including its entrance and windows. Enter dimensions in whole millimetres, then set the porch size, door and window positions, and roof style. Switch between 3D, side and top views to see how the porch fits. Open **View options** to preview the door swing, hide the ground, or choose which wall, roof and ceiling layers to show.
-2. **Lumber BOM & prices:** Review the lumber quantities, cut lists, and roofing and drainage materials. Enter supplier quotes in SEK using the units shown. Use the same VAT basis for all quotes and budget separately for items not included, such as labour, windows and delivery.
-3. **Drawings:** Add your project information under **Site & Permit Details**. Preview four Swedish drawing sheets covering the site, floor plan and foundation, elevations, and sections. Review the marked items before sharing or submitting anything.
-4. **Framing:** View the proposed wall and roof framing. The drawings are useful for discussing the layout, not for building from directly.
+1. **Designer:** In **Project settings**, start with **Existing house & site**, then use **New porch** to set the foundation, openings, walls and roof. Enter lengths in whole millimetres. Switch between 3D, elevations and Top view, or open **View options** to preview the door swing and choose what to show.
+2. **Framing:** View the proposed wall and roof framing. Use the drawings to discuss the layout, not to build from directly.
+3. **Materials & costs:** Review lumber quantities, cut lists, and roofing and drainage materials. Enter supplier quotes in SEK using the units shown. Use the same VAT basis for all quotes and budget separately for items not included, such as labour, windows and delivery.
+4. **Permit drawings:** Add your project information under **Site & Permit Details**. Preview four Swedish drawing sheets covering the site, floor plan and foundation, elevations, and sections. Review the marked items before sharing or submitting anything.
 
 ## Save and share
 
-- **Save drawings as PDF:** In **Drawings**, select **Download All Sheets as PDF**, then choose **Save as PDF**, **A3 landscape**, and **100% / actual size** in the print dialog. Turn off headers and footers and check the scale bar. You can also download the sheets as separate SVG files.
-- **Keep your settings:** Settings and quotes are saved in your current browser, not in the cloud. **Export settings** downloads a record of your Designer settings, but it cannot be imported back into the app. **Reset** restores Designer defaults; site and permit details are saved separately.
+- **Save drawings as PDF:** In **Permit drawings**, select **Download All Sheets as PDF**, then choose **Save as PDF**, **A3 landscape**, and **100% / actual size** in the print dialog. Turn off headers and footers and check the scale bar. You can also download the sheets as separate SVG files.
+- **Keep your settings:** Settings and quotes are saved in your current browser, not in the cloud. **Export settings** downloads a record of your Designer settings, but it cannot be imported back into the app. **Reset design** restores Designer defaults; site and permit details are saved separately.
 
 ## Before you build or submit drawings
 

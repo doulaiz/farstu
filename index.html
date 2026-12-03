@@ -17,11 +17,11 @@
   </header>
   <noscript><p class="status">Enable JavaScript in your browser to use the designer.</p></noscript>
   <p class="status" id="app-error" role="alert" hidden></p>
-  <nav class="tabs app-views" aria-label="Workspace views">
+  <nav class="tabs app-views" aria-label="Project workspaces">
     <button type="button" id="show-designer" aria-controls="designer-view" aria-pressed="true">Designer</button>
-    <button type="button" id="show-bom" aria-controls="bom-view" aria-pressed="false">Lumber BOM &amp; prices</button>
-    <button type="button" id="show-drawings" aria-controls="drawings-view" aria-pressed="false">Drawings</button>
     <button type="button" id="show-construction" aria-controls="construction-view" aria-pressed="false">Framing</button>
+    <button type="button" id="show-bom" aria-controls="bom-view" aria-pressed="false">Materials &amp; costs</button>
+    <button type="button" id="show-drawings" aria-controls="drawings-view" aria-pressed="false">Permit drawings</button>
   </nav>
   <main id="designer-view">
     <section class="card preview" aria-labelledby="drawing-heading">
@@ -86,7 +86,7 @@
         <div><span>Roof rise</span><strong id="rise"></strong></div>
       </div>
       <div class="footer">
-        <p class="zoom-help" id="drawing-navigation-help">In 3D, left-drag or use the arrow keys to orbit. Middle-drag or hold <kbd>Shift</kbd> while left-dragging or using the arrow keys to pan. Use the mouse wheel to zoom in 3D, or <kbd>Alt</kbd> + mouse wheel in other views. Press <kbd>R</kbd> to reset the view and zoom. X points toward the left side of the porch, Y away from the house, and Z upward.</p>
+        <p class="zoom-help" id="drawing-navigation-help"><strong>3D:</strong> Left-drag or use the arrow keys to orbit. Add <kbd>Shift</kbd> or middle-drag to pan. <strong>Zoom:</strong> Use the wheel in 3D or <kbd>Alt</kbd> + wheel elsewhere. Press <kbd>R</kbd> to reset to 3D.</p>
         <div class="legend">
           <span><i class="swatch swatch-house"></i>Existing house façade</span>
           <span><i class="swatch swatch-walls"></i>New walls</span>
@@ -99,14 +99,16 @@
         Concept drawing only. Verify structure, clearances, drainage, and local building requirements before construction.
       </div>
     </section>
-    <form class="card settings" id="settings">
-      <div class="bar"><h2>Parameters</h2><div class="parameter-actions"><button type="button" id="export-settings">Export settings</button><button type="reset">Reset</button></div></div>
-      <p class="hint">Open a section to edit its settings and see temporary measurement arrows. Focus a dimension to show its arrow again. Measurements are in millimetres unless marked otherwise. Listed stock sizes are planning choices, not structural approvals or live store availability.</p>
+    <form class="card settings" id="settings" aria-labelledby="settings-heading">
+      <div class="bar"><h2 id="settings-heading">Project settings</h2><div class="parameter-actions"><button type="button" id="export-settings">Export settings</button><button type="reset">Reset design</button></div></div>
+      <p class="hint">Select a dimension to see it on the drawing. Lengths are in millimetres unless noted.</p>
+      <p class="hint">Listed stock sizes are for estimating only; verify availability and structural suitability.</p>
       <p class="status" id="status" role="status"></p>
       <p class="status" id="storage-status" role="status"></p>
       <p class="status" id="flashing-warning" role="status"></p>
       <p class="status" id="window-flashing-warning" role="status"></p>
       <p class="status" id="opening-frame-warning" role="status"></p>
+      <h3 class="parameter-heading">New porch</h3>
       <details class="parameter-group" name="parameters" open>
         <summary>Foundation</summary>
         <div class="parameter-body">
@@ -114,7 +116,7 @@
             <summary>Slab</summary>
             <div class="parameter-content">
               <div class="fields" id="slab"></div>
-              <p class="hint">Width is across the front; length is measured from the basement face, or from the house façade when there is no concrete base. Slab bottom depth is measured down from ground level and must be less than the slab thickness.</p>
+              <p class="hint">Measure width across the front and length from the basement face (or the façade if there is no base). Depth below ground must be less than slab thickness.</p>
             </div>
           </details>
           <details class="parameter-section" name="foundation-parameters">
@@ -130,14 +132,14 @@
                 </select>
               </label>
               <div class="fields" id="footings"></div>
-              <p class="hint" id="footing-hint">Choose No piers to omit them from the model; the foundation still needs to be designed. For a grid, the first number is across the slab width; the second is along its length, from the house out. Piers are evenly spaced on each axis. Depth is measured below the slab. Choose Hide ground, then Top view, to see every pier.</p>
-              <p class="hint">Diameters follow <a href="https://k-bygg.se/kategori/byggmaterial/block-sten-och-sand/gjutror">Swedish retail casting tubes</a>: 150, 190, 251, 302 and 403 mm. Depth is site-designed, not determined by tube size; verify frost protection and bearing capacity.</p>
+              <p class="hint" id="footing-hint">Grid order: across the slab × away from the house. Measure pier depth from the slab underside. In Top view, use View options → Hide ground to see all piers.</p>
+              <p class="hint">Diameters match <a href="https://k-bygg.se/kategori/byggmaterial/block-sten-och-sand/gjutror">retail casting tubes</a>. Have a professional verify the foundation, frost protection and soil bearing capacity, with or without piers.</p>
             </div>
           </details>
         </div>
       </details>
       <details class="parameter-group" name="parameters">
-        <summary>Openings</summary>
+        <summary>Doors, windows &amp; trim</summary>
         <div class="parameter-body">
           <details class="parameter-section" name="opening-parameters" open>
             <summary>Left-side door</summary>
@@ -153,11 +155,8 @@
                 <option value="ltr">LTR — hinges on the left</option>
                 <option value="rtl">RTL — hinges on the right</option>
               </select></label>
-              <p class="hint">Left is as seen facing the house. Offset is measured from the existing house wall to the nearest edge of the door.</p>
-              <p class="hint">Hinge side is as seen from outside the door. Preview the outward swing in 3D, Left, or Top view.</p>
-              <p class="hint">Door opening dimensions use Swedish modules. Leaf thickness (40–100 mm) controls the solid swing preview.</p>
-              <p class="hint" id="door-window-hint">Glazing styles follow common Swedish retail doors: a solid leaf, a narrow light above the handle, a framed upper rectangle, or a traditional semicircular fanlight with radial muntins. The narrow light follows the handle side. These are schematic proportions, not supplier glass-cutting dimensions; confirm the chosen door, safety glazing and performance with your supplier.</p>
-              <p class="hint">The exterior step follows the door opening when its width or offset changes.</p>
+              <p class="hint">Measure the offset from the house wall to the nearest door edge. Choose the hinge side as seen from outside; use View options to preview the outward swing in 3D, Left or Top view.</p>
+              <p class="hint" id="door-window-hint">Glazing is illustrative. Confirm dimensions and safety glazing with your supplier.</p>
             </div>
           </details>
           <details class="parameter-section" name="opening-parameters">
@@ -173,9 +172,7 @@
             <div class="parameter-content fields" id="trims"></div>
             <p class="hint">The door and both farstu windows share the same trim width and colour. Bargeboards use the same colour. Set the width to zero to hide the casing. Existing-house window trims are unchanged.</p>
           </details>
-          <p class="hint">Left clearance is measured from the inside corner of each clear wall span, viewed from outside: from the left wall on the front, and from the front wall on the right. Bottom clearance is above the slab. New windows use Swedish module sizes M5–M15 (500–1500 mm); these are rough openings, not frame outer dimensions. Check the chosen size and glazing with your supplier. Choose a muntin pattern for each window.</p>
-          <p class="hint">The casing runs along the sides and head; a sloped metal sill (fönsterbleck) replaces the bottom board. Head flashing (överbleck) is shown where there is room above the casing. Hiding Opening trim leaves the flashing visible. Top view shows the shallow frame setback.</p>
-          <p class="hint">Schematic only. Window units, flashing, frame screws, bearing blocks and perimeter seals are not priced in the lumber BOM. Confirm clearance, mounting and the drained exterior, insulated gap and airtight interior details with the window supplier.</p>
+          <p class="hint">From outside, measure left clearance from the inside corner and bottom clearance from the slab. Sizes are rough openings, not frame dimensions. Confirm fit, flashing and installation with your supplier; quote these separately under Materials &amp; costs.</p>
         </div>
       </details>
       <details class="parameter-group" name="parameters">
@@ -203,7 +200,7 @@
         <summary>Roof</summary>
         <div class="parameter-body">
           <details class="parameter-section" name="roof-parameters" open>
-            <summary>Pitch, width &amp; overhangs</summary>
+            <summary>Size, slope &amp; covering</summary>
             <div class="parameter-content">
               <div class="fields" id="roof"></div>
               <div class="fields roof-options">
@@ -222,21 +219,20 @@
                   </select>
                 </label>
               </div>
-              <p class="hint">The shed roof slopes down toward the front. Total roof width is independent of slab width. Door-side overhang is the horizontal distance beyond the left slab edge; the opposite overhang equals roof width minus slab width minus door-side overhang. Both sides must stay within 0–1000 mm, so the roof always covers the slab. The opposite overhang is calculated, not necessarily equal.</p>
+              <p class="hint">Set total roof width and the door-side overhang. The opposite overhang is calculated. Both must be 0–1000 mm.</p>
               <p class="hint" id="roof-layout-guidance" role="status"></p>
-              <p class="hint">The model rejects tiles below 14° and metal below 6°. From 6° up to (but not including) 14°, use a double-seamed metal system rated for the actual pitch, with sealed underlayment on solid decking. Tiles from 14° up to 22° require fully sealed high-grade underlayment. Follow the selected product’s instructions and verify site-specific loads, drainage and moisture design.</p>
+              <p class="hint">Model minimum pitch: 6° for metal, 14° for tiles. Confirm the selected system suits the actual pitch, loads, drainage and moisture conditions.</p>
               <p class="hint" id="roof-guidance" role="status"></p>
               <p class="hint" id="tile-layout-guidance" role="status" hidden></p>
-              <p class="hint">The roof-to-house junction has a standing flashing (ståndskiva); its height is measured above the roof covering. The flashing is hidden in Top view to show the entrance, but remains in the other views. This and the bargeboards and other flashings are schematic; confirm the actual detailing with a roofer. The front eave includes a drip edge, half-round gutter, and right-hand downpipe. Snow retention and roof access equipment are not included; have them specified separately for the site and local requirements.</p>
+              <p class="hint">Measure wall flashing height above the roof covering. Flashings and drainage are schematic; have a roofer verify them and specify snow guards and roof access separately.</p>
             </div>
           </details>
           <details class="parameter-section" name="roof-parameters">
             <summary>Tile covering</summary>
             <div class="parameter-content">
               <div class="fields" id="roofTiles"></div>
-              <p class="hint">Used only with the tile covering. Choose 300 mm covering width for <a href="https://www.benders.se/sortiment/tak/betongtakpannor/palema/">Benders Palema</a> (physical size 330 × 420 mm, two waves), or 250 mm for <a href="https://www.benders.se/sortiment/tak/betongtakpannor/exklusiv/">Benders Exklusiv</a> (280 × 420 mm, one wave). Both have 30 mm nominal side overlap. These are product sizes, not a universal standard for concrete or clay tiles.</p>
-              <p class="hint">Exposed length is the batten gauge along the slope: 310–320 mm below 18°, 310–340 mm from 18° to below 22°, and 310–375 mm from 22°. Headlap is 420 mm minus the gauge (45–110 mm). Follow the <a href="https://docs.keskofiles.com/f/btt/ASSET_MISC_41480342">manufacturer's laying instructions</a>; exposed sites may need tighter spacing. Profile rise is a schematic valley-to-crown height, not the manufacturer's total construction height.</p>
-              <p class="hint">For tiles, total roof width moves in whole covering-width steps (250 or 300 mm); typed widths between steps are rejected. Switching to tiles or changing the tile system aligns roof width to the nearest fitting module, with ties rounded up, while preserving the door-side overhang and slab width. Metal uses 1 mm width steps. The last edge tile adds 30 mm beyond the nominal grid; coordinate that allowance with the verge flashing or special verge tiles before construction. The drawing does not detail this edge allowance.</p>
+              <p class="hint">Covering width: 300 mm for <a href="https://www.benders.se/sortiment/tak/betongtakpannor/palema/">Benders Palema</a> or 250 mm for <a href="https://www.benders.se/sortiment/tak/betongtakpannor/exklusiv/">Benders Exklusiv</a>. Tile roofs snap to whole tile widths; allow for the extra 30 mm at the verge.</p>
+              <p class="hint">Exposed length is measured along the slope. Check batten spacing, overlap and profile dimensions in the <a href="https://docs.keskofiles.com/f/btt/ASSET_MISC_41480342">laying instructions</a>.</p>
               <details>
                 <summary>Tile verge construction concept</summary>
                 <svg class="verge-detail" viewBox="0 0 480 210" role="img" aria-labelledby="verge-detail-title">
@@ -277,31 +273,32 @@
           </details>
         </div>
       </details>
+      <h3 class="parameter-heading">Existing house &amp; site</h3>
       <details class="parameter-group" name="parameters">
         <summary>Existing house</summary>
         <div class="parameter-body">
           <details class="parameter-section" name="house-parameters" open>
-            <summary>Position and window spacing</summary>
+            <summary>Porch position &amp; window spacing</summary>
             <div class="parameter-content">
               <div class="fields" id="housePosition"></div>
-              <p class="hint">The origin is on the ground directly below the left edge of the left house window, as seen facing the house. Distances increase to the right. The slab distance is to its left edge; the window gap is between the left window's right edge and the right window's left edge. A negative gap represents overlap.</p>
+              <p class="hint">Facing the house, start at ground level below the left edge of the left window. Measure rightward to the slab's left edge. Measure the window gap between the two facing edges.</p>
             </div>
           </details>
           <details class="parameter-section" name="house-parameters">
-            <summary>Wall dimensions</summary>
+            <summary>Wall, basement &amp; cladding</summary>
             <div class="parameter-content">
               <div class="fields" id="houseWall"></div>
               <p class="hint">The wall's left edge is measured from the origin. Wall and concrete base heights are measured above ground. Basement recession is how far the basement face is set back from the upper wall, toward the house.</p>
               <p><strong>Existing house cladding</strong></p>
               <div class="fields" id="houseCladding"></div>
-              <p class="hint">Board widths and thicknesses describe the existing house, not the new porch. Cover-board spacing remains shared with the porch. Top view shows the layers schematically. The slab meets the basement face; the upper wall projects over it by the basement recession. Its drawn depth is the porch wall thickness plus that recession, and must accommodate both cladding layers. With no concrete base, the wall meets the slab directly.</p>
+              <p class="hint">These board sizes apply to the existing house. Cover-board spacing is shared with the porch. The slab meets the basement face, or the façade if there is no concrete base.</p>
             </div>
           </details>
           <details class="parameter-section" name="house-parameters">
             <summary>Existing entry</summary>
             <div class="parameter-content">
               <div class="fields" id="houseEntry"></div>
-              <p class="hint">The entry is inside the house, measured from its exterior wall. Its centre is measured from the house origin and remains fixed when the slab moves. In 3D its opening height is schematic and follows the porch door height, limited by the house wall height. Top view shows two schematic stairs beyond the back of the entry, up on the left and down on the right, with two 250 mm deep treads each. Check the actual stair dimensions and local requirements.</p>
+              <p class="hint">Measure depth from the exterior wall and the entry centre from the house origin. The entry stays fixed when the slab moves. The opening height and stairs are schematic.</p>
             </div>
           </details>
           <details class="parameter-section" name="house-parameters">
@@ -326,18 +323,23 @@
               </table></div>
             </div>
           </details>
-          <details class="parameter-section" name="house-parameters">
+        </div>
+      </details>
+      <details class="parameter-group" name="parameters">
+        <summary>Site context</summary>
+        <div class="parameter-body">
+          <details class="parameter-section" name="site-parameters" open>
             <summary>Hedge</summary>
             <div class="parameter-content">
               <div class="fields" id="hedge"></div>
-              <p class="hint">Distance is from the existing house wall to the hedge centre. Height is measured from ground level to the top of the hedge. Top view shows a schematic 900 mm deep hedge across the drawing; its length is not measured. The ferns and flowers appear only in Left and Right views.</p>
+              <p class="hint">Measure from the house wall to the hedge centre and from ground to hedge top. The drawing uses a schematic 900 mm hedge depth.</p>
             </div>
           </details>
-          <details class="parameter-section" name="house-parameters">
+          <details class="parameter-section" name="site-parameters">
             <summary>Property line</summary>
             <div class="parameter-content">
               <div class="fields" id="propertyLine"></div>
-              <p class="hint">Distance is measured from the existing house façade. The dotted line is schematic, not a surveyed boundary. In Front view its distance is not visible.</p>
+              <p class="hint">Measure from the house façade. This is a sketch reference, not a surveyed boundary or a permit drawing setting.</p>
             </div>
           </details>
         </div>
@@ -352,11 +354,14 @@
     <p class="hint">Layout and cut lengths only. The flat stock shown over each opening is not a designed header. Have a structural engineer specify load transfer, header bearing, bracing, sill moisture separation and permanent connections.</p>
   </main>
   <main id="bom-view" class="card bom" aria-labelledby="bom-heading" hidden>
-    <h2 id="bom-heading">Lumber bill of materials</h2>
-    <p class="hint">The lumber table estimates the three new walls and solid framing. The separate roof schedule estimates the shed-roof covering, deck, underlayment, trim, flashings, and drainage. Neither table includes foundations, insulation, labor, or a structural design. Drawing layer toggles do not change these estimates.</p>
-    <p class="hint">Matches use a selection of standard lengths from the <a href="https://www.derome.se/handla-online/produkter/traeprodukter">Derome catalogue</a> as of <time id="bom-catalogue-date"></time>, not live store stock. The closest cross-section in the same product family is shown when no exact size is listed. Verify substitutions, actual dimensions, material grades, and store stock before ordering. A match does not establish structural suitability.</p>
-    <p class="hint">Cut lengths are schematic and rounded up to whole millimetres. Stock estimates reuse offcuts within each material group with 3 mm per cut; they are not optimized and include no extra waste allowance. Cladding profiles, battens and trim thickness are estimating assumptions, not construction details.</p>
-    <p class="hint">Derome prices were not publicly verifiable. Enter quoted SEK per stock board or per metre, using the same VAT basis for all entries. Prices are saved in this browser by article number. Delivery and taxes not included in your quotes are not added.</p>
+    <h2 id="bom-heading">Materials &amp; costs</h2>
+    <p class="hint">Estimate lumber, roofing and drainage. Foundations, insulation and labour are excluded. Changing display layers does not change quantities.</p>
+    <p class="hint">Enter supplier quotes in SEK using the same VAT basis. Quotes save in this browser; no tax or delivery is added.</p>
+    <details class="parameter-group">
+      <summary>How quantities and stock matches are estimated</summary>
+      <p class="hint">Matches use the <a href="https://www.derome.se/handla-online/produkter/traeprodukter">Derome catalogue</a> as of <time id="bom-catalogue-date"></time>, not live stock. Verify sizes, grades and substitutions before ordering.</p>
+      <p class="hint">Cut lengths round up to whole millimetres. Estimates reuse offcuts within each material group and allow 3 mm per cut, but add no general waste allowance.</p>
+    </details>
     <p class="status" id="bom-status" role="status"></p>
     <p class="status" id="bom-price-status" role="status"></p>
     <div class="bom-scroll" role="region" aria-label="Scrollable lumber spreadsheet" tabindex="0">
@@ -399,7 +404,7 @@
   </main>
   <main id="drawings-view" class="card drawings" aria-labelledby="drawings-heading" hidden>
     <div class="permit-toolbar">
-      <h2 id="drawings-heading">Drawings</h2>
+      <h2 id="drawings-heading">Permit drawings</h2>
       <label>Sheet
         <select id="permit-sheet">
           <option value="A-1">A-1 — Situationsplan</option>
@@ -423,7 +428,7 @@
         <button type="button" id="permit-pan-right" aria-label="Move drawing right">→</button>
       </span>
     </div>
-    <p class="hint" id="permit-navigation-help">Preview only: select or tap a drawing, then use the controls, drag or pinch. With the sheet focused, use +/− to zoom and arrow keys to move. Ctrl + mouse wheel over a drawing zooms it instead of the browser page. PDF and SVG exports keep their original scale.</p>
+    <p class="hint" id="permit-navigation-help">Select a drawing, then drag or use the arrow keys to pan. Zoom with +/−, pinch or Ctrl + wheel. Preview zoom does not change export scale.</p>
     <p class="hint">A3 landscape preliminary drawings. Replace survey assumptions and resolve the verification notes before submission.</p>
     <p class="status" id="drawings-status" role="status"></p>
     <div id="permit-sheets" tabindex="0" role="region" aria-label="Drawing sheet preview" aria-describedby="permit-navigation-help"></div>
