@@ -427,6 +427,113 @@ try {
       'Invalid roof inputs did not preserve the last valid framing');
   });
 
+  await check('Rendered stud and rafter bays match their intended clear gaps and centres within 1 mm',async () => {
+    const value = id => Number(field(id).value);
+    const mm = (actual,expected,description) => {
+      assert(Math.abs(actual-expected) <= 1,`${description}: ${actual.toFixed(3)} mm, expected ${expected} mm`);
+    };
+    const verifyBays = (actual,expected,memberWidth,description) => {
+      actual.sort(([a],[b]) => a-b);
+      assert(actual.length === expected.length && actual.length >= 2,
+        `${description}: drew ${actual.length} members, expected ${expected.length}`);
+      actual.forEach(([a,b],i) => {
+        const centre = (a+b)/2;
+        mm(centre,expected[i],`${description}, member ${i+1} centre`);
+        mm(b-a,memberWidth,`${description}, member ${i+1} width`);
+        if (!i) return;
+        const [prevA,prevB] = actual[i-1];
+        const spacing = expected[i]-expected[i-1];
+        mm(centre-(prevA+prevB)/2,spacing,`${description}, bay ${i} centre spacing`);
+        mm(a-prevB,spacing-memberWidth,`${description}, bay ${i} clear gap`);
+      });
+    };
+    const wallCentres = (span,start,end,stud,spacing,level) => {
+      const fixed = [0,stud,span-stud,span,start-stud/2,end+stud/2];
+      const onGrid = Array.from({length:Math.floor(span/spacing)},(_,i) => (i+1)*spacing)
+        .filter(centre => fixed.every(post => Math.abs(post-centre) >= stud));
+      const outside = centre => centre+stud/2 <= start || centre-stud/2 >= end;
+      if (level === 'opening') return [...fixed,...onGrid].filter(outside).sort((a,b) => a-b);
+      const sill = level === 'sill' ? [start+stud/2,start+1.5*stud,end-1.5*stud,end-stud/2] : [];
+      return [...fixed,...sill,...onGrid.filter(centre => sill.every(post => Math.abs(post-centre) >= stud))]
+        .sort((a,b) => a-b);
+    };
+    const verifyWall = (svg,name,span,start,openingWidth,bottom,top) => {
+      const stud = value('studWidth'), spacing = value('studSpacing');
+      const opening = svg.querySelector('rect.rough-opening');
+      const scale = Number(opening.getAttribute('width'))/openingWidth;
+      const origin = Number(opening.getAttribute('x'))-start*scale;
+      const topY = Number(opening.getAttribute('y'));
+      const shapes = [...svg.querySelectorAll('polygon[data-member="stud"]')].map(poly =>
+        poly.getAttribute('points').split(/\s+/).map(pair => pair.split(',').map(Number)));
+      const levels = [['header',top+stud+10],['opening',(bottom+top)/2]];
+      if (bottom) levels.push(['sill',bottom/2]);
+      for (const [level,z] of levels) {
+        const y = topY-(z-top)*scale;
+        const actual = shapes.filter(([, ,c,d]) => (c[1]+d[1])/2 < y)
+          .filter(([a,b]) => y < (a[1]+b[1])/2)
+          .map(([a,b]) => [(a[0]-origin)/scale,(b[0]-origin)/scale]);
+        verifyBays(actual,wallCentres(span,start,start+openingWidth,stud,spacing,level),stud,`${name} ${level}`);
+      }
+    };
+    const cases = [
+      ['compact, low pitch', {width:1200,length:1600,pitch:6,roofWidth:1289,doorSideOverhang:20,
+        frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:250,offset:180,rafterSpacing:1200}],
+      ['edge rafters just touch', {width:1200,length:1601,pitch:6.25,roofWidth:1290,doorSideOverhang:30,
+        frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:251,offset:180,rafterSpacing:1200}],
+      ['odd spans and asymmetric overhangs', {width:2801,length:2333,pitch:14.5,roofWidth:3281,
+        doorSideOverhang:127,studSpacing:437,rafterSpacing:487,offset:601,frontLeft:993,rightLeft:480}],
+      ['tiled roof without a recessed base', {width:3303,length:3001,pitch:22,roofWidth:3900,
+        houseBaseHeight:0,doorSideOverhang:317,studSpacing:300,rafterSpacing:300,frontLeft:400,rightLeft:905},'tiles'],
+      ['maximum span and pitch with 70 mm framing', {width:6000,length:6000,pitch:60,roofWidth:7857,
+        doorSideOverhang:913,studWidth:70,rafterWidth:70,studSpacing:300,rafterSpacing:931,
+        offset:1800,frontLeft:1200,rightLeft:2300}]
+    ];
+    for (const [name,settings,material='standingSeam'] of cases) {
+      await load(true);
+      field('show-construction').click();
+      const {studWidth,rafterWidth,...dimensions} = settings;
+      for (const [id,dimension] of Object.entries(dimensions)) field(id).value = String(dimension);
+      field('roof-material').value = material;
+      edit('rafterSpacing',settings.rafterSpacing);
+      if (studWidth) edit('studWidth',studWidth);
+      if (rafterWidth) edit('rafterWidth',rafterWidth);
+      const span = value('length')-value('wallThickness');
+      const recess = value('houseBaseHeight') ? value('houseBaseRecession') : 0;
+      const [front,left,right] = [...field('construction-drawings').querySelectorAll('.construction-wall svg')];
+      verifyWall(front,`${name}, front wall`,value('width'),value('wallThickness')+value('frontLeft'),
+        value('frontWidth'),value('frontBottom'),value('frontBottom')+value('frontHeight'));
+      verifyWall(left,`${name}, door wall`,span,recess+value('offset'),value('doorWidth'),0,value('doorHeight'));
+      verifyWall(right,`${name}, right wall`,span,span-value('rightLeft')-value('rightWidth'),
+        value('rightWidth'),value('rightBottom'),value('rightBottom')+value('rightHeight'));
+
+      const plan = field('construction-drawings').querySelector('.construction-roof svg');
+      const width = value('roofWidth'), timber = value('rafterWidth'), spacing = value('rafterSpacing');
+      const ledger = plan.querySelector('[data-member="roof-ledger"]').getBBox();
+      const scale = ledger.width/width;
+      const actual = [...plan.querySelectorAll('rect[data-member="rafter"]')].map(rect => {
+        const {x,width} = rect.getBBox(), a = (x-ledger.x)/scale;
+        return [a,a+width/scale];
+      });
+      const fullBays = Math.floor((width-2*timber)/spacing);
+      const expected = [...Array.from({length:fullBays+1},(_,i) => timber/2+i*spacing),width-timber/2];
+      verifyBays(actual,expected,timber,`${name}, roof plan`);
+
+      field('show-designer').click();
+      doc.querySelector('[data-view="front"]').click();
+      change(field('roof-display'),'rafters');
+      const drawing = field('drawing');
+      const slab = drawing.querySelector('polygon.slab-edge').getBBox();
+      const facadeScale = slab.width/value('width');
+      const roofLeft = slab.x-value('doorSideOverhang')*facadeScale;
+      const fronts = new Map();
+      for (const polygon of drawing.querySelectorAll('polygon.rafter')) {
+        const {x,width} = polygon.getBBox(), a = (x-roofLeft)/facadeScale;
+        if (width > 0) fronts.set(a.toFixed(3),[a,a+width/facadeScale]);
+      }
+      verifyBays([...fronts.values()],expected,timber,`${name}, Designer front roof`);
+    }
+  });
+
   await check('Both porch windows show doubled sill studs and reject insufficient clearance',async () => {
     await load(true);
     doc.querySelector('[data-layer-preset="timber"]').click();
