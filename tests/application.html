@@ -3176,7 +3176,7 @@ try {
       'Window measurement guide remained after closing its section');
     houseGroup.open = true;
     await new Promise(resolve => setTimeout(resolve,0));
-    const referenceCell = doc.querySelector('tr[data-window="houseLeft"]').cells[3];
+    const referenceCell = doc.querySelector('tr[data-window="houseLeft"]').cells[4];
     assert(!referenceCell.children.length && !referenceCell.textContent.trim(),
       'The reference window must not have a horizontal value');
     edit('houseLeftWidth', 1400);
@@ -3217,9 +3217,44 @@ try {
       'Permit elevation did not include all nine existing windows');
   });
 
+  await check('Existing windows can be removed and restored without moving other openings', async () => {
+    await load(true);
+    const front = () => doc.querySelector('[data-view="front"]').click();
+    const pane = key => doc.querySelector(`polygon[data-window="${key}"][data-window-part="glass"]`);
+    const removed = ['houseLeft','houseExtraLeft','houseBasementLeft'];
+    const toggle = key => field(key+'Present').click();
+    front();
+    edit('houseLeftWidth',1400);
+    edit('houseExtraLeftOffset',4100);
+    edit('houseExtraLeftSill',3100);
+    assert(field('flashing-warning').textContent.includes('additional left window'), 'Missing initial flashing warning');
+    const right = pane('houseRight').getAttribute('points');
+    for (const key of removed) toggle(key);
+    assert(removed.every(key => !pane(key)) && pane('houseRight').getAttribute('points') === right,
+      'Removed windows still show or the reference window moved other openings');
+    assert(!field('flashing-warning').textContent.includes('additional left window'),
+      'A removed window still triggers a flashing warning');
+    await load();
+    front();
+    assert(removed.every(key => !field(key+'Present').checked && !pane(key)) && field('houseLeftWidth').value === '1400',
+      'Window presence or dimensions were not restored');
+    field('show-drawings').click();
+    change(field('permit-sheet'), 'A-3');
+    const existing = doc.querySelector('[data-sheet="A-3"] [data-layer="WALLS_EXISTING"]');
+    assert(existing.querySelectorAll('rect[fill="#e8f4f7"]').length === 6,
+      'Permit elevation did not omit the removed windows');
+    field('show-designer').click();
+    toggle('houseLeft');
+    assert(pane('houseLeft') && pane('houseRight').getAttribute('points') === right,
+      'Restoring the reference window changed other window positions');
+    field('settings').reset();
+    assert(removed.every(key => field(key+'Present').checked && pane(key)), 'Reset did not restore all windows');
+  });
+
   await check('Older saved designs gain four windows without moving existing openings', async () => {
     await load(true);
     const saved = JSON.parse(localStorage.getItem(settingsKey));
+    delete saved.houseWindowPresence;
     for (const prefix of ['houseExtraLeft','houseExtraRight','houseBasementExtraLeft','houseBasementExtraRight']) {
       for (const suffix of ['Width','Height','Offset','Sill']) delete saved.fields[prefix+suffix];
     }
@@ -3232,6 +3267,8 @@ try {
     assert(field('houseLeftWidth').value === '1275' && field('houseExtraLeftOffset').value === '1275' &&
       field('houseExtraRightOffset').value === '5275' && field('houseBasementExtraLeftSill').value === '100' &&
       !field('status').textContent, 'Older design was not migrated to valid additional windows');
+    assert([...doc.querySelectorAll('.window-table input[type=checkbox]')].every(input => input.checked),
+      'Older designs must keep all windows present by default');
     assert(field('storage-status').textContent.includes('assumed measurements'), 'Missing notice for assumed windows');
     await load();
     assert(field('houseExtraLeftOffset').value === '1275', 'Migrated windows did not persist');

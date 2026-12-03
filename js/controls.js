@@ -82,6 +82,7 @@ export function createControls($) {
   const fields = {};
   const windowSides = ['front', 'right'];
   const windowMuntins = {};
+  const houseWindowPresence = {};
   const houseWindows = {
     houseLeft: { label: 'Left house window', sill: 1390, width: 1300, height: 1100 },
     houseExtraLeft: { label: 'Additional left house window', offset: 1050, sill: 1390, width: 700, height: 1100 },
@@ -212,7 +213,13 @@ export function createControls($) {
       const heading = document.createElement('th');
       heading.scope = 'row';
       heading.textContent = values.label.replace(/ (house|basement) window$/, '');
-      row.append(heading);
+      const presenceCell = document.createElement('td');
+      const present = document.createElement('input');
+      Object.assign(present, {type:'checkbox', id:key+'Present', defaultChecked:true});
+      present.setAttribute('aria-label',`${values.label} present`);
+      houseWindowPresence[key] = present;
+      presenceCell.append(present);
+      row.append(heading,presenceCell);
       const specs = [
         measuredWindowSize(key + 'Width','Width',values.width,basement ? 3000 : 4000),
         measuredWindowSize(key + 'Height','Height',values.height,basement ? 1500 : 3000),
@@ -270,7 +277,8 @@ export function createControls($) {
   syncTimberSizes();
   return {
     layerMenu, roofPresets, footingLayout, wallLayers, wallVisibility, wallInputs, roofInputs, doorButton, groundButton,
-    doorHanding, doorWindow, roofMaterial, roofFinish, fields, windowSides, trimColour, houseWindows, houseBasementWindows, windowMuntins,
+    doorHanding, doorWindow, roofMaterial, roofFinish, fields, windowSides, trimColour, houseWindows, houseBasementWindows,
+    houseWindowPresence, windowMuntins,
     syncTimberSizes
   };
 }

@@ -682,6 +682,7 @@
     const fields = {};
     const windowSides = ["front", "right"];
     const windowMuntins = {};
+    const houseWindowPresence = {};
     const houseWindows = {
       houseLeft: { label: "Left house window", sill: 1390, width: 1300, height: 1100 },
       houseExtraLeft: { label: "Additional left house window", offset: 1050, sill: 1390, width: 700, height: 1100 },
@@ -814,7 +815,13 @@
         const heading = document.createElement("th");
         heading.scope = "row";
         heading.textContent = values.label.replace(/ (house|basement) window$/, "");
-        row.append(heading);
+        const presenceCell = document.createElement("td");
+        const present = document.createElement("input");
+        Object.assign(present, { type: "checkbox", id: key + "Present", defaultChecked: true });
+        present.setAttribute("aria-label", `${values.label} present`);
+        houseWindowPresence[key] = present;
+        presenceCell.append(present);
+        row.append(heading, presenceCell);
         const specs = [
           measuredWindowSize(key + "Width", "Width", values.width, basement ? 3e3 : 4e3),
           measuredWindowSize(key + "Height", "Height", values.height, basement ? 1500 : 3e3),
@@ -895,6 +902,7 @@
       trimColour,
       houseWindows,
       houseBasementWindows,
+      houseWindowPresence,
       windowMuntins,
       syncTimberSizes
     };
@@ -2952,6 +2960,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       trimColour,
       houseWindows,
       houseBasementWindows,
+      houseWindowPresence,
       windowMuntins,
       syncTimberSizes
     } = createControls($);
@@ -3254,6 +3263,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (saved2.roofDisplay === "custom" && !Object.keys(roofInputs).every((key) => typeof saved2.roofLayers?.[key] === "boolean")) return false;
       if (!hasOption(footingLayout, saved2.footingLayout) || !(saved2.roofDisplay === "custom" || roofPresets.some((b) => b.dataset.roofPreset === saved2.roofDisplay)) || !hasOption(roofMaterial, savedRoofMaterial) || !hasOption(roofFinish, savedRoofFinish) || !hasOption(doorHanding, saved2.doorHanding) || !["3d", "front", "left", "right", "plan"].includes(saved2.view) || typeof saved2.groundHidden !== "boolean" || saved2.houseHidden !== void 0 && typeof saved2.houseHidden !== "boolean") return false;
       if (saved2.windowMuntins !== void 0 && !Object.entries(windowMuntins).every(([key, input]) => hasOption(input, saved2.windowMuntins?.[key]))) return false;
+      if (saved2.houseWindowPresence !== void 0 && !Object.keys(houseWindowPresence).every((key) => typeof saved2.houseWindowPresence?.[key] === "boolean")) return false;
       if (saved2.doorWindow !== void 0 && !hasOption(doorWindow, saved2.doorWindow)) return false;
       for (const [key, input] of Object.entries(fields)) {
         if (key !== "studDepth" && key !== "rafterDepth") {
@@ -3266,6 +3276,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       trimColour.value = savedTrimColour;
       if (saved2.windowMuntins) {
         for (const [key, input] of Object.entries(windowMuntins)) input.value = saved2.windowMuntins[key];
+      }
+      for (const [key, input] of Object.entries(houseWindowPresence)) {
+        input.checked = saved2.houseWindowPresence?.[key] ?? input.defaultChecked;
       }
       for (const key of Object.keys(wallVisibility)) wallVisibility[key] = savedLayers[key];
       syncWallInputs();
@@ -3290,6 +3303,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         fields: Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value])),
         trimColour: trimColour.value,
         windowMuntins: Object.fromEntries(Object.entries(windowMuntins).map(([key, input]) => [key, input.value])),
+        houseWindowPresence: Object.fromEntries(Object.entries(houseWindowPresence).map(([key, input]) => [key, input.checked])),
         layers: { ...wallVisibility },
         footingLayout: footingLayout.value,
         roofDisplay,
@@ -3486,7 +3500,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         );
       }
       const windowReference = origin + v.houseLeftWidth;
-      const houseOpenings = Object.keys(houseWindows).map((key) => {
+      const houseOpenings = Object.keys(houseWindows).filter((key) => houseWindowPresence[key].checked).map((key) => {
         const left = key === "houseLeft" ? origin : windowReference + (key === "houseRight" ? v.houseWindowGap : v[key + "Offset"]);
         const right2 = left + v[key + "Width"];
         const sill = v[key + "Sill"] - v.slabThickness + v.slabDepth;
@@ -3505,7 +3519,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
         return { key, left, right: right2, sill, head };
       });
-      const basementOpenings = Object.entries(houseBasementWindows).map(([key, { label }]) => {
+      const basementOpenings = Object.entries(houseBasementWindows).filter(([key]) => houseWindowPresence[key].checked).map(([key, { label }]) => {
         const left = windowReference + v[key + "Offset"];
         const right2 = left + v[key + "Width"];
         const sill = v[key + "Sill"];
@@ -5143,20 +5157,18 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               )
             ];
           }
-          case "housePosition": {
-            const first = houseOpenings.find((w) => w.key === "houseLeft");
+          case "housePosition":
             return [
               m(
                 "slabOriginOffset",
                 "Origin to slab left edge",
-                houseAt(first.left, slabBase),
+                houseAt(-slabOriginOffset, slabBase),
                 houseAt(0, slabBase),
                 onFacade,
                 slabOriginOffset,
                 [0, 20]
               )
             ];
-          }
           case "houseWall":
             return [
               m(
@@ -5595,6 +5607,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       fields.rafterDepth.value = fields.rafterDepth.dataset.initial;
       trimColour.value = trimColour.defaultValue;
       for (const input of Object.values(windowMuntins)) input.value = [...input.options].find((option) => option.defaultSelected).value;
+      for (const input of Object.values(houseWindowPresence)) input.checked = input.defaultChecked;
       footingLayout.value = [...footingLayout.options].find((option) => option.defaultSelected).value;
       for (const [key, , , checked = true] of wallLayers) wallVisibility[key] = checked;
       syncWallInputs();

@@ -112,10 +112,11 @@
   .window-table-scroll { max-width:100%; overflow-x:auto; }
   .window-table, .bom-table { width:100%; border-collapse:collapse; }
   .window-table caption, .bom-table caption { text-align:left; font-weight:700; }
-  .window-table { min-width:280px; table-layout:fixed; font-size:11px; }
+  .window-table { min-width:324px; table-layout:fixed; font-size:11px; }
   .window-table th, .window-table td { padding:3px; text-align:left; vertical-align:middle; }
   .window-table th:first-child { width:64px; }
-  .window-table input { width:100%; min-height:32px; padding:4px; font-size:12px; }
+  .window-table input[type=number] { width:100%; min-height:32px; padding:4px; font-size:12px; }
+  .window-table :nth-child(2 of th, td) { width:42px; text-align:center; }
   .window-table output { white-space:nowrap; }
   label { display:block; font-size:12px; font-weight:650; }
   .door-handing, .door-window { margin-top:10px; }

@@ -31,7 +31,7 @@ export function initDesigner() {
   const {
     layerMenu, roofPresets, footingLayout, wallLayers, wallVisibility, wallInputs, roofInputs, doorButton, groundButton,
     doorHanding, doorWindow, roofMaterial, roofFinish, fields, windowSides, trimColour, houseWindows, houseBasementWindows,
-    windowMuntins, syncTimberSizes
+    houseWindowPresence, windowMuntins, syncTimberSizes
   } = createControls($);
   const legacyBasementFields = new Set(Object.keys(houseBasementWindows)
     .flatMap(key => ['Width','Height','Offset','Sill'].map(suffix => key + suffix)));
@@ -359,6 +359,8 @@ export function initDesigner() {
       (saved.houseHidden !== undefined && typeof saved.houseHidden !== 'boolean')) return false;
     if (saved.windowMuntins !== undefined && !Object.entries(windowMuntins).every(([key,input]) =>
       hasOption(input,saved.windowMuntins?.[key]))) return false;
+    if (saved.houseWindowPresence !== undefined && !Object.keys(houseWindowPresence).every(key =>
+      typeof saved.houseWindowPresence?.[key] === 'boolean')) return false;
     if (saved.doorWindow !== undefined && !hasOption(doorWindow,saved.doorWindow)) return false;
 
     for (const [key, input] of Object.entries(fields)) {
@@ -372,6 +374,9 @@ export function initDesigner() {
     trimColour.value = savedTrimColour;
     if (saved.windowMuntins) {
       for (const [key,input] of Object.entries(windowMuntins)) input.value = saved.windowMuntins[key];
+    }
+    for (const [key,input] of Object.entries(houseWindowPresence)) {
+      input.checked = saved.houseWindowPresence?.[key] ?? input.defaultChecked;
     }
     for (const key of Object.keys(wallVisibility)) wallVisibility[key] = savedLayers[key];
     syncWallInputs();
@@ -397,6 +402,7 @@ export function initDesigner() {
       fields: Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value])),
       trimColour: trimColour.value,
       windowMuntins: Object.fromEntries(Object.entries(windowMuntins).map(([key,input]) => [key,input.value])),
+      houseWindowPresence: Object.fromEntries(Object.entries(houseWindowPresence).map(([key,input]) => [key,input.checked])),
       layers: {...wallVisibility},
       footingLayout: footingLayout.value,
       roofDisplay,
@@ -586,7 +592,7 @@ export function initDesigner() {
         'houseEntryWidth','houseEntryOffset','houseWallLeft','houseWallWidth');
     }
     const windowReference = origin+v.houseLeftWidth;
-    const houseOpenings = Object.keys(houseWindows).map((key) => {
+    const houseOpenings = Object.keys(houseWindows).filter(key => houseWindowPresence[key].checked).map(key => {
       const left = key === 'houseLeft' ? origin
         : windowReference+(key === 'houseRight' ? v.houseWindowGap : v[key+'Offset']);
       const right = left+v[key + 'Width'];
@@ -601,7 +607,8 @@ export function initDesigner() {
       }
       return { key, left, right, sill, head };
     });
-    const basementOpenings = Object.entries(houseBasementWindows).map(([key, {label}]) => {
+    const basementOpenings = Object.entries(houseBasementWindows)
+      .filter(([key]) => houseWindowPresence[key].checked).map(([key, {label}]) => {
       const left = windowReference+v[key+'Offset'];
       const right = left+v[key+'Width'];
       const sill = v[key + 'Sill'];
@@ -1970,13 +1977,10 @@ export function initDesigner() {
               [roofLeft,startY+slope*perpendicular,startZ+perpendicular],roofFraming&&(left||right),rafterDepth)
           ];
         }
-        case 'housePosition': {
-          const first = houseOpenings.find(w => w.key === 'houseLeft');
-          return [
-            m('slabOriginOffset','Origin to slab left edge',houseAt(first.left,slabBase),houseAt(0,slabBase),
-              onFacade,slabOriginOffset,[0,20])
-          ];
-        }
+        case 'housePosition': return [
+          m('slabOriginOffset','Origin to slab left edge',houseAt(-slabOriginOffset,slabBase),houseAt(0,slabBase),
+            onFacade,slabOriginOffset,[0,20])
+        ];
         case 'houseWall': return [
           m('houseWallLeft','Wall left edge from origin',houseAt(-slabOriginOffset,slabBase),houseAt(houseA,slabBase),
             onFacade,latest.houseWallLeft,[0,20]),
@@ -2336,6 +2340,7 @@ export function initDesigner() {
     fields.rafterDepth.value = fields.rafterDepth.dataset.initial;
     trimColour.value = trimColour.defaultValue;
     for (const input of Object.values(windowMuntins)) input.value = [...input.options].find(option => option.defaultSelected).value;
+    for (const input of Object.values(houseWindowPresence)) input.checked = input.defaultChecked;
     footingLayout.value = [...footingLayout.options].find(option => option.defaultSelected).value;
     for (const [key,,,checked = true] of wallLayers) wallVisibility[key] = checked;
     syncWallInputs();
