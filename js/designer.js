@@ -1555,7 +1555,7 @@ export function initDesigner() {
             const edge = Math.min(13,(b-a)*.2);
             paint(a,a+edge,low,high,'hsl(var(--cladding-hue) 80% 90%)','cladding-highlight',.62);
             paint(b-edge,b,low,high,'#785938','cladding-return',.40);
-            paint(a+(b-a)*.58,a+(b-a)*.63,low,high,'#754e2c','cladding-grain',.14);
+            if (key === 'cover') paint(a+(b-a)*.58,a+(b-a)*.63,low,high,'#754e2c','cladding-grain',.14);
             paint(a,b,low,low+12,'#745430','cladding-drip',.5);
           }
         } else if (key === 'nailers') {

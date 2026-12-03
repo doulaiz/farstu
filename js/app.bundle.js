@@ -4655,7 +4655,7 @@ ${navigationTargets.join("\n")}
               const edge = Math.min(13, (b - a) * 0.2);
               paint(a, a + edge, low, high, "hsl(var(--cladding-hue) 80% 90%)", "cladding-highlight", 0.62);
               paint(b - edge, b, low, high, "#785938", "cladding-return", 0.4);
-              paint(a + (b - a) * 0.58, a + (b - a) * 0.63, low, high, "#754e2c", "cladding-grain", 0.14);
+              if (key === "cover") paint(a + (b - a) * 0.58, a + (b - a) * 0.63, low, high, "#754e2c", "cladding-grain", 0.14);
               paint(a, b, low, low + 12, "#745430", "cladding-drip", 0.5);
             }
           } else if (key === "nailers") {

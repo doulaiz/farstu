@@ -2093,6 +2093,19 @@ try {
       'A layout with uncovered gaps was accepted');
   });
 
+  await check('Porch baseboards retain edge shading without the vertical grain stripe',async () => {
+    await load(true);
+    const drawing = field('drawing');
+    for (const [view,wall] of [['front','front'],['left','door'],['right','right']]) {
+      doc.querySelector(`[data-view="${view}"]`).click();
+      const base = `[data-wall="${wall}"][data-layer="base"]`;
+      assert(!drawing.querySelector(`.cladding-grain${base}`) &&
+        drawing.querySelector(`.cladding-highlight${base}`) && drawing.querySelector(`.cladding-return${base}`) &&
+        drawing.querySelector(`.cladding-grain[data-wall="${wall}"][data-layer="cover"]`),
+        `${wall}: baseboard stripe remains or other cladding details were removed`);
+    }
+  });
+
   await check('Porch walls meet the exposed facade base-board face without stripping siding above the roof',async () => {
     await load(true);
     for (const baseHeight of [600,0]) {
