@@ -6,7 +6,7 @@
 <script type="module">
 import { deromeCatalogue } from '../js/derome.js';
 import { clippedHeight, openingFrameIssues, rafterStarts, wallMembers, wallPosts } from '../js/framing.js';
-import { buildBom } from '../js/bom.js';
+import { buildBom, matchLumber } from '../js/bom.js';
 import { createNumberFormat } from '../js/number-format.js';
 import { openingHeadFlashing, windowSillFlashing } from '../js/windows.js';
 
@@ -210,6 +210,36 @@ try {
     const studCuts = buildBom(model).filter(row => row.role === 'Studs').reduce((n,row) => n+row.cuts.length,0);
     assert(studCuts === oldCount+7,
       'Lumber estimate did not add the sill studs without double-counting an overlapping cripple');
+  });
+
+  await check('Stock matching prefers exact or equally close non-undersized lumber within the right family', () => {
+    const undersized = {family:'frame',width:45,depth:90};
+    const oversized = {family:'frame',width:45,depth:100};
+    const exact = {family:'frame',width:45,depth:95};
+    const otherFamily = {...exact,family:'panel'};
+    const request = {...exact};
+    assert(matchLumber(request,[undersized,otherFamily,oversized]) === oversized,
+      'An equal-distance undersized or wrong-family board won the match');
+    assert(matchLumber(request,[undersized,exact,oversized]) === exact,'An exact size was substituted');
+    assert(matchLumber({...request,family:'service'},[otherFamily,oversized]) === undefined,
+      'A missing lumber family was matched to unrelated stock');
+  });
+
+  await check('Rafter takeoff reuses offcuts, respects kerf and retains cuts longer than available stock', () => {
+    const opening = {start:400,end:1300,bottom:900,top:1900};
+    const rafters = cut => buildBom({
+      width:2000,length:cut+45,wallThickness:145,slabThickness:140,frontWallHeight:2350,rear:2350,slope:0,
+      windows:{front:opening,right:opening},offset:400,doorWidth:900,doorHeight:2100,
+      studWidth:45,studDepth:95,studSpacing:600,roofWidth:2000,doorSideOverhang:0,frontOverhang:0,
+      rafterWidth:45,rafterDepth:170,rafterSpacing:3000,baseBoardWidth:145,coverBoardWidth:120,claddingSpacing:200
+    }).filter(row => row.role === 'Rafters');
+    for (const [cut,length,count] of [[1497,3000,1],[1498,3000,2],[3000,3000,2],[5401,undefined,0]]) {
+      const rows = rafters(cut);
+      assert(rows.length === 1 && rows[0].cuts.join(',') === `${cut},${cut}`,
+        `${cut} mm: rafter cuts were lost or changed`);
+      assert(rows[0].stock?.length === length && rows[0].count === count,
+        `${cut} mm: wrong stock length or number of boards`);
+    }
   });
 
   await check('All four workspaces open and wall elevations share the model geometry',async () => {
@@ -1003,6 +1033,32 @@ try {
     change(field('roof-display'),'none');
     assert(!visible('.roof-ledger, .rafter, .roof-deck-board, .ceiling-batten') && !wall('cover').checked,
       'Hiding the roof left roof members visible or changed wall settings');
+  });
+
+  await check('Wall presets isolate framing without changing roof visibility or material quantities',async () => {
+    await load(true);
+    field('show-bom').click();
+    const quantities = () => field('bom-rows').textContent + field('roof-rows').textContent;
+    const original = quantities();
+    field('show-designer').click();
+    const svg = field('drawing');
+    const count = selector => svg.querySelectorAll(selector).length;
+    const roof = () => count('.roof-covering, .roof-standing-seam');
+    const finishedRoof = roof();
+    assert(finishedRoof > 0 && count('[data-layer="cover"]') && count('[data-layer="studs"]'),
+      'The default design did not show finished walls and roof');
+    const preset = name => doc.querySelector(`[data-layer-preset="${name}"]`).click();
+    preset('timber');
+    assert(count('[data-layer="studs"]') && !count('[data-layer]:not([data-layer="studs"])') && roof() === finishedRoof,
+      'The timber preset retained non-framing wall layers or changed the roof');
+    preset('none');
+    assert(!count('[data-layer]') && roof() === finishedRoof,'Hiding walls removed roofing or left wall layers');
+    field('show-bom').click();
+    assert(quantities() === original,'A visibility preset changed the materials estimate');
+    field('show-designer').click();
+    preset('finished');
+    assert(count('[data-layer="cover"]') && count('[data-layer="studs"]') && roof() === finishedRoof,
+      'The finished preset did not restore wall layers independently of the roof');
   });
 
   await check('3D roof covers the downspout only when in front of it',async () => {
@@ -1835,6 +1891,52 @@ try {
       field('frontBottom').value === '950', 'Window offsets did not persist');
   });
 
+  await check('Porch window muntins divide the glass without crossing its frame and persist independently',async () => {
+    await load(true);
+    const view = name => doc.querySelector(`[data-view="${name}"]`).click();
+    const parts = (side,part) => [...field('drawing').querySelectorAll(
+      `polygon[data-window="${side}"][data-window-part="${part}"]`)];
+    const bounds = shape => {
+      const points = shape.getAttribute('points').trim().split(/\s+/).map(pair => pair.split(',').map(Number));
+      const x = points.map(p => p[0]), y = points.map(p => p[1]);
+      return {left:Math.min(...x),right:Math.max(...x),top:Math.min(...y),bottom:Math.max(...y)};
+    };
+    const verify = (side, pattern) => {
+      view(side);
+      const glass = parts(side,'glass');
+      assert(glass.length === 1,`${side}: missing exterior glass pane`);
+      const pane = bounds(glass[0]);
+      const bars = parts(side,'muntin').map(bounds);
+      const horizontal = bars.filter(b => b.right-b.left > b.bottom-b.top);
+      const vertical = bars.filter(b => b.right-b.left < b.bottom-b.top);
+      const rows = {none:1,vertical:1,cross:2,six:3}[pattern];
+      assert(vertical.length === (pattern === 'none' ? 0 : 1) && horizontal.length === rows-1,
+        `${side}: wrong bars for ${pattern}`);
+      for (const b of vertical) {
+        near(b.top,pane.top,`${side} vertical muntin starts at glass top`);
+        near(b.bottom,pane.bottom,`${side} vertical muntin ends at glass bottom`);
+        near((b.left+b.right)/2,(pane.left+pane.right)/2,`${side} vertical muntin bisects glass`);
+      }
+      const centres = horizontal.map(b => (b.top+b.bottom)/2).sort((a,b) => a-b);
+      for (const b of horizontal) {
+        near(b.left,pane.left,`${side} horizontal muntin starts at glass edge`);
+        near(b.right,pane.right,`${side} horizontal muntin ends at glass edge`);
+      }
+      centres.forEach((y,i) => near(y,pane.top+(pane.bottom-pane.top)*(i+1)/rows,
+        `${side} horizontal muntins divide the pane evenly`));
+    };
+    for (const pattern of ['none','vertical','cross','six']) {
+      const select = field('front-muntins');
+      select.value = pattern;
+      select.dispatchEvent(new win.Event('input',{bubbles:true}));
+      verify('front',pattern);
+    }
+    verify('right','cross');
+    await load();
+    verify('front','six');
+    verify('right','cross');
+  });
+
   await check('Side views keep the house label but omit pitch and slab dimensions', async () => {
     await load(true);
     for (const side of ['left', 'right']) {
@@ -2055,6 +2157,127 @@ try {
       sheet('A-4').textContent.includes('SNÖZON 2,5 kN/m²'), 'Site settings did not survive reload');
   });
 
+  await check('Site plan projects asymmetric boundaries in all orientations and omits the off-sheet edge',async () => {
+    await load(true);
+    field('show-drawings').click();
+    const distances = {north:8200,east:10600,south:5200,west:7000};
+    const setSite = values => {
+      field('show-permit-dialog').click();
+      const form = field('permit-form');
+      for (const [key,value] of Object.entries(values)) form.elements[key].value = value;
+      form.requestSubmit();
+      assert(!field('permit-dialog').open,'Site settings were not saved');
+    };
+    const svg = () => doc.querySelector('[data-sheet="A-1"] svg');
+    const edges = () => [...svg().querySelectorAll('[data-layer="CENTERLINES"] [data-zoom-view] line')]
+      .map(line => ['x1','y1','x2','y2'].map(key => Number(line.getAttribute(key))));
+    for (const [front,left,rear,right,angle] of [
+      ['south','west','north','east',0], ['west','north','east','south',90],
+      ['north','east','south','west',180], ['east','south','west','north',270]
+    ]) {
+      setSite({...distances,frontDirection:front});
+      const porch = svg().querySelector('[data-layer="STRUCTURE_NEW"] [data-zoom-view] rect');
+      const x = porch.x.baseVal.value, y = porch.y.baseVal.value;
+      const w = porch.width.baseVal.value, h = porch.height.baseVal.value;
+      const lines = edges();
+      const vertical = lines.filter(([a,,b]) => a === b).map(([a]) => a).sort((a,b) => a-b);
+      const horizontal = lines.filter(([,a,,b]) => a === b).map(([,a]) => a).sort((a,b) => a-b);
+      assert(lines.length === 4 && vertical.length === 2 && horizontal.length === 2,
+        `${front}: expected four orthogonal boundaries`);
+      near((x-vertical[0])*400,distances[left],`${front}: left setback`);
+      near((vertical[1]-x-w)*400,distances[right],`${front}: right setback`);
+      near((y-horizontal[0])*400,distances[rear],`${front}: rear setback`);
+      near((horizontal[1]-y-h)*400,distances[front],`${front}: front setback`);
+      assert(svg().querySelector(`polygon[transform="rotate(${angle} 275 54)"]`),`${front}: north arrow is misaligned`);
+    }
+    setSite({frontDirection:'south',west:100000});
+    const visible = edges();
+    assert(visible.length === 3 && visible.filter(([a,,b]) => a === b).length === 1,
+      'Off-sheet west edge was drawn or an on-sheet edge disappeared');
+    assert(svg().textContent.includes('Väster 100\u00a0000') &&
+      svg().textContent.includes('Gränser utanför ritfält visas bara som mått i tabell'),
+      'Off-sheet setback was lost from the notes or distance table');
+  });
+
+  await check('Section shows frost extensions and warnings only below the pier bottom',async () => {
+    await load(true);
+    edit('footing-layout','2x2');
+    edit('footingDepth',600);
+    const pierBottom = -Number(field('slabThickness').value)-600;
+    field('show-drawings').click();
+    change(field('permit-sheet'),'A-4');
+    const section = () => doc.querySelector('[data-sheet="A-4"] svg');
+    const geometry = () => {
+      const svg = section();
+      const viewport = svg.querySelector('[data-zoom-label="Section A–A"]');
+      const hidden = svg.querySelector(`[data-layer="HIDDEN_FOUNDATION"] [data-zoom-view="${viewport.id}"]`);
+      return [...(hidden?.querySelectorAll('rect') || [])];
+    };
+    const hasWarning = () => section().textContent.includes('PLINTBOTTEN ÖVER ANTAGET TJÄLDJUP');
+    for (const extra of [-1,0,1]) {
+      field('show-permit-dialog').click();
+      const form = field('permit-form');
+      form.elements.newGrade.value = '0';
+      form.elements.frost.value = String(-pierBottom+extra);
+      form.requestSubmit();
+      assert(!field('permit-dialog').open,'Frost settings were not saved');
+      const piers = geometry().filter(rect => !rect.hasAttribute('stroke-dasharray'));
+      const extensions = geometry().filter(rect => rect.hasAttribute('stroke-dasharray'));
+      assert(piers.length === 2 && extensions.length === (extra > 0 ? 2 : 0) && hasWarning() === (extra > 0),
+        `Wrong pier geometry or warning at ${extra} mm below the pier bottom`);
+      for (const [i,extension] of extensions.entries()) {
+        const pier = piers[i];
+        near(extension.x.baseVal.value,pier.x.baseVal.value,'Frost extension aligns with its pier');
+        near(extension.y.baseVal.value,pier.y.baseVal.value+pier.height.baseVal.value,'Frost extension starts at pier bottom');
+        near(extension.height.baseVal.value,.02,'1 mm extension at 1:50 scale');
+      }
+    }
+    field('show-designer').click();
+    edit('footing-layout','0x0');
+    field('show-drawings').click();
+    assert(!geometry().length && !hasWarning(),'A no-pier design still shows a frost extension or warning');
+  });
+
+  await check('Invalid Designer edits preserve the last valid model across workspaces and recover on correction',async () => {
+    await load(true);
+    const workspace = id => field(`show-${id}`).click();
+    const snapshot = () => {
+      const read = (tab,id,selector) => {
+        workspace(tab);
+        const node = selector ? field(id).querySelector(selector) : field(id);
+        assert(node?.childElementCount,`${tab}: no output to compare`);
+        return node.innerHTML;
+      };
+      return [
+        read('designer','drawing','.drawing-layer'),
+        read('construction','construction-drawings','.construction-roof svg'),
+        read('bom','bom-rows'),
+        read('drawings','permit-sheets','[data-sheet="A-2"] svg')
+      ];
+    };
+    const original = snapshot();
+    workspace('designer');
+    field('length').value = '0';
+    field('length').dispatchEvent(new win.Event('input',{bubbles:true}));
+    assert(field('length').getAttribute('aria-invalid') === 'true','Invalid length was not marked');
+    const workspaces = ['Designer','Framing','Materials & costs','Permit drawings'];
+    snapshot().forEach((html,i) => assert(html === original[i],`${workspaces[i]} replaced the last valid output`));
+    for (const id of ['status','construction-status','bom-status','drawings-status']) {
+      assert(field(id).textContent.includes('last valid'),`${id}: no notice that stale output is shown`);
+    }
+    assert(field('print-permit-sheets').disabled && field('download-permit-svgs').disabled,'Invalid draft allowed export');
+
+    workspace('designer');
+    edit('length',2500);
+    assert(!field('length').hasAttribute('aria-invalid'),'Corrected length is still marked invalid');
+    snapshot().forEach((html,i) => assert(html !== original[i],`${workspaces[i]} did not update after length correction`));
+    for (const id of ['status','construction-status','bom-status','drawings-status']) {
+      assert(!field(id).textContent.includes('last valid'),`${id}: stale notice remained after correction`);
+    }
+    assert(!field('print-permit-sheets').disabled && !field('download-permit-svgs').disabled,'Correction did not restore export');
+    assert(JSON.parse(localStorage.getItem(settingsKey)).fields.length === '2500','Corrected model was not saved');
+  });
+
   await check('Wheel zoom uses 3D and sheet modifiers without intercepting other scrolling', async () => {
     await load(true);
     const wheel = (svg, x, y, options = {}) => {
@@ -2220,13 +2443,22 @@ try {
     field('reset-permit-zoom').click();
   });
 
-  await check('SVG export downloads all original-scale sheets and rejects invalid models', async () => {
+  await check('Permit export starts printing and downloads original-scale SVGs only for valid models', async () => {
     await load(true);
     field('show-drawings').click();
     const svg = doc.querySelector('[data-sheet="A-1"] svg');
     field('permit-zoom-in').click();
     field('permit-pan-right').click();
     assert(svg.querySelector('[data-zoom-view][transform]'),'Preview was not adjusted before export');
+    let prints = 0;
+    win.print = () => {
+      prints++;
+      assert(doc.body.classList.contains('printing-permit'),'Print did not activate permit layout');
+    };
+    field('print-permit-sheets').click();
+    assert(prints === 1 && doc.body.classList.contains('printing-permit'),'PDF action did not start a permit print');
+    win.dispatchEvent(new win.Event('afterprint'));
+    assert(!doc.body.classList.contains('printing-permit'),'Print layout remained active after closing Print');
     const files = [], links = [], urls = [];
     win.URL.createObjectURL = blob => { files.push(blob); return `blob:sheet-${files.length}`; };
     win.URL.revokeObjectURL = url => urls.push(url);
@@ -2263,6 +2495,8 @@ try {
       field('drawings-status').textContent.includes('invalid'), 'Invalid model still permits export');
     field('download-permit-svgs').click();
     assert(files.length === 4,'Disabled SVG export created files');
+    field('print-permit-sheets').click();
+    assert(prints === 1,'Disabled PDF action started a print');
   });
 
   await check('House window tables configure all nine openings and flag flashing contact', async () => {
