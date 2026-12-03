@@ -5,7 +5,7 @@
 <pre id="results">Running...</pre>
 <script type="module">
 import { deromeCatalogue } from '../js/derome.js';
-import { clippedHeight, openingFrameIssues, rafterStarts, wallMembers, wallPosts } from '../js/framing.js';
+import { clippedHeight, openingFrameIssues, sideFrameEnd, wallMembers, wallPosts } from '../js/framing.js';
 import { buildBom, matchLumber } from '../js/bom.js';
 import { createNumberFormat } from '../js/number-format.js';
 import { openingHeadFlashing, windowSillFlashing } from '../js/windows.js';
@@ -153,7 +153,7 @@ try {
     const opening = {start:900,end:1800,bottom:900,top:1900};
     const posts = wallPosts(0,2800,opening,45,600);
     const centres = posts.map(([a,b]) => (a+b)/2);
-    for (const centre of [0,45,600,1200,2755,2800]) {
+    for (const centre of [22.5,67.5,600,1200,2732.5,2777.5]) {
       assert(centres.includes(centre),`Missing end, backing or c/c grid stud at ${centre} mm`);
     }
     assert(posts.some(([a,b]) => a === opening.start-45 && b === opening.start) &&
@@ -195,9 +195,9 @@ try {
     };
     const sideTop = u => model.rear-slope*u;
     const walls = [
-      [model.length-model.wallThickness,sideTop,{start:550,end:1550,bottom:0,top:2100}],
+      [sideFrameEnd(model),sideTop,{start:550,end:1550,bottom:0,top:2100}],
       [model.width,top,model.windows.front],
-      [model.length-model.wallThickness,sideTop,model.windows.right]
+      [sideFrameEnd(model),sideTop,model.windows.right]
     ];
     let oldCount = 0;
     for (const [end,wallTop,opening] of walls) {
@@ -230,7 +230,7 @@ try {
     const rafters = cut => buildBom({
       width:2000,length:cut+45,wallThickness:145,slabThickness:140,frontWallHeight:2350,rear:2350,slope:0,
       windows:{front:opening,right:opening},offset:400,doorWidth:900,doorHeight:2100,
-      studWidth:45,studDepth:95,studSpacing:600,roofWidth:2000,doorSideOverhang:0,frontOverhang:0,
+      studWidth:45,studDepth:145,studSpacing:600,roofWidth:2000,doorSideOverhang:0,frontOverhang:0,
       rafterWidth:45,rafterDepth:170,rafterSpacing:3000,baseBoardWidth:145,coverBoardWidth:120,claddingSpacing:200
     }).filter(row => row.role === 'Rafters');
     for (const [cut,length,count] of [[1497,3000,1],[1498,3000,2],[3000,3000,2],[5401,undefined,0]]) {
@@ -373,11 +373,10 @@ try {
     const roof = () => [...field('construction-drawings').querySelectorAll('.construction-roof svg')];
     const value = id => Number(field(id).value);
     const points = polygon => polygon.getAttribute('points').split(/\s+/).map(pair => pair.split(',').map(Number));
-    const verifyRoof = () => {
+    const verifyRoof = expectedLedgerHeight => {
       const [plan, section] = roof();
       assert(roof().length === 2, 'Expected a roof plan and side section');
-      const width = value('roofWidth'), left = -value('doorSideOverhang'), timber = value('rafterWidth');
-      const starts = rafterStarts(width,-left,timber,value('rafterSpacing'));
+      const width = value('roofWidth'), timber = value('rafterWidth');
       const run = value('length') + value('frontOverhang') -
         (value('houseBaseHeight') > 0 ? value('houseBaseRecession') : 0);
       const slope = Math.tan(value('pitch') * Math.PI / 180);
@@ -386,30 +385,45 @@ try {
       const spacing = [...plan.querySelectorAll('.rafter-spacing-label')];
       const scale = ledger.width / width;
       near(ledger.height / scale,45,'Plan ledger thickness');
-      assert(rafters.length === starts.length && spacing.length === starts.length - 1,
+      assert(spacing.length === rafters.length - 1,
         'Roof plan omitted rafters or bay dimensions');
+      near(rafters[0].x,ledger.x,'Left roof edge aligns with a rafter');
+      near(rafters.at(-1).x+rafters.at(-1).width,ledger.x+ledger.width,'Right roof edge aligns with a rafter');
       rafters.forEach((rafter,i) => {
-        near((rafter.x - ledger.x) / scale,starts[i] - left,'Plan rafter position');
         near(rafter.width / scale,timber,'Plan rafter width');
         near(rafter.y,ledger.y + ledger.height,'Rafter starts at the ledger');
         near((rafter.y + rafter.height - ledger.y) / scale,run,'Rafter reaches the eave');
-        if (i) near(Number(spacing[i-1].textContent.replace(/\s/g,'')),starts[i] - starts[i-1],'Actual bay spacing');
+        if (i) near(Number(spacing[i-1].textContent.replace(/\s/g,'')),Math.round((rafter.x-rafters[i-1].x)/scale),'Actual bay spacing');
       });
       const ledgerSide = points(section.querySelector('[data-member="roof-ledger"]'));
       const rafterSide = points(section.querySelector('[data-member="rafter"]'));
       const sideScale = (rafterSide[1][0] - ledgerSide[0][0]) / run;
+      const cap = points(section.querySelector('[data-member="front-bearing"]'));
+      near((cap[1][0]-cap[0][0])/sideScale,value('studDepth'),'Front bearing covers the framing core');
+      for (const [x,y] of cap.slice(2)) near(y,rafterSide[0][1]+(x-rafterSide[0][0])*slope,'Front bearing matches the rafter underside');
       near((ledgerSide[1][0] - ledgerSide[0][0]) / sideScale,45,'Section ledger thickness');
-      assert(String(ledgerSide[1]) === String(rafterSide[0]) &&
-        String(ledgerSide[2]) === String(rafterSide[3]), 'Section rafter does not meet the ledger');
+      near(ledgerSide[0][1],ledgerSide[1][1],'Ledger underside is horizontal');
+      near(ledgerSide[3][1],ledgerSide[2][1],'Ledger top is horizontal');
+      near(ledgerSide[0][0],ledgerSide[3][0],'Ledger back is vertical');
+      near(ledgerSide[1][0],ledgerSide[2][0],'Ledger front is vertical');
+      near((ledgerSide[1][1]-ledgerSide[2][1])/sideScale,expectedLedgerHeight,'Ledger stock height');
+      near(ledgerSide[1][0],rafterSide[0][0],'Rafter end is flush with ledger face');
+      near(ledgerSide[2][1],rafterSide[3][1],'Ledger and rafter end align at the top');
       near((rafterSide[1][1] - rafterSide[0][1]) / (rafterSide[1][0] - rafterSide[0][0]),slope,'Rafter slope');
       near((rafterSide[0][1] - rafterSide[3][1]) / sideScale,
         value('rafterDepth') * Math.hypot(1,slope),'Projected rafter depth');
+      const projection = (rafterSide[0][1]-ledgerSide[1][1])/sideScale;
+      near(projection,value('rafterDepth')*Math.hypot(1,slope)-expectedLedgerHeight,'Rafter end relative to ledger bottom');
+      assert([...ledgerSide,...rafterSide].every(([,y]) => y >= 0 && y <= section.viewBox.baseVal.height),
+        'The framing drawing clipped the ledger or rafters');
+      assert(section.parentElement.textContent.includes('below the largest listed ledger') === (projection > 1e-8),
+        'The framing drawing did not flag the uncovered rafter end correctly');
       const lengthLabel = [...section.querySelectorAll('.dimension-label')].find(label => label.textContent.endsWith('along slope'));
       assert(Number(lengthLabel.textContent.replace('mm along slope','').replace(/\s/g,'')) ===
         Math.round((run - 45) * Math.hypot(1,slope)), 'Sloped rafter length label is incorrect');
       return rafters.length;
     };
-    const initialCount = verifyRoof();
+    const initialCount = verifyRoof(195);
     const [plan] = roof();
     plan.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
     assert(field('image-zoom-dialog').open && field('image-zoom-title').textContent === 'Roof framing plan' &&
@@ -419,7 +433,32 @@ try {
     edit('roofWidth',value('roofWidth') + 75);
     edit('houseBaseRecession',value('houseBaseRecession') + 40);
     edit('pitch',value('pitch') + 2);
-    assert(verifyRoof() > initialCount, 'Reduced spacing did not add rafters');
+    assert(verifyRoof(195) > initialCount, 'Reduced spacing did not add rafters');
+    edit('rafterDepth',120);
+    verifyRoof(145);
+    edit('pitch',60);
+    verifyRoof(245);
+    assert(field('roof-support-warning').textContent.includes('outside the modeled façade backing'),
+      'A ledger above the existing wall was not flagged as lacking backing');
+    edit('rafterDepth',145);
+    verifyRoof(245);
+    field('show-bom').click();
+    assert(field('roof-rows').textContent.includes('45 × 245 mm shown'),
+      'Materials schedule disagrees with the framing ledger');
+    field('show-drawings').click();
+    const permit = doc.querySelector('[data-sheet="A-4"] svg');
+    const clip = permit.querySelector('[data-zoom-label="D1 / wall connection"]');
+    const detail = permit.querySelector(`[data-layer="STRUCTURE_NEW"] [data-zoom-view="${clip.id}"]`);
+    const board = detail.querySelector('rect');
+    near(Number(board.getAttribute('width'))*20,45,'Permit ledger thickness');
+    near(Number(board.getAttribute('height'))*20,245,'Permit ledger height');
+    const end = points(detail.querySelector('polygon'));
+    near(end[0][0],Number(board.getAttribute('x'))+Number(board.getAttribute('width')),'Permit rafter meets ledger face');
+    near(end[3][1],Number(board.getAttribute('y')),'Permit rafter aligns at the ledger top');
+    assert(end[0][1] > Number(board.getAttribute('y'))+Number(board.getAttribute('height')) &&
+      permit.textContent.includes('Takregel går nedanför största listade bärlina'),
+      'Permit detail did not show and flag the rafter projection');
+    field('show-construction').click();
     const [lastPlan] = roof();
     field('roofWidth').value = '';
     field('roofWidth').dispatchEvent(new win.Event('input',{bubbles:true}));
@@ -448,8 +487,11 @@ try {
       });
     };
     const wallCentres = (span,start,end,stud,spacing,level) => {
-      const fixed = [0,stud,span-stud,span,start-stud/2,end+stud/2];
-      const onGrid = Array.from({length:Math.floor(span/spacing)},(_,i) => (i+1)*spacing)
+      const fixed = [];
+      for (const centre of [stud/2,span-stud/2,start-stud/2,end+stud/2,1.5*stud,span-1.5*stud]) {
+        if (fixed.every(post => Math.abs(post-centre) >= stud)) fixed.push(centre);
+      }
+      const onGrid = Array.from({length:Math.floor((span-stud/2)/spacing)},(_,i) => (i+1)*spacing)
         .filter(centre => fixed.every(post => Math.abs(post-centre) >= stud));
       const outside = centre => centre+stud/2 <= start || centre-stud/2 >= end;
       if (level === 'opening') return [...fixed,...onGrid].filter(outside).sort((a,b) => a-b);
@@ -478,7 +520,7 @@ try {
     const cases = [
       ['compact, low pitch', {width:1200,length:1600,pitch:6,roofWidth:1289,doorSideOverhang:20,
         frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:250,offset:180,rafterSpacing:1200}],
-      ['edge rafters just touch', {width:1200,length:1601,pitch:6.25,roofWidth:1290,doorSideOverhang:30,
+      ['short overhang on both sides', {width:1200,length:1601,pitch:6.25,roofWidth:1290,doorSideOverhang:30,
         frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:251,offset:180,rafterSpacing:1200}],
       ['odd spans and asymmetric overhangs', {width:2801,length:2333,pitch:14.5,roofWidth:3281,
         doorSideOverhang:127,studSpacing:437,rafterSpacing:487,offset:601,frontLeft:993,rightLeft:480}],
@@ -486,7 +528,12 @@ try {
         houseBaseHeight:0,doorSideOverhang:317,studSpacing:300,rafterSpacing:300,frontLeft:400,rightLeft:905},'tiles'],
       ['maximum span and pitch with 70 mm framing', {width:6000,length:6000,pitch:60,roofWidth:7857,
         doorSideOverhang:913,studWidth:70,rafterWidth:70,studSpacing:300,rafterSpacing:931,
-        offset:1800,frontLeft:1200,rightLeft:2300}]
+        offset:1800,frontLeft:1200,rightLeft:2300}],
+      ...[6,60].flatMap(pitch => [0,1000].map(left => [
+        `${pitch}° with a ${left ? 'left' : 'right'}-only 1000 mm overhang`,
+        {width:2800,length:2200,pitch,roofWidth:3800,doorSideOverhang:left,wallThickness:120,studDepth:120,
+          frontOverhang:0,rafterSpacing:600}
+      ]))
     ];
     for (const [name,settings,material='standingSeam'] of cases) {
       await load(true);
@@ -497,13 +544,16 @@ try {
       edit('rafterSpacing',settings.rafterSpacing);
       if (studWidth) edit('studWidth',studWidth);
       if (rafterWidth) edit('rafterWidth',rafterWidth);
+      assert(!field('status').textContent.trim(),`${name}: the test design was rejected`);
       const span = value('length')-value('wallThickness');
+      const coreInset = (value('wallThickness')-value('studDepth'))*.6;
+      const frameEnd = value('length')-coreInset-value('studDepth');
       const recess = value('houseBaseHeight') ? value('houseBaseRecession') : 0;
       const [front,left,right] = [...field('construction-drawings').querySelectorAll('.construction-wall svg')];
       verifyWall(front,`${name}, front wall`,value('width'),value('wallThickness')+value('frontLeft'),
         value('frontWidth'),value('frontBottom'),value('frontBottom')+value('frontHeight'));
-      verifyWall(left,`${name}, door wall`,span,recess+value('offset'),value('doorWidth'),0,value('doorHeight'));
-      verifyWall(right,`${name}, right wall`,span,span-value('rightLeft')-value('rightWidth'),
+      verifyWall(left,`${name}, door wall`,frameEnd,recess+value('offset'),value('doorWidth'),0,value('doorHeight'));
+      verifyWall(right,`${name}, right wall`,frameEnd,span-value('rightLeft')-value('rightWidth'),
         value('rightWidth'),value('rightBottom'),value('rightBottom')+value('rightHeight'));
 
       const plan = field('construction-drawings').querySelector('.construction-roof svg');
@@ -514,14 +564,51 @@ try {
         const {x,width} = rect.getBBox(), a = (x-ledger.x)/scale;
         return [a,a+width/scale];
       });
-      const fullBays = Math.floor((width-2*timber)/spacing);
-      const expected = [...Array.from({length:fullBays+1},(_,i) => timber/2+i*spacing),width-timber/2];
+      const leftEdge = -value('doorSideOverhang'), slabWidth = value('width');
+      const rightEdge = leftEdge+width;
+      const leftFly = leftEdge+timber/2 < coreInset;
+      const rightFly = slabWidth-rightEdge+timber/2 < coreInset;
+      const coreMid = coreInset+value('studDepth')/2;
+      const leftCentre = leftFly ? Math.max(leftEdge+1.5*timber,coreMid) : leftEdge+timber/2;
+      const rightCentre = rightFly ? Math.min(rightEdge-1.5*timber,slabWidth-coreMid) : rightEdge-timber/2;
+      const bays = Math.max(leftFly || rightFly ? 2 : 1,Math.ceil((rightCentre-leftCentre)/spacing));
+      const expected = Array.from({length:bays+1},(_,i) => leftCentre-leftEdge+i*(rightCentre-leftCentre)/bays);
+      if (leftFly) expected.unshift(timber/2);
+      if (rightFly) expected.push(width-timber/2);
       verifyBays(actual,expected,timber,`${name}, roof plan`);
+      const boxes = selector => [...plan.querySelectorAll(selector)].map(member => member.getBBox());
+      const flies = boxes('[data-role="fly-rafter"]'), main = boxes('[data-role="rafter"]');
+      const bearing = boxes('[data-role="bearing-rafter"]'), outriggers = boxes('[data-member="outrigger"]');
+      const inside = (a,b) => a.x <= b.x+1e-4 && a.x+a.width >= b.x+b.width-1e-4;
+      assert(flies.length === Number(leftFly)+Number(rightFly),'Unsupported edge member has no fly-rafter detail');
+      for (const fly of flies) {
+        const leftSide = fly.x < main[0].x;
+        const touches = (edge,member) => Math.abs(edge-member) < 1e-4;
+        const rows = outriggers.filter(row => leftSide ? touches(row.x,fly.x+fly.width) :
+          touches(row.x+row.width,fly.x));
+        assert(rows.length >= 2 && new Set(rows.map(row => row.y)).size === rows.length,
+          `${name}: fly rafter lacks multiple spaced outrigger connections`);
+        for (const row of rows) {
+          assert(bearing.some(member => inside(row,member)),`${name}: outrigger misses side bearing rafter`);
+          assert(main.some(member => leftSide ? touches(row.x+row.width,member.x) : touches(row.x,member.x+member.width)),
+            `${name}: outrigger lacks an inboard tie-back`);
+        }
+      }
+      const frontBearing = boxes('[data-member="front-bearing"]')[0];
+      assert(plan.querySelectorAll('[data-connection="rear-hanger"]').length === main.length+bearing.length &&
+        plan.querySelectorAll('[data-connection="front-uplift-tie"]').length === main.length+bearing.length,
+        `${name}: missing rear or front connection locations on the supported rafters`);
+      for (const member of [...main,...bearing]) {
+        assert(Math.min(frontBearing.x+frontBearing.width,member.x+member.width) >
+          Math.max(frontBearing.x,member.x),`${name}: main rafter lacks front bearing`);
+      }
 
       field('show-designer').click();
       doc.querySelector('[data-view="front"]').click();
       change(field('roof-display'),'rafters');
       const drawing = field('drawing');
+      assert(Boolean(drawing.querySelector('.roof-outrigger')) === Boolean(outriggers.length),
+        `${name}: Designer and Framing disagree about outrigger geometry`);
       const slab = drawing.querySelector('polygon.slab-edge').getBBox();
       const facadeScale = slab.width/value('width');
       const roofLeft = slab.x-value('doorSideOverhang')*facadeScale;

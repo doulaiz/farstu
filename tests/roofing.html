@@ -4,8 +4,7 @@
 <title>Roof tile regression tests</title>
 <pre id="results">Running...</pre>
 <script type="module">
-import { buildRoofSchedule, roofWidthRange, tileGaugeLimit } from '../js/roofing.js';
-import { rafterStarts } from '../js/framing.js';
+import { buildRoofSchedule, roofFrame, roofLedgerSection, roofWidthRange, tileGaugeLimit } from '../js/roofing.js';
 import { buildBom } from '../js/bom.js';
 
 const results = document.querySelector('#results');
@@ -30,6 +29,15 @@ async function load() {
     ? {matches:true} : matchMedia(query);
 }
 try {
+  const exactSlope = Math.sqrt((195/170)**2-1);
+  for (const [slope,height,projection] of [[exactSlope,195,0], [exactSlope+.001,220,0], [Math.sqrt(3),245,95]]) {
+    const model = {slope,rafterDepth:170};
+    const ledger = roofLedgerSection(model);
+    close(ledger.height,height);
+    close(ledger.overshoot,projection);
+  }
+  passed.push('Ledger selects exact-fit stock, steps up when needed, and caps at the largest section');
+
   for (const step of [1,250,300]) {
     for (let width=1200; width<=6000; width++) {
       for (const overhang of [0,.5,180,499.5,999.5,1000]) {
@@ -45,11 +53,52 @@ try {
       }
     }
   }
-  const rafters = rafterStarts(3300,500,45,600);
-  close(rafters[0],-500);
-  close(rafters.at(-1)+45,2800);
-  assert(rafters.every(x => x >= -500 && x+45 <= 2800),'Rafters escaped asymmetric roof');
   passed.push('Asymmetric roof width bounds, whole modules, odd slabs and edge rafters');
+
+  for (const pitch of [6,14,30,45,60]) {
+    for (const [left,right] of [[0,0],[22,23],[23,22],[0,1000],[1000,0],[155,733],[733,155],[1000,1000]]) {
+      const slope = Math.tan(pitch*Math.PI/180);
+      const model = {width:2400,length:2000,wallThickness:145,studDepth:145,roofWidth:2400+left+right,
+        doorSideOverhang:left,frontOverhang:pitch === 6 ? 0 : 350,rafterWidth:45,rafterSpacing:300,rafterDepth:170,slope};
+      const frame = roofFrame(model);
+      const tag = `${pitch}°, overhang left ${left} / right ${right}`;
+      const matches = (a,b) => Math.abs(a-b) < 1e-8;
+      const [first,last] = [frame.rafters[0],frame.rafters.at(-1)];
+      close(first.x,-left);
+      close(last.x+45,2400+right);
+      const main = frame.rafters.filter(member => member.kind !== 'fly-rafter');
+      for (const [i,member] of frame.rafters.entries()) {
+        assert(!i || member.x >= frame.rafters[i-1].x+45-1e-8,`${tag}: rafters overlap`);
+      }
+      for (const [i,member] of main.entries()) {
+        assert(!i || member.x-main[i-1].x <= 300+1e-8,`${tag}: main bay exceeds spacing`);
+      }
+      let joinedRows = 0;
+      for (const [edge,overhang,mirror,wall] of [[first,left,false,main[0]],[last,right,true,main.at(-1)]]) {
+        assert((edge.kind === 'fly-rafter') === (overhang >= 23),`${tag}: wrong edge bearing classification`);
+        if (edge.kind !== 'fly-rafter') continue;
+        const rows = frame.outriggers.filter(row => mirror ? matches(row.right,edge.x) : matches(row.left,edge.x+45));
+        joinedRows += rows.length;
+        assert(rows.length >= 2,`${tag}: fly rafter lacks separated outrigger connections`);
+        close(rows[0].start,frame.start);
+        close(rows.at(-1).end,frame.end);
+        close(edge.height,170/Math.cos(pitch*Math.PI/180));
+        close(edge.height-wall.height,45/Math.cos(pitch*Math.PI/180));
+        for (const [i,row] of rows.entries()) {
+          assert(!i || row.start > rows[i-1].end,`${tag}: outrigger rows overlap`);
+          assert(row.left <= wall.x && row.right >= wall.x+45,`${tag}: outrigger misses side-wall bearing`);
+          assert(main.some(member => member.kind === 'rafter' &&
+            (mirror ? matches(row.left,member.x+45) : matches(row.right,member.x))),`${tag}: missing inboard tie-back`);
+        }
+        const blocks = frame.vergeBlocking.filter(block => mirror ? block.x >= wall.x : block.x <= wall.x);
+        if (overhang === 1000) assert(blocks.some(block => block.x !== wall.x),`${tag}: deep verge has no intermediate backing`);
+        assert(blocks.every(block => rows.some(row => matches(row.end,block.start)) &&
+          rows.some(row => matches(row.start,block.end))),`${tag}: verge blocking lacks an outrigger at one end`);
+      }
+      assert(joinedRows === frame.outriggers.length,`${tag}: extra outrigger without a fly rafter`);
+    }
+  }
+  passed.push('Roof supports stay connected across five pitches and eight independent left/right overhang layouts');
 
   for (const remainder of [0,1,25,26,49]) {
     const slope = .25;
@@ -80,10 +129,13 @@ try {
       }
       close(tileSchedule.find(row => row.id === 'roof-tile-battens').quantity,
         Math.ceil(length/310)*model.roofWidth/1000);
-      const cuts = buildBom(recessed).filter(row => row.role === 'Rafters').flatMap(row => row.cuts);
-      assert(cuts.length === rafterStarts(model.roofWidth,model.doorSideOverhang,
-        model.rafterWidth,model.rafterSpacing).length && cuts.every(cut => cut === Math.ceil(length-45*Math.hypot(1,slope)-1e-8)),
+      const materials = buildBom(recessed);
+      const cuts = materials.filter(row => ['Rafters','Fly rafters','Side bearing rafters'].includes(row.role)).flatMap(row => row.cuts);
+      const roof = roofFrame(recessed);
+      assert(cuts.length === roof.rafters.length && cuts.every(cut => cut === Math.ceil(length-45*Math.hypot(1,slope)-1e-8)),
         'Rafter cuts do not stop at the ledger');
+      assert(materials.filter(row => row.role === 'Verge outriggers').flatMap(row => row.cuts).length === roof.outriggers.length,
+        'The materials list omitted outrigger cuts');
     }
   }
   passed.push('Partial roof increments and basement recession retain the full schedule and rafter cuts');

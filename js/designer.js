@@ -8,9 +8,9 @@ import { preserveZoomStrokes } from './zoom-strokes.js';
 import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
 import { trackTouchGestures } from './touch-gestures.js';
-import { clippedHeight, openingFrameIssues, rafterStarts, wallCourses as courses, wallMembers, wallPosts as posts } from './framing.js';
+import { clippedHeight, openingFrameIssues, sideFrameEnd, wallCore, wallCourses as courses, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowProfile, windowSillFlashing } from './windows.js';
-import { bargeboard, isLowPitchMetal, roofAssembly, roofEaveProfile, roofLedgerDepth, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
+import { bargeboard, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerDepth, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
 
@@ -572,6 +572,24 @@ export function initDesigner() {
     }
     const flashing = standingFlashing(latest);
     const top = v.houseWallHeight-v.slabThickness+v.slabDepth;
+    const ledger = roofLedgerSection(latest);
+    const ledgerLeft = -v.doorSideOverhang, ledgerRight = ledgerLeft+v.roofWidth;
+    const backingIssues = [];
+    if (ledgerLeft < houseA || ledgerRight > houseB || rear+ledger.top > top ||
+        (planRecession > 0 && rear+ledger.bottom < v.houseBaseHeight-v.slabThickness+v.slabDepth)) {
+      backingIssues.push('part of the ledger lies outside the modeled façade backing');
+    }
+    const intersectsLedger = (left,right,sill,head) =>
+      left < ledgerRight && right > ledgerLeft && sill < rear+ledger.top && head > rear+ledger.bottom;
+    if (houseOpenings.some(({left,right,sill,head}) => intersectsLedger(left,right,sill,head))) {
+      backingIssues.push('a house window crosses the ledger line');
+    }
+    if (intersectsLedger(entryCentre-v.houseEntryWidth/2,entryCentre+v.houseEntryWidth/2,0,Math.min(v.doorHeight,top))) {
+      backingIssues.push('the house entry crosses the ledger line');
+    }
+    $('roof-support-warning').textContent = backingIssues.length
+      ? `Roof support warning: ${backingIssues.join('; ')}. Do not assume a fixing into cladding or across an opening.`
+      : '';
     const facade = {start:houseA,end:houseB,top:() => top};
     const touching = houseOpenings.filter(window => {
       const op = {start:window.left,end:window.right,bottom:window.sill,top:window.head};
@@ -594,8 +612,8 @@ export function initDesigner() {
     const sideWall = {start:planRecession,end:v.length,top:u => rear-slope*(u-planRecession)};
     const openings = [
       ['front window',windows.front,{start:0,end:v.width,top:() => v.frontWallHeight},v.width],
-      ['right window',windows.right,sideWall,sideSpan],
-      ['door',{start:doorEnd-v.doorWidth,end:doorEnd,bottom:0,top:v.doorHeight},sideWall,sideSpan]
+      ['right window',windows.right,sideWall,sideFrameEnd(v)],
+      ['door',{start:doorEnd-v.doorWidth,end:doorEnd,bottom:0,top:v.doorHeight},sideWall,sideFrameEnd(v)]
     ];
     const flashingWarnings = [], frameWarnings = [];
     for (const [label,opening,wall,frameEnd] of openings) {
@@ -752,8 +770,8 @@ export function initDesigner() {
     const frontSection = (u,d,z) => [u,L-d,z];
     const sideSection = (which) => (u,d,z) => [which === 'left' ? d : W-d,u,z];
     const core = studDepth;
-    const spare = T-core;
-    const outer = spare*.6, inner = spare-outer;
+    const [outer,coreEnd] = wallCore(latest);
+    const inner = T-coreEnd;
     const bands = {
       trim:[0,0], cover:[0,outer*.15], base:[outer*.15,outer*.31],
       nailers:[outer*.31,outer*.49], counter:[outer*.49,outer*.65], wind:[outer*.65,outer*.72],
@@ -778,7 +796,7 @@ export function initDesigner() {
     }
 
     function timberPrism(outer, inner, kind, colour, extra, returnColours = ['#f1cb9a','#b3875c']) {
-      const centre = outer[0].map((_,i) => (outer[0][i]+outer[2][i]+inner[0][i]+inner[2][i])/4);
+      const centre = outer[0].map((_,i) => outer.reduce((sum,p,j) => sum+p[i]+inner[j][i],0)/(2*outer.length));
       const sides = outer.map((p,i) => {
         const j = (i+1)%outer.length;
         return [p,outer[j],inner[j],inner[i]];
@@ -876,20 +894,36 @@ export function initDesigner() {
       }
     }
 
-    const rafterPositions = rafterStarts(roofWidth,doorSideOverhang,rafterWidth,rafterSpacing);
-    function roofMember(left,right,start,end,low,high,kind,colour) {
+    const frame = roofFrame(latest);
+    const rafterPositions = frame.rafters.map(({x}) => x);
+    function roofMember(left,right,start,end,low,high,kind,colour,attrs = {}) {
       if (end <= start || right <= left || high <= low) return;
       const top = [[left,start],[right,start],[right,end],[left,end]]
         .map(([x,y]) => roofAt(x,y,high-roofDepth));
-      const timber = ['rafter','roof-ledger','roof-deck-board','roof-tile-batten','roof-counter-batten','ceiling-batten'].includes(kind);
-      timberPrism(top,top.map(([x,y,z]) => [x,y,z-(high-low)]),kind,colour,{},timber ? undefined : [colour,colour]);
+      const timber = ['rafter','roof-deck-board','roof-tile-batten','roof-counter-batten','ceiling-batten'].includes(kind);
+      timberPrism(top,top.map(([x,y,z]) => [x,y,z-(high-low)]),kind,colour,attrs,timber ? undefined : [colour,colour]);
     }
 
     function drawRafters() {
-      for (const x of rafterPositions) {
-        roofMember(x,x+rafterWidth,rafterStart,eaveY,0,assembly.rafters,'rafter','#efc693');
+      for (const {x,kind,height} of frame.rafters) {
+        roofMember(x,x+rafterWidth,rafterStart,eaveY,0,height,'rafter','#efc693',{'data-member':kind});
       }
-      roofMember(roofLeft,roofRight,housePlanRecession,rafterStart,0,assembly.rafters,'roof-ledger','#b98052');
+      for (const {left,right,start,end} of frame.outriggers) {
+        roofMember(left,right,start,end,frame.depth-frame.drop,frame.depth,'roof-outrigger','#b98350');
+      }
+      for (const {x,start,end} of frame.vergeBlocking) {
+        roofMember(x,x+rafterWidth,start,end,frame.depth-frame.drop,frame.depth,'roof-verge-blocking','#d9ab76');
+      }
+      const {top,bottom} = roofLedgerSection(latest);
+      const ledger = z => [[roofLeft,housePlanRecession],[roofRight,housePlanRecession],
+        [roofRight,rafterStart],[roofLeft,rafterStart]].map(([x,y]) => [x,y,R+z]);
+      timberPrism(ledger(top),ledger(bottom),'roof-ledger','#b98052',{});
+    }
+
+    function drawFrontBearingCap() {
+      const [a,b] = frame.frontBearing;
+      const end = x => [[x,a,H],[x,b,H],[x,b,wallTop(b)],[x,a,wallTop(a)]];
+      timberPrism(end(0),end(W),'roof-front-bearing','#b98052',{});
     }
 
     function drawRoofAssembly() {
@@ -1183,10 +1217,10 @@ export function initDesigner() {
         panel([wing,top-4],[wing+15,tiles ? tileRise+2 : 8],vergeMetal,'roof-verge-flashing');
       }
       drawStandingFlashing();
-      for (const x of rafterStarts(roofWidth,doorSideOverhang,rafterWidth,rafterSpacing)) {
+      for (const {x,height} of frame.rafters) {
         face([
           roofAt(x,eave,-roofDepth+10),roofAt(x+rafterWidth,eave,-roofDepth+10),
-          roofAt(x+rafterWidth,eave,assembly.rafters-roofDepth-10),roofAt(x,eave,assembly.rafters-roofDepth-10)
+          roofAt(x+rafterWidth,eave,height-roofDepth-10),roofAt(x,eave,height-roofDepth-10)
         ],'#c18a5f',{class:'face roof-rafter-tail'});
       }
     }
@@ -1370,7 +1404,7 @@ export function initDesigner() {
         const [depth] = bands[key];
         const at = (u,z) => section(u,depth,z);
         if (key === 'studs') {
-          drawWallFrame((u,d,z) => section(u,depth+d,z),0,isSide ? length-T : length,top,op,name !== 'door');
+          drawWallFrame((u,d,z) => section(u,depth+d,z),0,isSide ? sideFrameEnd(latest) : length,top,op,name !== 'door');
           continue;
         }
         const end = isSide ? length-depth : length;
@@ -1409,7 +1443,7 @@ export function initDesigner() {
         }
       }
       if (!visible('studs') && visible('cavity')) {
-        drawWallFrame((u,d,z) => section(u,bands.studs[0]+d,z),0,isSide ? length-T : length,top,op,name !== 'door');
+        drawWallFrame((u,d,z) => section(u,bands.studs[0]+d,z),0,isSide ? sideFrameEnd(latest) : length,top,op,name !== 'door');
       }
       const at = (u,z) => section(u,0,z);
       const openingWall = {start:isSide ? housePlanRecession : 0,end:length,top};
@@ -1436,10 +1470,10 @@ export function initDesigner() {
 
     function planWall(at, end, opening, keyForTrim) {
       const isDoor = keyForTrim === 'door';
-      const spans = [[0,opening.start],[opening.end,end]];
-      const posts = wallPosts(0,end,opening);
+      const framingEnd = keyForTrim === 'front' ? end : sideFrameEnd(latest);
+      const posts = wallPosts(0,framingEnd,opening);
       function part(key,a,b,d,e) {
-        for (const [start,finish] of spans) {
+        for (const [start,finish] of [[0,opening.start],[opening.end,key === 'studs' ? framingEnd : end]]) {
           const lo = Math.max(a,start), hi = Math.min(b,finish);
           if (hi > lo) face([at(lo,d),at(hi,d),at(hi,e),at(lo,e)],wallColour[key],
             {class:'cladding-facet wall-plan','data-layer':key});
@@ -1613,7 +1647,10 @@ export function initDesigner() {
       planWall((u,d) => ground(W-d,u),L-T,windows.right,'right');
       planWall((u,d) => ground(u,L-d),W,windows.front,'front');
       drawEntryStep();
-      if (roofFraming && !roofTiles) drawRafters();
+      if (roofFraming && !roofTiles) {
+        drawFrontBearingCap();
+        drawRafters();
+      }
       shapes.push(['door-leaf', []]);
       if (planA < planB && !entryVisible) note(ground((planA+planB)/2,(houseFace-T)/2),'Existing house',-7);
     } else {
@@ -1670,6 +1707,7 @@ export function initDesigner() {
         drawRoofEdgeDetails();
       }
       const coveringEnd = shapes.length;
+      if (roofFraming || visible('studs')) drawFrontBearingCap();
       drawRoofAssembly();
       orderScene(coveringEnd);
       if (!iso || aboveRoofPlane) shapes.splice(coveringStart,0,...shapes.splice(coveringEnd));
@@ -1830,13 +1868,13 @@ export function initDesigner() {
           ];
         }
         case 'rafters': {
-          const c = roofLeft+rafterWidth/2, z = E+assembly.rafters;
+          const [a,b] = frame.rafters.filter(({kind}) => kind !== 'fly-rafter');
+          const c = a.x+rafterWidth/2, d = b.x+rafterWidth/2, z = E+assembly.rafters;
           const visible = roofFraming&&(onFacade||plan);
           const perpendicular = rafterDepth/Math.hypot(1,slope);
           const startY = (housePlanRecession+L+F)/2, startZ = wallTop(startY);
           return [
-            m('rafterSpacing','Rafter centres',[c,L+F,z],[c+rafterSpacing,L+F,z],
-              visible&&roofLeft+rafterSpacing+rafterWidth<=roofRight-rafterWidth),
+            m('rafterSpacing','Main rafter centres',[c,L+F,z],[d,L+F,z],visible,d-c),
             m('rafterWidth','Rafter width',[roofLeft,L+F,z],[roofLeft+rafterWidth,L+F,z],visible),
             m('rafterDepth','Rafter depth',[roofLeft,startY,startZ],
               [roofLeft,startY+slope*perpendicular,startZ+perpendicular],roofFraming&&(left||right),rafterDepth)
@@ -2102,7 +2140,7 @@ export function initDesigner() {
     groundButton.textContent = groundHidden ? 'Show ground' : 'Hide ground';
     const framingNotes = [];
     if (visible('studs') && !visible('cover')) framingNotes.push(`Studs: ${fmt(studWidth)} × ${mm(studDepth)} at ${mm(studSpacing)} centres.`);
-    if (roofFraming && !roofTiles) framingNotes.push(`Rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at ${mm(rafterSpacing)} centres.`);
+    if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at up to ${mm(rafterSpacing)} centres.`);
     $('framing-summary').hidden = !framingNotes.length;
     $('framing-summary').textContent = [...framingNotes,'Framing is schematic; member sizes and spans are not structurally verified.'].join(' ');
     if (persist && persistenceEnabled && settingsValid) persistSettings();

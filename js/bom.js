@@ -1,6 +1,6 @@
 import { deromeCatalogue } from './derome.js';
-import { clippedHeight, rafterStarts, wallCourses, wallMembers } from './framing.js';
-import { roofLedgerDepth, roofRearOffset, roofRun } from './roofing.js';
+import { clippedHeight, sideFrameEnd, wallCourses, wallMembers } from './framing.js';
+import { outriggerWidth, roofFrame, roofRearOffset } from './roofing.js';
 
 const kerf = 3;
 const roles = {
@@ -8,9 +8,9 @@ const roles = {
 };
 
 function takeoff(model) {
-  const {width, length, wallThickness, studWidth, studDepth, studSpacing, frontWallHeight, rear, slope,
-    windows, offset, doorWidth, doorHeight, rafterWidth, rafterDepth, rafterSpacing,
-    roofWidth, doorSideOverhang, slabThickness, slabDepth = 0, claddingSpacing, baseBoardWidth, coverBoardWidth} = model;
+  const {width, length, studWidth, studDepth, studSpacing, frontWallHeight, rear, slope,
+    windows, offset, doorWidth, doorHeight, rafterWidth, rafterDepth,
+    slabThickness, slabDepth = 0, claddingSpacing, baseBoardWidth, coverBoardWidth} = model;
   const factor = Math.hypot(1,slope);
   const groups = new Map();
   function add(role, family, width, depth, length) {
@@ -23,9 +23,9 @@ function takeoff(model) {
   const door = {start:start+offset,end:start+offset+doorWidth,bottom:0,top:doorHeight};
   const sideTop = u => rear+slope*(start-u);
   const walls = [
-    {key:'door', end:length-wallThickness, face:length, top:sideTop, op:door},
+    {key:'door', end:sideFrameEnd(model), face:length, top:sideTop, op:door},
     {key:'front', end:width, face:width, top:() => frontWallHeight, op:windows.front},
-    {key:'right', end:length-wallThickness, face:length, top:sideTop, op:windows.right}
+    {key:'right', end:sideFrameEnd(model), face:length, top:sideTop, op:windows.right}
   ];
   for (const {key,end,face,top,op} of walls) {
     for (const {a,b,low,high,kind} of wallMembers(0,end,top,op,studWidth,studSpacing,key !== 'door')) {
@@ -72,8 +72,19 @@ function takeoff(model) {
       add('Opening trim','panel',trimWidth,22,span);
     }
   }
-  for (const _ of rafterStarts(roofWidth,doorSideOverhang,rafterWidth,rafterSpacing)) {
-    add('Rafters','frame',rafterWidth,rafterDepth,(roofRun(model)-roofLedgerDepth)*factor);
+  const roof = roofFrame(model);
+  for (const {kind} of roof.rafters) {
+    const role = kind === 'rafter' ? 'Rafters' : kind === 'bearing-rafter' ? 'Side bearing rafters' : 'Fly rafters';
+    add(role,'frame',rafterWidth,rafterDepth,(roof.end-roof.start)*factor);
+  }
+  const ripStock = (width,depth) => Math.min(...deromeCatalogue
+    .filter(item => item.family === 'frame' && item.width === width && item.depth >= depth)
+    .map(item => item.depth));
+  for (const {left,right} of roof.outriggers) {
+    add('Verge outriggers','frame',outriggerWidth,ripStock(outriggerWidth,roof.drop+slope*outriggerWidth),right-left);
+  }
+  for (const {start,end} of roof.vergeBlocking) {
+    add('Verge infill blocking','frame',rafterWidth,ripStock(rafterWidth,roof.drop/factor),(end-start)*factor);
   }
   return [...groups.values()];
 }

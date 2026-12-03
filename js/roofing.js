@@ -1,4 +1,5 @@
-import { rafterStarts } from './framing.js';
+import { sideFrameEnd, wallCore } from './framing.js';
+import { deromeCatalogue } from './derome.js';
 
 export const roofMaterials = {
   tiles: {
@@ -18,6 +19,64 @@ export const tileSystems = {
 
 export const bargeboard = { thickness:22, lower:145, upper:120, overlap:45 };
 export const roofLedgerDepth = 45;
+export const outriggerWidth = 45;
+
+export function roofFrame(model) {
+  const {width,length,roofWidth,doorSideOverhang,rafterWidth:w,rafterSpacing:spacing,rafterDepth,slope} = model;
+  const [outside,inside] = wallCore(model);
+  const leftEdge = -doorSideOverhang, rightEdge = leftEdge+roofWidth;
+  const vertical = Math.hypot(1,slope), depth = rafterDepth*vertical;
+  const drop = Math.min(45,rafterDepth/2)*vertical;
+  const rear = roofRearOffset(model);
+  const start = rear+roofLedgerDepth, end = rear+roofRun(model);
+  const frontBearing = [sideFrameEnd(model),length-outside];
+  // Keep the edge member directly supported where it can share the side-wall bearing line.
+  const wallRafter = edge => edge+w/2 >= outside ? edge : Math.max(edge+w,(outside+inside-w)/2);
+  const leftWall = wallRafter(leftEdge), rightWallLocal = wallRafter(width-rightEdge);
+  const rightWall = width-rightWallLocal-w;
+  const leftFly = leftWall !== leftEdge, rightFly = rightWallLocal !== width-rightEdge;
+  const left = leftWall, right = rightWall;
+  const bays = Math.max(leftFly || rightFly ? 2 : 1,Math.ceil((right-left)/spacing));
+  const rafters = [ ...(leftFly ? [{x:leftEdge,kind:'fly-rafter',height:depth}] : []),
+    ...Array.from({length:bays+1},(_,i) => {
+      const dropped = (i === 0 && leftFly) || (i === bays && rightFly);
+      return {x:left+(right-left)*i/bays,kind:dropped ? 'bearing-rafter' : 'rafter',height:dropped ? depth-drop : depth};
+    }),
+    ...(rightFly ? [{x:rightEdge-w,kind:'fly-rafter',height:depth}] : []) ];
+
+  const outriggers = [], vergeBlocking = [];
+  const rows = Math.max(2,Math.ceil((length-start)/600));
+  const rowStarts = [start,...Array.from({length:rows},(_,i) =>
+    start+(i+.5)*(length-start)/rows-outriggerWidth/2),end-outriggerWidth];
+  for (const [fly,a,b,wall,edge] of [
+    [leftFly,leftEdge+w,left+(right-left)/bays,leftWall,leftEdge],
+    [rightFly,right-(right-left)/bays+w,rightEdge-w,rightWall,rightEdge-w]
+  ]) {
+    if (!fly) continue;
+    for (const y of rowStarts) outriggers.push({left:a,right:b,start:y,end:y+outriggerWidth});
+    const vergeBays = Math.ceil(Math.abs(wall-edge)/spacing);
+    for (let i=1;i<=vergeBays;i++) {
+      const x = edge+(wall-edge)*i/vergeBays;
+      let y = start;
+      for (const stop of rowStarts) {
+        if (stop > y) vergeBlocking.push({x,start:y,end:stop});
+        y = stop+outriggerWidth;
+      }
+    }
+  }
+  return {rafters,outriggers,vergeBlocking,depth,drop,start,end,frontBearing};
+}
+
+const ledgerHeights = deromeCatalogue.filter(item => item.family === 'frame' && item.width === roofLedgerDepth)
+  .map(item => item.depth).sort((a,b) => a-b);
+
+export function roofLedgerSection({slope,rafterDepth}) {
+  const endHeight = rafterDepth*Math.hypot(1,slope);
+  const height = ledgerHeights.find(size => size >= endHeight-1e-8) ?? ledgerHeights.at(-1);
+  // Align the top at the rafter joint so the ledger stays below the sloping deck.
+  const top = endHeight-slope*roofLedgerDepth;
+  return {height,top,bottom:top-height,overshoot:Math.max(0,endHeight-height)};
+}
 export const fascia = { thickness:22, depth:195 };
 
 // Coordinates relative to the front rafter end and the covering plane at the eave.
@@ -136,7 +195,10 @@ export function buildRoofSchedule(model) {
     { id: 'roof-deck', role: 'Solid roof deck / sheathing', quantity: area * 1.05, unit: 'm²', basis: 'Net roof area plus 5\u00a0% cuts' },
     { id: `underlayment-${roofMaterial}-${lowPitchMetal ? 'low-pitch-sealed' : sealedTiles ? 'sealed' : 'standard'}`,
       role: underlayment, quantity: area * 1.1, unit: 'm²', basis: 'Continuous secondary water barrier' },
-    { id: 'roof-ledger', role: 'Wall ledger (bärlina)', quantity: edgeLength, unit: 'm', basis: 'Model span; section, backing and fixings by structural design' },
+    { id: 'roof-ledger', role: 'Wall ledger (bärlina)', quantity: edgeLength, unit: 'm',
+      basis: `${roofLedgerDepth} × ${roofLedgerSection(model).height} mm shown; verify section, backing and fixings` },
+    { id: 'front-bearing-cap', role: 'Bevelled front bearing cap', quantity: model.width/1000, unit: 'm',
+      basis: 'Continuous bearing over the front wall framing; specify section and fixings separately' },
     { id: 'roof-fasteners', role: 'Roofing fasteners, closures & seals', quantity: 1, unit: 'allowance', basis: 'System-specific; verify with supplier' },
     { id: 'eave-fascia', role: 'Eave fascia board (takfotsbräda)', quantity: edgeLength, unit: 'm',
       basis: `${fascia.thickness} × ${fascia.depth} mm shown across the front eave; verify sizing and gutter fixings` },
@@ -145,7 +207,7 @@ export function buildRoofSchedule(model) {
     { id: 'bargeboards-120', role: `Upper bargeboards, ${bargeboard.thickness} × ${bargeboard.upper} mm`, quantity: vergeLength, unit: 'm', basis: 'Overlaps the lower board on both verges' },
     ...(roofMaterial === 'tiles' ? [
       { id: 'roof-counter-battens', role: 'Counter-battens (ströläkt)',
-        quantity: rafterStarts(widthWithOverhang,doorSideOverhang,rafterWidth,rafterSpacing).length*slopedRun/1000,
+        quantity: roofFrame(model).rafters.length*slopedRun/1000,
         unit: 'm', basis: 'One downslope run per rafter line' },
       { id: 'roof-tile-battens', role: 'Tile battens (bärläkt)', quantity: Math.ceil(slopedRun/tileLength)*edgeLength,
         unit: 'm', basis: 'Model tile gauge; confirm eave and high-side spacing with the roofing supplier' },

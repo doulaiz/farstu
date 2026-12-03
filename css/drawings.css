@@ -10,6 +10,10 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
 .construction-frame svg .frame-member { fill:#e4bd8d; stroke:#364940; stroke-width:1.2; }
 .construction-frame svg .member-wall-plate { fill:#d8aa75; }
 .construction-frame svg :is(.member-opening-header, .member-roof-ledger) { fill:#c99560; }
+.construction-frame svg :is(.member-side-wall-bearing, .member-front-bearing) { fill:#dde5de; }
+.construction-frame svg .member-outrigger { fill:#c99560; }
+.construction-frame svg .member-verge-blocking { fill:#e9cfad; }
+.construction-frame svg .roof-connection { fill:#fff; stroke:#334b43; stroke-width:1; }
 .construction-frame svg .rough-opening { fill:none; stroke:#55636a; stroke-width:1.2; stroke-dasharray:5 3; }
 .construction-frame svg .wall-datum { stroke:#647078; stroke-width:1; }
 .construction-frame svg .dimension { fill:#25343d; stroke:#25343d; stroke-width:1; }

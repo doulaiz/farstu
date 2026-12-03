@@ -1,8 +1,8 @@
 import { createSheet, decimal, level, mm } from './drawing-svg.js';
 import { permitSettings } from './permit-settings.js';
 import { pierLayout } from './foundation.js';
-import { rafterStarts, wallPosts } from './framing.js';
-import { isLowPitchMetal, roofAssembly, roofEaveProfile, roofLedgerDepth, roofRearOffset, standingFlashing } from './roofing.js';
+import { sideFrameEnd, wallCore, wallPosts } from './framing.js';
+import { isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset, standingFlashing } from './roofing.js';
 
 const existing = 'WALLS_EXISTING', structure = 'STRUCTURE_NEW', hidden = 'HIDDEN_FOUNDATION';
 const centre = 'CENTERLINES', labels = 'ANNOTATIONS';
@@ -129,18 +129,21 @@ export function floorPlan(m, site, date) {
   s.viewport('Planritning', 14, 46, 161, 110, () => {
     v.rect(structure, 0, -l, w, l);
     rear(v, true);
+    const [outer,inner] = wallCore(m);
     const walls = [
-      { start: face, end: l - t, opening: door, outline: (a, b, d, attr) => v.rect(structure, 0, -b, d, b - a, attr) },
-      { start: face, end: l - t, opening: windows.right, outline: (a, b, d, attr) => v.rect(structure, w - d, -b, d, b - a, attr) },
-      { start: 0, end: w, framingStart: t, framingEnd: w - t, opening: windows.front,
-        outline: (a, b, d, attr) => v.rect(structure, a, -l, b - a, d, attr) }
+      { start: face, end: l - t, framingEnd: sideFrameEnd(m), opening: door,
+        outline: (a, b, d, attr, inset = 0) => v.rect(structure, inset, -b, d, b - a, attr) },
+      { start: face, end: l - t, framingEnd: sideFrameEnd(m), opening: windows.right,
+        outline: (a, b, d, attr, inset = 0) => v.rect(structure, w - d - inset, -b, d, b - a, attr) },
+      { start: 0, end: w, framingEnd: w, opening: windows.front,
+        outline: (a, b, d, attr, inset = 0) => v.rect(structure, a, -l+inset, b - a, d, attr) }
     ];
-    for (const { start, end, framingStart = start, framingEnd = end, opening, outline } of walls) {
+    for (const { start, end, framingEnd, opening, outline } of walls) {
       outline(start, opening.start, t, s.hatch);
       outline(opening.end, end, t, s.hatch);
       if (opening !== door) outline(opening.start, opening.end, t * .46, glass);
-      for (const [a, b] of wallPosts(framingStart, framingEnd, opening, m.studWidth, m.studSpacing)) {
-        if (b <= opening.start || a >= opening.end) outline(a, b, m.studDepth, 'fill="#7a807d" stroke-width=".13"');
+      for (const [a, b] of wallPosts(0, framingEnd, opening, m.studWidth, m.studSpacing)) {
+        if (b <= opening.start || a >= opening.end) outline(a, b, inner-outer, 'fill="#7a807d" stroke-width=".13"', outer);
       }
     }
     const rtl = m.doorHanding === 'rtl';
@@ -322,11 +325,12 @@ function sectionDetails(s, m) {
   s.heading(213, 35, 'D1  Upplag mot befintlig vägg  /  1:20');
   const run = 610, fall = m.slope * run, {rafters:depth,underlay,covering} = roofAssembly(m);
   const ledgerFall = m.slope*roofLedgerDepth;
+  const ledger = roofLedgerSection(m);
   s.viewport('D1 / wall connection', 213, 40, 54, 75, () => {
     a.rect(existing, -180, -260, 180, 680, gray);
     a.poly(structure, [[roofLedgerDepth, -ledgerFall], [run, -fall], [run, depth-fall],
       [roofLedgerDepth, depth-ledgerFall]], s.hatch, true);
-    a.poly(structure, [[0, 0], [roofLedgerDepth, -ledgerFall], [roofLedgerDepth, depth-ledgerFall], [0, depth]], gray, true);
+    a.rect(structure, 0, ledger.bottom, roofLedgerDepth, ledger.height, gray);
     a.poly(structure, [[0, depth], [run, depth-fall], [run, underlay-fall], [0, underlay]], gray, true);
     if (covering > underlay) a.line(structure, 0, covering, run, covering-fall);
     const {apronRun} = m.flashing, base = m.flashing.bottom-m.rear;
@@ -339,7 +343,8 @@ function sectionDetails(s, m) {
     'Vattenavledning ut på taktäckning.',
     ...(isLowPitchMetal(m.roofMaterial,m.pitch) ? ['Tät underlagstäckning på råspont.'] : []),
     `Takregel ${mm(m.rafterWidth)} × ${mm(m.rafterDepth)} mm (modell).`,
-    'Bärlina mot vägg. Upplag och infästning projekteras.'
+    `Bärlina ${mm(roofLedgerDepth)} × ${mm(ledger.height)} mm. Upplag och infästning projekteras.`,
+    ...(ledger.overshoot > 1e-8 ? ['Takregel går nedanför största listade bärlina.'] : [])
   ]);
   if (!m.pier.columns.length) {
     s.note(213, 124, [
@@ -390,6 +395,9 @@ export function section(m, site, date) {
       v.rect(structure, front, window.top, m.wallThickness, m.frontWallHeight - window.top, s.hatch);
       v.line(structure, front + m.wallThickness / 2, window.bottom, front + m.wallThickness / 2, window.top);
     } else v.rect(structure, front, 0, m.wallThickness, m.frontWallHeight, s.hatch);
+    const [a,b] = roofFrame(m).frontBearing;
+    v.poly(structure, [[a,m.frontWallHeight],[b,m.frontWallHeight],
+      [b,m.frontWallHeight+m.slope*(m.length-b)],[a,m.frontWallHeight+m.slope*(m.length-a)]], gray, true);
     v.poly(structure, [[m.face, m.rear], [e, m.eave], [e, m.roofFront], [m.face, m.roofTop]], s.hatch, true);
     const {board,gutter,apron,drip} = roofEaveProfile(m);
     const eaveHeight = m.eave+roofAssembly(m).covering;
@@ -412,14 +420,14 @@ export function section(m, site, date) {
     m.pier.columns.length ? `Modell: betongplatta ${mm(m.slabThickness)} mm; plintbotten ${level(m.pierBottom)}.`
       : `Modell: betongplatta ${mm(m.slabThickness)} mm; inga plintar. Grundläggning projekteras.`,
     `Tjälfritt djup (underlag): ${mm(site.frost)} mm under ny mark, nivå ${level(m.frostLevel)}.`,
-    `Takreglar ${rafterStarts(m.roofWidth, m.doorSideOverhang, m.rafterWidth, m.rafterSpacing).length} st. · ${mm(m.rafterWidth)} × ${mm(m.rafterDepth)} · nominellt c/c ${mm(m.rafterSpacing)} mm.`,
+    'Takreglar: fasat upplag på framvägg. Takutsprång: konsolreglar vid gavlarna enligt stomplan.',
     'Takfot: takfotsbräda vid regeländarna, fotplåt ned i utvändig hängränna.'
   ], 2.65);
   sectionDetails(s, m);
   if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, 'KONTROLLERAS: PLINTBOTTEN ÖVER ANTAGET TJÄLDJUP');
   s.cloud(213, 215, 189, `OBS: VERIFIERA DIMENSIONERING / SNÖZON ${decimal(site.snow)} kN/m²`);
   s.pending([
-    'Dimensionera avväxlingar, upplag, stabilisering och infästningar för platsens snö- och vindlaster.',
+    'Dimensionera konsolreglar, avväxlingar, upplag, vindförankring och syllinfästning för platsens laster.',
     'Projektera fuktskydd vid tak, fönster, dörr och syll samt grundläggning, frostskydd och eventuellt räcke.',
     'Verifiera tillämpliga regler: bl.a. BFS 2024:6 och BFS 2024:8, eller äldre regler där övergången medger det.'
   ]);

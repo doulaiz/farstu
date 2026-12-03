@@ -4,13 +4,13 @@ export function wallPosts(start, end, op, studWidth, studSpacing) {
     if (b > a && !posts.some(([l,r]) => a < r && b > l)) posts.push([a,b]);
   }
   const atCentre = centre => add(centre-studWidth/2,centre+studWidth/2);
-  atCentre(start);
-  atCentre(start+studWidth);
-  atCentre(end-studWidth);
-  atCentre(end);
+  add(start,start+studWidth);
+  add(end-studWidth,end);
   atCentre(op.start-studWidth/2);
   atCentre(op.end+studWidth/2);
-  for (let centre = start+studSpacing; centre <= end; centre += studSpacing) {
+  add(start+studWidth,start+2*studWidth);
+  add(end-2*studWidth,end-studWidth);
+  for (let centre = start+studSpacing; centre+studWidth/2 <= end; centre += studSpacing) {
     atCentre(centre);
   }
   return posts.sort(([a],[b]) => a-b);
@@ -71,12 +71,12 @@ export function openingFrameIssues(start, end, top, op, studWidth, studSpacing) 
 
 export const clippedHeight = (top, fn, u) => Math.max(0,Math.min(top(u),fn(u)));
 
-export function rafterStarts(roofWidth, overhang, rafterWidth, spacing) {
-  const rightEdge = roofWidth-overhang-rafterWidth;
-  const starts = [-overhang];
-  for (let x = -overhang+spacing; x+rafterWidth <= rightEdge; x += spacing) starts.push(x);
-  return [...starts,rightEdge];
+export function wallCore({wallThickness,studDepth}) {
+  const outer = (wallThickness-studDepth)*.6;
+  return [outer,outer+studDepth];
 }
+
+export const sideFrameEnd = model => model.length-wallCore(model)[1];
 
 export function wallCourses(key, end, claddingSpacing, baseBoardWidth, coverBoardWidth) {
   const [width,phase,pitch] = key === 'cover' ? [coverBoardWidth,0,claddingSpacing] :
