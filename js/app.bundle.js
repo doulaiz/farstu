@@ -340,6 +340,9 @@
     const gypsum = chipboard + porchChipboardDepth;
     return { vapour: [coreEnd, chipboard], chipboard: [chipboard, gypsum], gypsum: [gypsum, gypsum + porchDrywallDepth] };
   }
+  var houseBoardThickness = 22;
+  var houseFacadeOffset = ({ houseBaseHeight, houseBaseRecession }) => houseBaseHeight > 0 ? houseBaseRecession : 0;
+  var sideFrameStart = (model) => Math.max(0, houseFacadeOffset(model) - houseBoardThickness);
   var sideFrameEnd = (model) => model.length - wallCore(model)[1];
   var recommendedCladdingOverlap = 20;
   function claddingLayout(width, baseWidth, coverWidth) {
@@ -399,7 +402,7 @@
     const leftEdge = -doorSideOverhang, rightEdge = leftEdge + roofWidth;
     const vertical = Math.hypot(1, slope), depth = rafterDepth * vertical;
     const drop = Math.min(45, rafterDepth / 2) * vertical;
-    const rear = roofRearOffset(model);
+    const rear = houseFacadeOffset(model);
     const run = roofRun(model), start = rear + roofLedgerDepth, end = rear + run;
     const frontBearing = [sideFrameEnd(model), length - outside];
     const wallRafter = (edge) => edge + w / 2 >= outside ? edge : Math.max(edge + w, (outside + inside - w) / 2);
@@ -498,11 +501,8 @@
     const baffle = rafters - Math.min(45, rafterDepth / 2) * vertical;
     return { vertical, rafters, deck, underlay, counterBattens, covering, baffle };
   }
-  function roofRearOffset({ houseBaseHeight, houseBaseRecession }) {
-    return houseBaseHeight > 0 ? houseBaseRecession : 0;
-  }
   function roofRun(model) {
-    return model.length + model.frontOverhang - roofRearOffset(model);
+    return model.length + model.frontOverhang - houseFacadeOffset(model);
   }
   function standingFlashing(model) {
     const { roofWidth, doorSideOverhang, rear, roofMaterial, tileRise, flashingHeight } = model;
@@ -972,7 +972,7 @@
       if (length2 <= 0) return;
       cuts.push({ role, family, width: width2, depth, length: Math.ceil(length2 - 1e-8) });
     }
-    const start = roofRearOffset(model);
+    const start = houseFacadeOffset(model);
     const door = { start: start + offset, end: start + offset + doorWidth, bottom: 0, top: doorHeight };
     const sideTop = (u) => rear + slope * (start - u);
     const walls = [
@@ -981,7 +981,8 @@
       { key: "right", end: sideFrameEnd(model), face: length, top: sideTop, op: windows.right }
     ];
     for (const { key, end, face, top, op } of walls) {
-      for (const { a, b, low, high, kind } of wallMembers(0, end, top, op, studWidth, studSpacing, key !== "door")) {
+      const framingStart = key === "front" ? 0 : sideFrameStart(model);
+      for (const { a, b, low, high, kind } of wallMembers(framingStart, end, top, op, studWidth, studSpacing, key !== "door")) {
         const height = (u) => clippedHeight(top, high, u) - clippedHeight(top, low, u);
         if (Math.max(height(a), height(b)) <= 0) continue;
         const cut = kind === "stud" ? Math.max(height(a), height(b)) : high(a) === top(a) && high(b) === top(b) && kind === "wall-plate" ? Math.hypot(b - a, top(b) - top(a)) : b - a;
@@ -1789,7 +1790,7 @@ ${navigationTargets.join("\n")}
     v.line(centre, x, y - r, x, y + r);
   };
   function drawingModel(m, site) {
-    const face = roofRearOffset(m), flashing = standingFlashing(m);
+    const face = houseFacadeOffset(m), flashing = standingFlashing(m);
     const door = { start: face + m.offset, end: face + m.offset + m.doorWidth, bottom: 0, top: m.doorHeight };
     const entry = m.houseEntryOffset - m.slabOriginOffset;
     const groundLevel = -m.slabThickness + (m.slabDepth ?? 0);
@@ -1899,16 +1900,17 @@ ${navigationTargets.join("\n")}
       v.rect(structure, 0, -l, w, l);
       rear(v, true);
       const [outer, inner] = wallCore(m);
+      const sideStart = sideFrameStart(m);
       const walls = [
         {
-          start: face,
+          start: sideStart,
           end: l - t,
           framingEnd: sideFrameEnd(m),
           opening: door,
           outline: (a, b, d, attr, inset = 0) => v.rect(structure, inset, -b, d, b - a, attr)
         },
         {
-          start: face,
+          start: sideStart,
           end: l - t,
           framingEnd: sideFrameEnd(m),
           opening: windows.right,
@@ -1926,7 +1928,7 @@ ${navigationTargets.join("\n")}
         outline(start, opening.start, t, s.hatch);
         outline(opening.end, end, t, s.hatch);
         if (opening !== door) outline(opening.start, opening.end, t * 0.46, glass);
-        for (const [a, b] of wallPosts(0, framingEnd, opening, m.studWidth, m.studSpacing)) {
+        for (const [a, b] of wallPosts(start, framingEnd, opening, m.studWidth, m.studSpacing)) {
           if (b <= opening.start || a >= opening.end) outline(a, b, inner - outer, 'fill="#7a807d" stroke-width=".13"', outer);
         }
       }
@@ -2612,15 +2614,17 @@ ${navigationTargets.join("\n")}
     };
   }
   function wallDefinitions(model) {
-    const face = roofRearOffset(model);
-    const sideTop = (u) => model.rear - model.slope * (u - face);
+    const face = houseFacadeOffset(model);
+    const start = sideFrameStart(model);
+    const sideTop = (u) => model.rear - model.slope * (u + start - face);
     const door = {
-      start: face + model.offset,
-      end: face + model.offset + model.doorWidth,
+      start: face + model.offset - start,
+      end: face + model.offset + model.doorWidth - start,
       bottom: 0,
       top: model.doorHeight
     };
-    const sideEnd = sideFrameEnd(model);
+    const sideLength = sideFrameEnd(model) - start;
+    const rightWindow = model.windows.right;
     return [
       {
         id: "front",
@@ -2634,7 +2638,7 @@ ${navigationTargets.join("\n")}
       {
         id: "left",
         title: "Left wall \xB7 door side",
-        length: sideEnd,
+        length: sideLength,
         top: sideTop,
         opening: door,
         openingType: "Door",
@@ -2643,9 +2647,9 @@ ${navigationTargets.join("\n")}
       {
         id: "right",
         title: "Right wall \xB7 window side",
-        length: sideEnd,
+        length: sideLength,
         top: sideTop,
-        opening: model.windows.right,
+        opening: { ...rightWindow, start: rightWindow.start - start, end: rightWindow.end - start },
         openingType: "Window",
         window: true
       }
@@ -2780,7 +2784,7 @@ ${navigationTargets.join("\n")}
     const roofRight = roofLeft + roofWidth;
     const frame = roofFrame(model);
     const { run, depth: projectedDepth, rafterLength } = frame;
-    const rear = roofRearOffset(model);
+    const rear = houseFacadeOffset(model);
     const [outside, inside] = wallCore(model);
     const planScale = Math.min(390 / roofWidth, 195 / run);
     const x = (u) => 130 + (u - roofLeft) * planScale;
@@ -3156,7 +3160,6 @@ ${navigationTargets.join("\n")}
 
   // js/designer.js
   var houseTrim = 95;
-  var houseBoardThickness = 22;
   function initDesigner() {
     const $ = (id) => {
       const element = document.getElementById(id);
@@ -3637,7 +3640,7 @@ ${navigationTargets.join("\n")}
           "tileLength"
         );
       }
-      const planRecession = roofRearOffset(v);
+      const planRecession = houseFacadeOffset(v);
       const rear = v.frontWallHeight + slope * (v.length - planRecession);
       const eave = v.frontWallHeight - slope * v.frontOverhang;
       v.wallThickness = porchWallLining(v).gypsum[1];
@@ -3722,7 +3725,14 @@ ${navigationTargets.join("\n")}
         windows[side] = { start, end, bottom, top: bottom + h };
         if (Number.isFinite(v.studSpacing) && Number.isFinite(v.studWidth)) {
           const top2 = isFront ? () => v.frontWallHeight : (u) => rear - slope * (u - planRecession);
-          const issues = openingFrameIssues(0, isFront ? v.width : sideFrameEnd(v), top2, windows[side], v.studWidth, v.studSpacing);
+          const issues = openingFrameIssues(
+            isFront ? 0 : sideFrameStart(v),
+            isFront ? v.width : sideFrameEnd(v),
+            top2,
+            windows[side],
+            v.studWidth,
+            v.studSpacing
+          );
           if (issues.length) {
             const message = `Cannot frame the ${side} window: ${issues.join("; ")}. Adjust the opening or wall dimensions.`;
             supportMessages.add(message);
@@ -3872,7 +3882,14 @@ ${navigationTargets.join("\n")}
           issues.push("sill flashing is clipped at the wall edge");
         }
         if (issues.length) flashingWarnings.push(`${label}: ${issues.join("; ")}`);
-        const frame = openingFrameIssues(0, frameEnd, wall.top, opening, v.studWidth, v.studSpacing);
+        const frame = openingFrameIssues(
+          wall === sideWall ? sideFrameStart(v) : 0,
+          frameEnd,
+          wall.top,
+          opening,
+          v.studWidth,
+          v.studSpacing
+        );
         if (frame.length) frameWarnings.push(`${label}: ${frame.join("; ")}`);
       }
       $("window-flashing-warning").textContent = flashingWarnings.length ? `Warning: ${flashingWarnings.join(". ")}. Adjust the opening, trim or roof; have the full weatherproofing detail designed by a professional.` : "";
@@ -3983,7 +4000,7 @@ ${navigationTargets.join("\n")}
       const roofLeft = -doorSideOverhang, roofRight = roofLeft + roofWidth;
       const groundLevel = -slabThickness + slabDepth;
       const houseWallHeight = houseHeightAboveGround + groundLevel;
-      const housePlanRecession = roofRearOffset(latest);
+      const housePlanRecession = houseFacadeOffset(latest);
       const houseAt = (x, z) => [x, housePlanRecession, z];
       const houseBaseAt = (x, z) => [x, 0, z];
       const assembly = roofAssembly({ rafterDepth, slope, roofMaterial: material });
@@ -4759,7 +4776,7 @@ ${navigationTargets.join("\n")}
         if (front) note(houseAt(houseA, houseWallHeight), "Existing house", -9, "start");
       }
       function drawSideWallBasementJunction(which) {
-        if (!sideElevation || houseBaseRecession <= 0 || houseBaseHeight <= 0 || !visible("cover") && !visible("studs")) return;
+        if (!sideElevation || houseBaseRecession <= 0 || houseBaseHeight <= 0 || !visible("cover")) return;
         const x = which === "left" ? 0 : W;
         const at = (y, z) => [x, y, z];
         const foundationTop = Math.min(0, houseBaseTop);
@@ -4774,16 +4791,12 @@ ${navigationTargets.join("\n")}
         }
         const wallBottom = Math.max(0, slabBase);
         if (houseBaseTop > wallBottom) {
-          face(
-            [
-              at(0, wallBottom),
-              at(housePlanRecession, wallBottom),
-              at(housePlanRecession, houseBaseTop),
-              at(0, houseBaseTop)
-            ],
-            visible("cover") ? wallColour.cover : wallColour.studs,
-            { class: "face side-wall-basement-junction", "data-layer": visible("cover") ? "cover" : "studs" }
-          );
+          face([
+            at(0, wallBottom),
+            at(housePlanRecession, wallBottom),
+            at(housePlanRecession, houseBaseTop),
+            at(0, houseBaseTop)
+          ], wallColour.cover, { class: "face side-wall-basement-junction", "data-layer": "cover" });
         }
         line(
           at(0, foundationBottom),
@@ -4823,6 +4836,8 @@ ${navigationTargets.join("\n")}
       }
       function drawWall(section2, length, top, op, name) {
         const isSide = name !== "front";
+        const framingStart = isSide ? sideFrameStart(latest) : 0;
+        const framingEnd = isSide ? sideFrameEnd(latest) : length;
         const wallStart = shapes.length;
         const boards = cladding[isSide ? "side" : "front"];
         for (const [key] of [...wallLayers].reverse()) {
@@ -4830,7 +4845,7 @@ ${navigationTargets.join("\n")}
           const [depth] = bands[key];
           const at2 = (u, z) => section2(u, depth, z);
           if (key === "studs") {
-            drawWallFrame((u, d, z) => section2(u, depth + d, z), 0, isSide ? sideFrameEnd(latest) : length, top, op, name !== "door");
+            drawWallFrame((u, d, z) => section2(u, depth + d, z), framingStart, framingEnd, top, op, name !== "door");
             continue;
           }
           const cladding2 = key === "cover" || key === "base";
@@ -4862,13 +4877,13 @@ ${navigationTargets.join("\n")}
           }
         }
         if (!visible("studs") && visible("cavity")) {
-          drawWallFrame((u, d, z) => section2(u, bands.studs[0] + d, z), 0, isSide ? sideFrameEnd(latest) : length, top, op, name !== "door");
+          drawWallFrame((u, d, z) => section2(u, bands.studs[0] + d, z), framingStart, framingEnd, top, op, name !== "door");
         }
         if (isSide && stripFacade && baseBoardFace !== 0) {
           const members = shapes.splice(wallStart);
           for (const shape of members) {
             const [tag, points, attrs] = shape;
-            if (points.every((p) => p[1] > Math.max(0, baseBoardFace)) || points.every((p) => p[0] < stripped.start || p[0] > stripped.end) || points.every((p) => p[2] < stripped.bottom)) {
+            if (attrs["data-layer"] === "studs" || attrs["data-layer"] === "cavity" || points.every((p) => p[1] > Math.max(0, baseBoardFace)) || points.every((p) => p[0] < stripped.start || p[0] > stripped.end) || points.every((p) => p[2] < stripped.bottom)) {
               shapes.push(shape);
               continue;
             }
@@ -4918,12 +4933,14 @@ ${navigationTargets.join("\n")}
         const isDoor = keyForTrim === "door";
         const isFront = keyForTrim === "front";
         const boards = cladding[isFront ? "front" : "side"];
+        const framingStart = isFront ? 0 : sideFrameStart(latest);
         const framingEnd = isFront ? end : sideFrameEnd(latest);
-        const posts = wallPosts2(0, framingEnd, opening);
+        const posts = wallPosts2(framingStart, framingEnd, opening);
         function part(key, a, b, d, e) {
-          const finish2 = key === "studs" ? framingEnd : key === "cover" || key === "base" ? isFront ? W : L : end;
+          const coreLayer = key === "studs" || key === "cavity";
+          const finish2 = coreLayer ? framingEnd : key === "cover" || key === "base" ? isFront ? W : L : end;
           const x = isDoor ? (d + e) / 2 : W - (d + e) / 2;
-          const contact = !isFront && stripFacade && x >= stripped.start && x <= stripped.end && (x <= entryLeft || x >= entryRight) ? baseBoardFace : 0;
+          const contact = coreLayer ? framingStart : !isFront && stripFacade && x >= stripped.start && x <= stripped.end && (x <= entryLeft || x >= entryRight) ? baseBoardFace : 0;
           if (a === 0) a = Math.min(0, contact);
           for (const [start2, stop] of [[contact, opening.start], [opening.end, finish2]]) {
             const lo = Math.max(a, start2), hi = Math.min(b, stop);
@@ -4942,12 +4959,12 @@ ${navigationTargets.join("\n")}
           } else if (key === "studs") {
             for (const [a, b] of posts) part(key, a, b, d, e);
           } else if (key === "cavity") {
-            let a = 0;
+            let a = framingStart;
             for (const [b, c] of posts) {
               part(key, a, b, d, e);
               a = c;
             }
-            part(key, a, end, d, e);
+            part(key, a, framingEnd, d, e);
           } else {
             part(key, 0, end, d, e);
           }

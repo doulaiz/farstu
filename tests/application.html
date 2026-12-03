@@ -330,6 +330,13 @@ try {
       'Takeoff must count the three framed walls and include jack bearing in header lengths');
     assert(cuts('Opening trim').length === 3 && !cuts('Service battens').length,
       'Takeoff must retain door trim but not the removed wall service cavity');
+    const recessed = {...model,houseBaseHeight:600,houseBaseRecession:200,rear:model.rear-slope*200};
+    const plateCuts = buildBom(recessed).flatMap(row => row.cuts)
+      .filter(cut => cut.role === 'Wall plates').map(cut => cut.length).sort((a,b) => a-b);
+    const sideSpan = 2200-119-178;
+    const slopedPlate = Math.ceil(sideSpan*Math.hypot(1,slope));
+    assert(plateCuts.join() === [331,572,sideSpan,slopedPlate,slopedPlate,2800,2800].join(),
+      'Takeoff must shorten both sloped plates, the right bottom plate and the door-side rear bottom plate');
     const windowCuts = bom.flatMap(row => row.cuts).filter(cut => cut.role === 'Window trim');
     const capCuts = windowCuts.filter(cut => cut.width === 35);
     assert(capCuts.length === 2 && capCuts.every(cut => cut.depth === 22 && cut.length === 1120),
@@ -759,7 +766,7 @@ try {
         mm(a-prevB,spacing-memberWidth,`${description}, bay ${i} clear gap`);
       });
     };
-    const verifyWall = (svg,name,span,start,openingWidth,bottom,top) => {
+    const verifyWall = (svg,name,frameStart,frameEnd,start,openingWidth,bottom,top) => {
       const stud = value('studWidth'), spacing = value('studSpacing');
       const opening = svg.querySelector('rect.rough-opening');
       const scale = Number(opening.getAttribute('width'))/openingWidth;
@@ -774,7 +781,8 @@ try {
         const actual = shapes.filter(([, ,c,d]) => (c[1]+d[1])/2 < y)
           .filter(([a,b]) => y < (a[1]+b[1])/2)
           .map(([a,b]) => [(a[0]-origin)/scale,(b[0]-origin)/scale]);
-        const members = wallMembers(0,span,() => top+500,{start,end:start+openingWidth,bottom,top},stud,spacing,bottom>0);
+        const members = wallMembers(frameStart,frameEnd,() => top+500,
+          {start,end:start+openingWidth,bottom,top},stud,spacing,bottom>0);
         const expected = members.filter(m => m.kind === 'stud' && m.low(m.a)<z && m.high(m.a)>z)
           .map(m => (m.a+m.b)/2).sort((a,b) => a-b);
         verifyBays(actual,expected,stud,`${name} ${level}`);
@@ -813,12 +821,18 @@ try {
       const coreInset = 24;
       const frameEnd = value('length')-coreInset-value('studDepth');
       const recess = value('houseBaseHeight') ? value('houseBaseRecession') : 0;
+      const frameStart = Math.max(0,recess-22);
       const [front,left,right] = [...field('construction-drawings').querySelectorAll('.construction-wall svg')];
-      verifyWall(front,`${name}, front wall`,value('width'),wallThickness+value('frontLeft'),
+      verifyWall(front,`${name}, front wall`,0,value('width'),wallThickness+value('frontLeft'),
         value('frontWidth'),value('frontBottom'),value('frontBottom')+value('frontHeight'));
-      verifyWall(left,`${name}, door wall`,frameEnd,recess+value('offset'),value('doorWidth'),0,value('doorHeight'));
-      verifyWall(right,`${name}, right wall`,frameEnd,span-value('rightLeft')-value('rightWidth'),
+      verifyWall(left,`${name}, door wall`,frameStart,frameEnd,recess+value('offset'),value('doorWidth'),0,value('doorHeight'));
+      verifyWall(right,`${name}, right wall`,frameStart,frameEnd,span-value('rightLeft')-value('rightWidth'),
         value('rightWidth'),value('rightBottom'),value('rightBottom')+value('rightHeight'));
+      for (const side of [left,right]) {
+        const lengthLabel = side.querySelector('.dimension-label').textContent;
+        assert(Number(lengthLabel.replace(/[^\d]/g,'')) === frameEnd-frameStart,
+          `${name}: side frame dimension must show the built span`);
+      }
 
       const plan = field('construction-drawings').querySelector('.construction-roof svg');
       const width = value('width')+value('doorSideOverhang')+value('rightOverhang'), timber = value('rafterWidth'), spacing = value('rafterSpacing');
@@ -1288,6 +1302,7 @@ try {
     checkSpans([[-1000,400],[2400,3800]],[[0,400],[2400,2800]]);
     edit('houseBaseRecession',270);
     checkSpans([[-1000,400],[2400,3800]],[[0,400],[2400,2800]]);
+    edit('rightLeft',350);
     edit('houseBaseRecession',500);
     edit('footing-layout','3x2');
     field('toggle-ground').click();
@@ -2145,6 +2160,44 @@ try {
         drawing.querySelector(`.cladding-highlight${base}`) && drawing.querySelector(`.cladding-return${base}`) &&
         drawing.querySelector(`.cladding-grain[data-wall="${wall}"][data-layer="cover"]`),
         `${wall}: baseboard stripe remains or other cladding details were removed`);
+    }
+  });
+
+  await check('Both side frames start at the exposed base-board face with a full-width end stud',async () => {
+    await load(true);
+    const value = id => Number(field(id).value);
+    for (const [baseHeight,recession] of [[600,100],[600,160],[600,10],[0,160]]) {
+      edit('houseBaseHeight',baseHeight);
+      edit('houseBaseRecession',recession);
+      const contact = Math.max(0,(baseHeight ? recession : 0)-22);
+      for (let i=0;i<2;i++) {
+        for (const side of ['left','right']) {
+          doc.querySelector(`[data-view="${side}"]`).click();
+          const slab = doc.querySelector('.slab-edge').getBBox();
+          const scale = slab.width/value('length');
+          const members = selector => [...doc.querySelectorAll(`${selector}[data-layer="studs"]`)].map(p => {
+            const {x,width} = p.getBBox();
+            return {start:(side === 'left' ? x-slab.x : slab.x+slab.width-x-width)/scale,width:width/scale};
+          }).sort((a,b) => a.start-b.start);
+          const stud = members('.stud')[0], plates = members('.wall-plate');
+          near(stud.start,contact,`${side} rear stud position`);
+          near(stud.width,value('studWidth'),`${side} full rear stud width`);
+          near(plates[0].start,contact,`${side} rear plate position`);
+          near(Math.max(...plates.map(p => p.start+p.width)),
+            value('length')-24-value('studDepth'),`${side} front plate position`);
+        }
+        doc.querySelector('[data-view="plan"]').click();
+        const slab = doc.querySelector('.slab-plan').getBBox();
+        const scale = slab.width/value('width');
+        const studs = [...doc.querySelectorAll('.wall-plan[data-layer="studs"]')].map(p => p.getBBox())
+          .filter(b => b.y < slab.y+slab.height/2);
+        for (const left of [true,false]) {
+          const stud = studs.filter(b => (b.x < slab.x+slab.width/2) === left).sort((a,b) => a.y-b.y)[0];
+          near((stud.y-slab.y)/scale,contact,'Plan rear stud position');
+          near(stud.height/scale,value('studWidth'),'Plan full rear stud width');
+        }
+        field('toggle-house').click();
+      }
     }
   });
 

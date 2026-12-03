@@ -115,6 +115,9 @@ export function porchWallLining(model) {
   return {vapour:[coreEnd,chipboard], chipboard:[chipboard,gypsum], gypsum:[gypsum,gypsum+porchDrywallDepth]};
 }
 
+export const houseBoardThickness = 22;
+export const houseFacadeOffset = ({houseBaseHeight,houseBaseRecession}) => houseBaseHeight > 0 ? houseBaseRecession : 0;
+export const sideFrameStart = model => Math.max(0,houseFacadeOffset(model)-houseBoardThickness);
 export const sideFrameEnd = model => model.length-wallCore(model)[1];
 
 export const recommendedCladdingOverlap = 20;

@@ -9,7 +9,7 @@ import { preserveZoomStrokes } from './zoom-strokes.js';
 import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
 import { trackTouchGestures } from './touch-gestures.js';
-import { claddingLayout, clippedHeight, counterBattenSpans, openingFrameIssues, porchWallLining, recommendedCladdingOverlap, sideFrameEnd, wallCore, wallMembers, wallPosts as posts } from './framing.js';
+import { claddingLayout, clippedHeight, counterBattenSpans, houseBoardThickness, openingFrameIssues, porchWallLining, recommendedCladdingOverlap, sideFrameEnd, sideFrameStart, wallCore, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowCapOverhang, windowProfile, windowSillFlashing } from './windows.js';
 import { bargeboard, drainage, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { clearLocalConfiguration, downloadSettings, loadSettings, saveSettings } from './storage.js';
@@ -17,7 +17,6 @@ import { createNumberFormat } from './number-format.js';
 import { numericLimitMessage, watchNumericLimits } from './numeric-limits.js';
 
 const houseTrim = 95;
-const houseBoardThickness = 22;
 
 export function initDesigner() {
   const $ = (id) => {
@@ -590,7 +589,8 @@ export function initDesigner() {
       windows[side] = { start, end, bottom, top: bottom + h };
       if (Number.isFinite(v.studSpacing) && Number.isFinite(v.studWidth)) {
         const top = isFront ? () => v.frontWallHeight : u => rear-slope*(u-planRecession);
-        const issues = openingFrameIssues(0,isFront ? v.width : sideFrameEnd(v),top,windows[side],v.studWidth,v.studSpacing);
+        const issues = openingFrameIssues(isFront ? 0 : sideFrameStart(v),
+          isFront ? v.width : sideFrameEnd(v),top,windows[side],v.studWidth,v.studSpacing);
         if (issues.length) {
           const message = `Cannot frame the ${side} window: ${issues.join('; ')}. Adjust the opening or wall dimensions.`;
           supportMessages.add(message);
@@ -728,7 +728,8 @@ export function initDesigner() {
         issues.push('sill flashing is clipped at the wall edge');
       }
       if (issues.length) flashingWarnings.push(`${label}: ${issues.join('; ')}`);
-      const frame = openingFrameIssues(0,frameEnd,wall.top,opening,v.studWidth,v.studSpacing);
+      const frame = openingFrameIssues(wall === sideWall ? sideFrameStart(v) : 0,
+        frameEnd,wall.top,opening,v.studWidth,v.studSpacing);
       if (frame.length) frameWarnings.push(`${label}: ${frame.join('; ')}`);
     }
     $('window-flashing-warning').textContent = flashingWarnings.length
@@ -1481,8 +1482,7 @@ export function initDesigner() {
     }
 
     function drawSideWallBasementJunction(which) {
-      if (!sideElevation || houseBaseRecession <= 0 || houseBaseHeight <= 0 ||
-        (!visible('cover') && !visible('studs'))) return;
+      if (!sideElevation || houseBaseRecession <= 0 || houseBaseHeight <= 0 || !visible('cover')) return;
       const x = which === 'left' ? 0 : W;
       const at = (y,z) => [x,y,z];
       const foundationTop = Math.min(0,houseBaseTop);
@@ -1498,8 +1498,7 @@ export function initDesigner() {
         face([
           at(0,wallBottom),at(housePlanRecession,wallBottom),
           at(housePlanRecession,houseBaseTop),at(0,houseBaseTop)
-        ],visible('cover') ? wallColour.cover : wallColour.studs,
-        {class:'face side-wall-basement-junction','data-layer':visible('cover') ? 'cover' : 'studs'});
+        ],wallColour.cover,{class:'face side-wall-basement-junction','data-layer':'cover'});
       }
       line(at(0,foundationBottom),at(0,houseBaseTop),
         'face',{'data-layer':'cover'});
@@ -1532,6 +1531,8 @@ export function initDesigner() {
 
     function drawWall(section, length, top, op, name) {
       const isSide = name !== 'front';
+      const framingStart = isSide ? sideFrameStart(latest) : 0;
+      const framingEnd = isSide ? sideFrameEnd(latest) : length;
       const wallStart = shapes.length;
       const boards = cladding[isSide ? 'side' : 'front'];
       for (const [key] of [...wallLayers].reverse()) {
@@ -1539,7 +1540,7 @@ export function initDesigner() {
         const [depth] = bands[key];
         const at = (u,z) => section(u,depth,z);
         if (key === 'studs') {
-          drawWallFrame((u,d,z) => section(u,depth+d,z),0,isSide ? sideFrameEnd(latest) : length,top,op,name !== 'door');
+          drawWallFrame((u,d,z) => section(u,depth+d,z),framingStart,framingEnd,top,op,name !== 'door');
           continue;
         }
         const cladding = key === 'cover' || key === 'base';
@@ -1572,13 +1573,14 @@ export function initDesigner() {
         }
       }
       if (!visible('studs') && visible('cavity')) {
-        drawWallFrame((u,d,z) => section(u,bands.studs[0]+d,z),0,isSide ? sideFrameEnd(latest) : length,top,op,name !== 'door');
+        drawWallFrame((u,d,z) => section(u,bands.studs[0]+d,z),framingStart,framingEnd,top,op,name !== 'door');
       }
       if (isSide && stripFacade && baseBoardFace !== 0) {
         const members = shapes.splice(wallStart);
         for (const shape of members) {
           const [tag,points,attrs] = shape;
-          if (points.every(p => p[1] > Math.max(0,baseBoardFace)) ||
+          if (attrs['data-layer'] === 'studs' || attrs['data-layer'] === 'cavity' ||
+              points.every(p => p[1] > Math.max(0,baseBoardFace)) ||
               points.every(p => p[0] < stripped.start || p[0] > stripped.end) ||
               points.every(p => p[2] < stripped.bottom)) {
             shapes.push(shape);
@@ -1620,12 +1622,14 @@ export function initDesigner() {
       const isDoor = keyForTrim === 'door';
       const isFront = keyForTrim === 'front';
       const boards = cladding[isFront ? 'front' : 'side'];
+      const framingStart = isFront ? 0 : sideFrameStart(latest);
       const framingEnd = isFront ? end : sideFrameEnd(latest);
-      const posts = wallPosts(0,framingEnd,opening);
+      const posts = wallPosts(framingStart,framingEnd,opening);
       function part(key,a,b,d,e) {
-        const finish = key === 'studs' ? framingEnd : key === 'cover' || key === 'base' ? (isFront ? W : L) : end;
+        const coreLayer = key === 'studs' || key === 'cavity';
+        const finish = coreLayer ? framingEnd : key === 'cover' || key === 'base' ? (isFront ? W : L) : end;
         const x = isDoor ? (d+e)/2 : W-(d+e)/2;
-        const contact = !isFront && stripFacade && x >= stripped.start && x <= stripped.end &&
+        const contact = coreLayer ? framingStart : !isFront && stripFacade && x >= stripped.start && x <= stripped.end &&
           (x <= entryLeft || x >= entryRight) ? baseBoardFace : 0;
         if (a === 0) a = Math.min(0,contact);
         for (const [start,stop] of [[contact,opening.start],[opening.end,finish]]) {
@@ -1642,12 +1646,12 @@ export function initDesigner() {
         } else if (key === 'studs') {
           for (const [a,b] of posts) part(key,a,b,d,e);
         } else if (key === 'cavity') {
-          let a = 0;
+          let a = framingStart;
           for (const [b,c] of posts) {
             part(key,a,b,d,e);
             a = c;
           }
-          part(key,a,end,d,e);
+          part(key,a,framingEnd,d,e);
         } else {
           part(key,0,end,d,e);
         }

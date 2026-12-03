@@ -1,5 +1,5 @@
 import { deromeCatalogue } from './derome.js';
-import { claddingLayout, clippedHeight, counterBattenSpans, sideFrameEnd, wallMembers } from './framing.js';
+import { claddingLayout, clippedHeight, counterBattenSpans, sideFrameEnd, sideFrameStart, wallMembers } from './framing.js';
 import { bargeboard, fascia, outriggerWidth, roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset } from './roofing.js';
 import { porchWindowTrim } from './windows.js';
 
@@ -42,7 +42,8 @@ function takeoff(model) {
     {key:'right', end:sideFrameEnd(model), face:length, top:sideTop, op:windows.right}
   ];
   for (const {key,end,face,top,op} of walls) {
-    for (const {a,b,low,high,kind} of wallMembers(0,end,top,op,studWidth,studSpacing,key !== 'door')) {
+    const framingStart = key === 'front' ? 0 : sideFrameStart(model);
+    for (const {a,b,low,high,kind} of wallMembers(framingStart,end,top,op,studWidth,studSpacing,key !== 'door')) {
       const height = u => clippedHeight(top,high,u)-clippedHeight(top,low,u);
       if (Math.max(height(a),height(b)) <= 0) continue;
       const cut = kind === 'stud' ? Math.max(height(a),height(b)) :

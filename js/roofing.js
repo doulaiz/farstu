@@ -1,4 +1,4 @@
-import { maxFrameSpacing, sideFrameEnd, wallCore } from './framing.js';
+import { houseFacadeOffset as roofRearOffset, maxFrameSpacing, sideFrameEnd, wallCore } from './framing.js';
 import { deromeCatalogue } from './derome.js';
 
 export const roofMaterials = {
@@ -117,9 +117,7 @@ export function roofAssembly({rafterDepth,slope,roofMaterial}) {
   return {vertical,rafters,deck,underlay,counterBattens,covering,baffle};
 }
 
-export function roofRearOffset({ houseBaseHeight, houseBaseRecession }) {
-  return houseBaseHeight > 0 ? houseBaseRecession : 0;
-}
+export { roofRearOffset };
 
 export function roofRun(model) {
   return model.length+model.frontOverhang-roofRearOffset(model);

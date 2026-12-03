@@ -1,4 +1,4 @@
-import { clippedHeight, sideFrameEnd, wallCore, wallMembers } from './framing.js';
+import { clippedHeight, sideFrameEnd, sideFrameStart, wallCore, wallMembers } from './framing.js';
 import { mm as formatMillimetres } from './drawing-svg.js';
 import { roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset } from './roofing.js';
 
@@ -47,14 +47,16 @@ function centreSpacing(centres, x, baseline, firstY, member) {
 
 function wallDefinitions(model) {
   const face = roofRearOffset(model);
-  const sideTop = u => model.rear - model.slope * (u - face);
+  const start = sideFrameStart(model);
+  const sideTop = u => model.rear - model.slope * (u + start - face);
   const door = {
-    start: face + model.offset,
-    end: face + model.offset + model.doorWidth,
+    start: face + model.offset - start,
+    end: face + model.offset + model.doorWidth - start,
     bottom: 0,
     top: model.doorHeight
   };
-  const sideEnd = sideFrameEnd(model);
+  const sideLength = sideFrameEnd(model) - start;
+  const rightWindow = model.windows.right;
   return [
     {
       id: 'front',
@@ -68,7 +70,7 @@ function wallDefinitions(model) {
     {
       id: 'left',
       title: 'Left wall · door side',
-      length: sideEnd,
+      length: sideLength,
       top: sideTop,
       opening: door,
       openingType: 'Door',
@@ -77,9 +79,9 @@ function wallDefinitions(model) {
     {
       id: 'right',
       title: 'Right wall · window side',
-      length: sideEnd,
+      length: sideLength,
       top: sideTop,
-      opening: model.windows.right,
+      opening: { ...rightWindow, start: rightWindow.start - start, end: rightWindow.end - start },
       openingType: 'Window',
       window: true
     }

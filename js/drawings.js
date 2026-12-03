@@ -1,7 +1,7 @@
 import { createSheet, decimal, level, mm } from './drawing-svg.js';
 import { permitSettings } from './permit-settings.js';
 import { pierLayout } from './foundation.js';
-import { sideFrameEnd, wallCore, wallPosts } from './framing.js';
+import { sideFrameEnd, sideFrameStart, wallCore, wallPosts } from './framing.js';
 import { isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset, standingFlashing } from './roofing.js';
 
 const existing = 'WALLS_EXISTING', structure = 'STRUCTURE_NEW', hidden = 'HIDDEN_FOUNDATION';
@@ -127,10 +127,11 @@ export function floorPlan(m, site, date) {
     v.rect(structure, 0, -l, w, l);
     rear(v, true);
     const [outer,inner] = wallCore(m);
+    const sideStart = sideFrameStart(m);
     const walls = [
-      { start: face, end: l - t, framingEnd: sideFrameEnd(m), opening: door,
+      { start: sideStart, end: l - t, framingEnd: sideFrameEnd(m), opening: door,
         outline: (a, b, d, attr, inset = 0) => v.rect(structure, inset, -b, d, b - a, attr) },
-      { start: face, end: l - t, framingEnd: sideFrameEnd(m), opening: windows.right,
+      { start: sideStart, end: l - t, framingEnd: sideFrameEnd(m), opening: windows.right,
         outline: (a, b, d, attr, inset = 0) => v.rect(structure, w - d - inset, -b, d, b - a, attr) },
       { start: 0, end: w, framingEnd: w, opening: windows.front,
         outline: (a, b, d, attr, inset = 0) => v.rect(structure, a, -l+inset, b - a, d, attr) }
@@ -139,7 +140,7 @@ export function floorPlan(m, site, date) {
       outline(start, opening.start, t, s.hatch);
       outline(opening.end, end, t, s.hatch);
       if (opening !== door) outline(opening.start, opening.end, t * .46, glass);
-      for (const [a, b] of wallPosts(0, framingEnd, opening, m.studWidth, m.studSpacing)) {
+      for (const [a, b] of wallPosts(start, framingEnd, opening, m.studWidth, m.studSpacing)) {
         if (b <= opening.start || a >= opening.end) outline(a, b, inner-outer, 'fill="#7a807d" stroke-width=".13"', outer);
       }
     }
