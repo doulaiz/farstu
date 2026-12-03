@@ -1269,6 +1269,31 @@ try {
     }
   });
 
+  await check('Hide house removes the existing building in every view without hiding the porch',async () => {
+    await load(true);
+    const house = '.house-facade,.house-concrete-base,.house-entry-floor,.house-entry-stair,.house-plan,.house-cladding-plan,[data-window="houseLeft"]';
+    const modes = ['3d','plan','front','left','right'];
+    const select = mode => doc.querySelector(`[data-view="${mode}"]`).click();
+    assert(field('toggle-door').nextElementSibling === field('toggle-house') &&
+      field('toggle-house').textContent === 'Hide house','House toggle is not beside the door');
+    field('toggle-house').click();
+    for (const mode of modes) {
+      select(mode);
+      const svg = field('drawing');
+      assert(!svg.querySelector(house) && !svg.textContent.includes('Existing house') &&
+        svg.querySelector('.slab-plan,.slab-edge') && field('toggle-house').textContent === 'Show house',
+        `House not isolated from porch in ${mode}`);
+    }
+    await load();
+    assert(field('toggle-house').textContent === 'Show house' && !field('drawing').querySelector(house),
+      'Hidden house setting did not persist');
+    field('toggle-house').click();
+    for (const mode of modes) {
+      select(mode);
+      assert(field('drawing').querySelector(house),`House did not return in ${mode}`);
+    }
+  });
+
   await check('Grouped wall and roof layers can be isolated and restored',async () => {
     await load(true);
     const wall = key => doc.querySelector(`[data-wall-layer="${key}"]`);

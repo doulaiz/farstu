@@ -2886,6 +2886,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     let latest;
     let view = "3d";
     let groundHidden = false;
+    const houseButton = $("toggle-house");
+    let houseHidden = false;
     let persistenceEnabled = true;
     let settingsValid = false;
     let onlyWindowSupportErrors = false;
@@ -3135,7 +3137,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (typeof saved2.layers[key] !== "boolean") return false;
       }
       if (saved2.roofDisplay === "custom" && !Object.keys(roofInputs).every((key) => typeof saved2.roofLayers?.[key] === "boolean")) return false;
-      if (!hasOption(footingLayout, saved2.footingLayout) || !(saved2.roofDisplay === "custom" || roofPresets.some((b) => b.dataset.roofPreset === saved2.roofDisplay)) || !hasOption(roofMaterial, savedRoofMaterial) || !hasOption(roofFinish, savedRoofFinish) || !hasOption(doorHanding, saved2.doorHanding) || !["3d", "front", "left", "right", "plan"].includes(saved2.view) || typeof saved2.groundHidden !== "boolean") return false;
+      if (!hasOption(footingLayout, saved2.footingLayout) || !(saved2.roofDisplay === "custom" || roofPresets.some((b) => b.dataset.roofPreset === saved2.roofDisplay)) || !hasOption(roofMaterial, savedRoofMaterial) || !hasOption(roofFinish, savedRoofFinish) || !hasOption(doorHanding, saved2.doorHanding) || !["3d", "front", "left", "right", "plan"].includes(saved2.view) || typeof saved2.groundHidden !== "boolean" || saved2.houseHidden !== void 0 && typeof saved2.houseHidden !== "boolean") return false;
       if (saved2.windowMuntins !== void 0 && !Object.entries(windowMuntins).every(([key, input]) => hasOption(input, saved2.windowMuntins?.[key]))) return false;
       if (saved2.doorWindow !== void 0 && !hasOption(doorWindow, saved2.doorWindow)) return false;
       for (const [key, input] of Object.entries(fields)) {
@@ -3163,6 +3165,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (saved2.doorWindow !== void 0) doorWindow.value = saved2.doorWindow;
       view = saved2.view;
       groundHidden = saved2.groundHidden;
+      houseHidden = saved2.houseHidden ?? false;
       return true;
     }
     function settingsSnapshot() {
@@ -3182,7 +3185,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         doorHanding: doorHanding.value,
         doorWindow: doorWindow.value,
         view,
-        groundHidden
+        groundHidden,
+        houseHidden
       };
     }
     function persistSettings() {
@@ -4707,8 +4711,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           { class: "face hedge-plan" }
         );
         const houseFace = housePlanRecession;
-        const entryVisible = entryRight > planA && entryLeft < planB && planA < planB;
-        const wallSpans = entryVisible ? [[planA, Math.min(planB, entryLeft)], [Math.max(planA, entryRight), planB]] : [[planA, planB]];
+        const entryVisible = !houseHidden && entryRight > planA && entryLeft < planB && planA < planB;
+        const wallSpans = houseHidden ? [] : entryVisible ? [[planA, Math.min(planB, entryLeft)], [Math.max(planA, entryRight), planB]] : [[planA, planB]];
         face(slab, "#f8f6e8", { class: "slab-plan" });
         for (const [a, b] of [[ground(0, 0), ground(0, L)], [ground(0, L), ground(W, L)], [ground(W, L), ground(W, 0)]]) {
           line(a, b, "slab-plan-edge");
@@ -4760,10 +4764,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           drawRafters();
         }
         shapes.push(["door-leaf", []]);
-        if (planA < planB && !entryVisible) note(ground((planA + planB) / 2, (houseFace - T) / 2), "Existing house", -7);
+        if (!houseHidden && planA < planB && !entryVisible) note(ground((planA + planB) / 2, (houseFace - T) / 2), "Existing house", -7);
       } else {
-        if (iso) drawHouseEntry();
-        if (iso && !behindHouse || front) drawHouseFacade();
+        if (!houseHidden) {
+          if (iso) drawHouseEntry();
+          if (iso && !behindHouse || front) drawHouseFacade();
+        }
         if (groundHidden && !underground) drawPiers();
         if (iso) {
           if (!underground) face(slab, "#cbd0cc", { class: "face slab-top" });
@@ -4779,7 +4785,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           }
         }
         if (iso || !front) {
-          if (!iso) {
+          if (!iso && !houseHidden) {
             if (houseBaseHeight > 0) {
               line(
                 [0, 0, groundLevel],
@@ -4890,6 +4896,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         node("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], ...attrs }, void 0, parent);
       }
       function measurementSpecs(section2) {
+        if (houseHidden && section2?.startsWith("house")) return [];
         const m = (key, label, a, b, visible2 = true, value = latest[key], gap = [0, -12]) => ({ key, label, a, b, visible: visible2, value, gap, vertical: a[2] !== b[2] && a[0] === b[0] && a[1] === b[1] });
         const left = view === "left", right = view === "right";
         const onFacade = iso || front;
@@ -5431,6 +5438,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       paintMeasurements = drawMeasurements;
       paintMeasurements();
       groundButton.textContent = groundHidden ? "Show ground" : "Hide ground";
+      houseButton.textContent = houseHidden ? "Show house" : "Hide house";
       const framingNotes = [];
       if (visible("studs") && !visible("cover")) framingNotes.push(`Studs: ${fmt(studWidth)} \xD7 ${mm3(studDepth)} at ${mm3(studSpacing)} centres.`);
       if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} \xD7 ${mm3(rafterDepth)} at ${mm3(frame.mainSpacing)} centres (${mm3(rafterSpacing)} maximum).`);
@@ -5488,6 +5496,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       roofMaterial.value = [...roofMaterial.options].find((option) => option.defaultSelected).value;
       roofFinish.value = [...roofFinish.options].find((option) => option.defaultSelected).value;
       groundHidden = false;
+      houseHidden = false;
       if (resetView) {
         cancelAnimationFrame(cameraAnimation);
         pointer = void 0;
@@ -5706,6 +5715,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     groundButton.addEventListener("click", () => {
       persistenceEnabled = true;
       groundHidden = !groundHidden;
+      render();
+    });
+    houseButton.addEventListener("click", () => {
+      persistenceEnabled = true;
+      houseHidden = !houseHidden;
       render();
     });
     doorButton.addEventListener("click", () => setDoor(!doorOpen));

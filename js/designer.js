@@ -59,6 +59,8 @@ export function initDesigner() {
   let latest;
   let view = '3d';
   let groundHidden = false;
+  const houseButton = $('toggle-house');
+  let houseHidden = false;
   let persistenceEnabled = true;
   let settingsValid = false;
   let onlyWindowSupportErrors = false;
@@ -329,7 +331,8 @@ export function initDesigner() {
       !hasOption(roofFinish, savedRoofFinish) ||
       !hasOption(doorHanding, saved.doorHanding) ||
       !['3d', 'front', 'left', 'right', 'plan'].includes(saved.view) ||
-      typeof saved.groundHidden !== 'boolean') return false;
+      typeof saved.groundHidden !== 'boolean' ||
+      (saved.houseHidden !== undefined && typeof saved.houseHidden !== 'boolean')) return false;
     if (saved.windowMuntins !== undefined && !Object.entries(windowMuntins).every(([key,input]) =>
       hasOption(input,saved.windowMuntins?.[key]))) return false;
     if (saved.doorWindow !== undefined && !hasOption(doorWindow,saved.doorWindow)) return false;
@@ -359,6 +362,7 @@ export function initDesigner() {
     if (saved.doorWindow !== undefined) doorWindow.value = saved.doorWindow;
     view = saved.view;
     groundHidden = saved.groundHidden;
+    houseHidden = saved.houseHidden ?? false;
     return true;
   }
 
@@ -379,7 +383,7 @@ export function initDesigner() {
       doorHanding: doorHanding.value,
       doorWindow: doorWindow.value,
       view,
-      groundHidden
+      groundHidden, houseHidden
     };
   }
 
@@ -1670,8 +1674,8 @@ export function initDesigner() {
         ground(gradeLeft,topHedgeCentre+hedgeHalfDepth)],
       '#617c4d',{class:'face hedge-plan'});
       const houseFace = housePlanRecession;
-      const entryVisible = entryRight > planA && entryLeft < planB && planA < planB;
-      const wallSpans = entryVisible
+      const entryVisible = !houseHidden && entryRight > planA && entryLeft < planB && planA < planB;
+      const wallSpans = houseHidden ? [] : entryVisible
         ? [[planA,Math.min(planB,entryLeft)],[Math.max(planA,entryRight),planB]]
         : [[planA,planB]];
       face(slab, '#f8f6e8',{class:'slab-plan'});
@@ -1718,10 +1722,12 @@ export function initDesigner() {
         drawRafters();
       }
       shapes.push(['door-leaf', []]);
-      if (planA < planB && !entryVisible) note(ground((planA+planB)/2,(houseFace-T)/2),'Existing house',-7);
+      if (!houseHidden && planA < planB && !entryVisible) note(ground((planA+planB)/2,(houseFace-T)/2),'Existing house',-7);
     } else {
-      if (iso) drawHouseEntry();
-      if ((iso && !behindHouse) || front) drawHouseFacade();
+      if (!houseHidden) {
+        if (iso) drawHouseEntry();
+        if ((iso && !behindHouse) || front) drawHouseFacade();
+      }
       if (groundHidden && !underground) drawPiers();
       if (iso) {
         if (!underground) face(slab,'#cbd0cc',{class:'face slab-top'});
@@ -1737,7 +1743,7 @@ export function initDesigner() {
         }
       }
       if (iso || !front) {
-        if (!iso) {
+        if (!iso && !houseHidden) {
           if (houseBaseHeight > 0) {
             line([0,0,groundLevel],[0,0,houseBaseTop],
               'house-concrete-base',{stroke:houseBaseColor,'stroke-width':2.5});
@@ -1830,6 +1836,7 @@ export function initDesigner() {
       node('line',{ x1:a[0],y1:a[1],x2:b[0],y2:b[1],...attrs },undefined,parent);
     }
     function measurementSpecs(section) {
+      if (houseHidden && section?.startsWith('house')) return [];
       const m = (key,label,a,b,visible = true,value = latest[key],gap = [0,-12]) =>
         ({key,label,a,b,visible,value,gap,vertical:a[2] !== b[2] && a[0] === b[0] && a[1] === b[1]});
       const left = view === 'left', right = view === 'right';
@@ -2230,6 +2237,7 @@ export function initDesigner() {
     paintMeasurements = drawMeasurements;
     paintMeasurements();
     groundButton.textContent = groundHidden ? 'Show ground' : 'Hide ground';
+    houseButton.textContent = houseHidden ? 'Show house' : 'Hide house';
     const framingNotes = [];
     if (visible('studs') && !visible('cover')) framingNotes.push(`Studs: ${fmt(studWidth)} × ${mm(studDepth)} at ${mm(studSpacing)} centres.`);
     if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at ${mm(frame.mainSpacing)} centres (${mm(rafterSpacing)} maximum).`);
@@ -2291,6 +2299,7 @@ export function initDesigner() {
     roofMaterial.value = [...roofMaterial.options].find(option => option.defaultSelected).value;
     roofFinish.value = [...roofFinish.options].find(option => option.defaultSelected).value;
     groundHidden = false;
+    houseHidden = false;
     if (resetView) {
       cancelAnimationFrame(cameraAnimation);
       pointer = undefined;
@@ -2507,6 +2516,11 @@ export function initDesigner() {
   groundButton.addEventListener('click', () => {
     persistenceEnabled = true;
     groundHidden = !groundHidden;
+    render();
+  });
+  houseButton.addEventListener('click', () => {
+    persistenceEnabled = true;
+    houseHidden = !houseHidden;
     render();
   });
   doorButton.addEventListener('click', () => setDoor(!doorOpen));
