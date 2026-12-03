@@ -1144,7 +1144,7 @@ try {
     near(matrix().a,centred.a,'Reduced-motion reset restored zoom');
   });
 
-  await check('View buttons smoothly recenter the camera before restoring detailed elevations',async () => {
+  await check('View buttons rotate and recenter before switching between 3D and flat drawings',async () => {
     await load(true);
     const svg = field('drawing');
     const position = () => svg.querySelector('.drawing-layer').transform.baseVal.getItem(0).matrix;
@@ -1159,15 +1159,19 @@ try {
     const frames = [];
     win.requestAnimationFrame = callback => { frames.push(callback); return frames.length; };
     win.cancelAnimationFrame = () => {};
-    const started = win.performance.now();
-    win.performance.now = () => started;
+    let started = win.performance.now()+500;
     doc.querySelector('[data-view="left"]').click();
     assert(frames.length === 1,'View change did not schedule an animation');
     near(position().e,panX,'View change did not snap horizontal pan');
     near(position().f,panY,'View change did not snap vertical pan');
+    frames.shift()(started);
+    assert(svg.dataset.orbit === 'true','A late first frame skipped the camera transition');
+    near(position().e,panX,'A late first frame did not start at the current pan');
+    frames.shift()(started+56.25);
     frames.shift()(started+112.5);
     near(position().e,panX*.84375,'Horizontal pan eased in the first quarter');
     near(position().f,panY*.84375,'Vertical pan eased in the first quarter');
+    frames.shift()(started+168.75);
     frames.shift()(started+225);
     near(position().e,panX/2,'Horizontal pan halfway through the transition');
     near(position().f,panY/2,'Vertical pan halfway through the transition');
@@ -1176,11 +1180,42 @@ try {
       'View change did not animate the 3D camera');
     assert(frames.length === 1,'View animation did not schedule the next frame');
     frames.shift()(started+1000);
+    assert(svg.dataset.orbit === 'true','A slow frame jumped straight to the flat drawing');
+    for (const elapsed of [1075,1150]) frames.shift()(started+elapsed);
     assert(svg.dataset.orbit === 'false' && field('drawing-title').textContent === 'Left elevation' &&
       doc.querySelector('[data-view="left"]').getAttribute('aria-pressed') === 'true',
       'View change did not finish on the detailed left elevation');
     near(position().e,0,'View restored the original horizontal position');
     near(position().f,0,'View restored the original vertical position');
+
+    const select = view => {
+      started += 1000;
+      doc.querySelector(`[data-view="${view}"]`).click();
+      assert(frames.length === 1,`${view} did not schedule an animation`);
+      frames.shift()(started);
+    };
+    const advance = (from,to) => {
+      for (let elapsed = from+56.25; elapsed <= to; elapsed += 56.25) frames.shift()(started+elapsed);
+    };
+    for (const [view,title] of [['right','Right elevation'],['plan','Top view']]) {
+      select('3d');
+      advance(0,225);
+      assert(svg.dataset.orbit === 'true','Returning from a flat drawing did not animate in 3D');
+      advance(225,450);
+      assert(field('drawing-title').textContent === '3D porch sketch','Return to 3D did not finish');
+
+      select(view);
+      advance(0,112.5);
+      const first = svg.querySelector('polygon.slab-top')?.getAttribute('points');
+      advance(112.5,337.5);
+      const later = svg.querySelector('polygon.slab-top')?.getAttribute('points');
+      assert(svg.dataset.orbit === 'true' && first && later && first !== later,
+        `${title} did not rotate in 3D before the handoff`);
+      advance(337.5,450);
+      assert(svg.dataset.orbit === 'false' && field('drawing-title').textContent === title &&
+        svg.parentElement.querySelector('.camera-transition'),
+        `${title} did not crossfade to its detailed flat drawing`);
+    }
   });
 
   await check('Property line follows the house and appears in every view',async () => {

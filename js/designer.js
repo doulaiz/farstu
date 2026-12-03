@@ -2215,9 +2215,12 @@ export function initDesigner() {
     }
     if (!cameraTransition && view !== '3d') fadePreviousView();
     cameraTransition = true;
-    const started = performance.now();
+    let previousFrame, elapsed = 0;
     const animate = (now) => {
-      const progress = Math.max(0,Math.min(1,(now-started)/450));
+      // On a slow frame, advance the rotation without jumping straight to the flat drawing.
+      if (previousFrame !== undefined) elapsed += Math.min(now-previousFrame,75);
+      previousFrame = now;
+      const progress = Math.min(1,elapsed/450);
       const ease = progress*progress*(3-2*progress);
       cameraAngle = {
         azimuth:start.azimuth+delta*ease,
