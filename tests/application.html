@@ -11,6 +11,7 @@ import { createNumberFormat } from '../js/number-format.js';
 import { openingHeadFlashing, windowSillFlashing } from '../js/windows.js';
 import { overlapInDrawing } from './projected-overlap.js';
 import { depthTree, visitDepthTree } from '../js/scene-depth.js';
+import { installParameterClock } from './parameter-clock.js';
 
 const results = document.querySelector('#results');
 const settingsKey = 'farstu-designer-settings-v1';
@@ -20,7 +21,7 @@ const permitKey = 'farstu-permit-settings-v1';
 const originals = new Map([settingsKey,lumberKey,roofKey,permitKey].map(key => [key,localStorage.getItem(key)]));
 const frame = document.createElement('iframe');
 const passed = [], failed = [];
-let doc, win;
+let doc, win, parameterClock;
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -32,6 +33,7 @@ async function load(clear = false) {
   await ready;
   doc = frame.contentDocument;
   win = frame.contentWindow;
+  parameterClock = installParameterClock(win);
   assert(doc.getElementById('app-error').hidden,'Application startup failed');
   const matchMedia = win.matchMedia.bind(win);
   win.matchMedia = query => query === '(prefers-reduced-motion: reduce)'
@@ -97,6 +99,39 @@ try {
   function near(actual, expected, message) {
     assert(Math.abs(actual-expected) < .01,`${message}: ${actual} != ${expected}`);
   }
+
+  await check('Parameter edits redraw at most once per 500 ms batch without dropping arrow steps',async () => {
+    await load(true);
+    parameterClock.pause();
+    const width = field('width'), drawing = field('drawing');
+    const key = name => width.dispatchEvent(new win.KeyboardEvent('keydown',{
+      key:name,bubbles:true,cancelable:true
+    }));
+    const initial = drawing.firstElementChild;
+    key('ArrowUp');
+    parameterClock.advance(300);
+    key('ArrowUp');
+    parameterClock.advance(199);
+    assert(width.value === '2820' && drawing.firstElementChild === initial,
+      'Arrow steps were dropped or redrew before 500 ms');
+    parameterClock.advance(1);
+    const second = drawing.firstElementChild;
+    assert(second !== initial && JSON.parse(localStorage.getItem(settingsKey)).fields.width === '2820',
+      'The first batch did not draw and save the latest width at 500 ms');
+    key('ArrowDown');
+    const leftWindow = field('houseLeftPresent');
+    leftWindow.click();
+    parameterClock.advance(499);
+    assert(drawing.firstElementChild === second, 'The second batch redrew too early');
+    parameterClock.advance(1);
+    const third = drawing.firstElementChild;
+    assert(third !== second && width.value === '2810' &&
+      !drawing.querySelector('polygon[data-window="houseLeft"]') &&
+      JSON.parse(localStorage.getItem(settingsKey)).fields.width === '2810',
+      'The next batch did not apply both parameters');
+    parameterClock.advance(1000);
+    assert(drawing.firstElementChild === third, 'The drawing redrew without another edit');
+  });
 
   await check('Numeric bounds are explained after typing pauses or the field is left',async () => {
     await load(true);

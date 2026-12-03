@@ -46,9 +46,9 @@ export function initDesigner() {
   createImageZoomView($);
   createWorkspaceTabs($, [
     { button: 'show-designer', panel: 'designer-view' },
-    { button: 'show-bom', panel: 'bom-view', onShow: bom.render },
-    { button: 'show-drawings', panel: 'drawings-view', onShow: drawings.render },
-    { button: 'show-construction', panel: 'construction-view', onShow: framing.render }
+    { button: 'show-bom', panel: 'bom-view', onShow: () => { if (!flushParameterUpdate()) bom.render(); } },
+    { button: 'show-drawings', panel: 'drawings-view', onShow: () => { if (!flushParameterUpdate()) drawings.render(); } },
+    { button: 'show-construction', panel: 'construction-view', onShow: () => { if (!flushParameterUpdate()) framing.render(); } }
   ]);
   const dimensions = createNumberFormat({ maximumFractionDigits: 2 });
   const millimetres = createNumberFormat({ maximumFractionDigits: 0 });
@@ -64,6 +64,7 @@ export function initDesigner() {
   let houseHidden = false;
   let persistenceEnabled = true;
   let settingsValid = false;
+  let parameterTimer;
   let onlyWindowSupportErrors = false;
   let doorAngle = 0;
   let doorOpen = false;
@@ -129,12 +130,12 @@ export function initDesigner() {
     paintMeasurements?.();
   }
 
-  function showMeasurements(field) {
+  function showMeasurements(field, repaint = true) {
     clearTimeout(guideTimer);
     guideField = field;
     guideTimer = guideSection ? setTimeout(() => {
       guideTimer = undefined;
-      paintMeasurements?.();
+      if (repaint) paintMeasurements?.();
     },6000) : undefined;
     paintMeasurements?.();
   }
@@ -431,10 +432,11 @@ export function initDesigner() {
 
   const fieldProblems = new Map();
   let deferredValidation = false;
-  const pendingNumericInput = watchNumericLimits(input =>
+  const numericFeedback = watchNumericLimits(input =>
     numericLimitMessage(input, input.form === form ? (input === fields.pitch ? '°' : 'mm')
-      : input.closest('.bom-table') ? 'SEK' : '') || fieldProblems.get(input.id), () => {
-    if (deferredValidation) update();
+      : input.closest('.bom-table') ? 'SEK' : '') ||
+      (parameterTimer === undefined ? fieldProblems.get(input.id) : ''), () => {
+    if (deferredValidation && parameterTimer === undefined) update();
   });
 
   function compatibleRightOverhangs() {
@@ -448,6 +450,24 @@ export function initDesigner() {
     return options;
   }
 
+  function fitRightOverhang(options = compatibleRightOverhangs()) {
+    const right = fields.rightOverhang;
+    if (options.length && right.validity.valid) {
+      const current = right.valueAsNumber;
+      right.value = String(options.reduce((best,value) =>
+        Math.abs(value-current) <= Math.abs(best-current) ? value : best));
+    }
+  }
+
+  function flushParameterUpdate() {
+    if (parameterTimer === undefined) return false;
+    clearTimeout(parameterTimer);
+    parameterTimer = undefined;
+    update();
+    numericFeedback.refresh(form);
+    return true;
+  }
+
   function update(adjustRightOverhang = false) {
     tileLayoutGuidance.textContent = '';
     roofLayoutGuidance.textContent = '';
@@ -457,12 +477,7 @@ export function initDesigner() {
     const options = compatibleRightOverhangs();
     const tileOverhangs = options.length
       ? `Right side overhangs that fit whole tile columns: ${options.map(fmt).join(', ')} mm.` : '';
-    const right = fields.rightOverhang;
-    if (adjustRightOverhang && options.length && right.validity.valid) {
-      const current = right.valueAsNumber;
-      right.value = String(options.reduce((best,value) =>
-        Math.abs(value-current) <= Math.abs(best-current) ? value : best));
-    }
+    if (adjustRightOverhang) fitRightOverhang(options);
     const bad = new Set();
     const messages = new Set();
     const supportMessages = new Set();
@@ -621,7 +636,7 @@ export function initDesigner() {
       }
       return { key, left, right, sill, head };
     });
-    const draft = pendingNumericInput();
+    const draft = numericFeedback.pending();
     deferredValidation = draft?.form === form && fieldProblems.has(draft.id);
     if (!deferredValidation && Number.isFinite(v.roofWidth)) {
       roofLayoutGuidance.textContent = `Total roof width: ${mm(v.roofWidth)}.${tileOverhangs ? ` ${tileOverhangs}` : ''}`;
@@ -2291,7 +2306,7 @@ export function initDesigner() {
     if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at ${mm(frame.mainSpacing)} centres (${mm(rafterSpacing)} maximum).`);
     $('framing-summary').hidden = !framingNotes.length;
     $('framing-summary').textContent = [...framingNotes,'Framing is schematic; member sizes and spans are not structurally verified.'].join(' ');
-    if (persist && persistenceEnabled && settingsValid) persistSettings();
+    if (persist && persistenceEnabled && settingsValid && parameterTimer === undefined) persistSettings();
   }
 
   form.addEventListener('toggle', () => {
@@ -2310,24 +2325,30 @@ export function initDesigner() {
       showMeasurements(target.id);
     }
   });
-  form.addEventListener('input', ({target}) => {
+  function editParameter({target}) {
     persistenceEnabled = true;
-    if (target === trimColour || Object.values(windowMuntins).includes(target)) {
-      render();
-      return;
-    }
+    if (target === doorHanding && doorOpen) setDoor(false,false);
     if (target === fields.studWidth || target === fields.rafterWidth) syncTimberSizes();
-    update(target === fields.width);
-    if (fields[target.id] === target) showMeasurements(target.id);
+    if (target === fields.width) fitRightOverhang();
+    if (parameterTimer === undefined) parameterTimer = setTimeout(flushParameterUpdate,500);
+    if (fields[target.id] === target) showMeasurements(target.id,false);
+  }
+  form.addEventListener('input', editParameter);
+  form.addEventListener('change', event => {
+    if (event.target instanceof HTMLSelectElement) editParameter(event);
   });
+  window.addEventListener('pagehide', flushParameterUpdate);
   form.addEventListener('submit', (event) => event.preventDefault());
   exportButton.addEventListener('click', () => {
+    flushParameterUpdate();
     storageStatus.textContent = settingsValid
       ? downloadSettings(settingsSnapshot())
       : 'Correct the highlighted settings before exporting.';
   });
   form.addEventListener('reset', (event) => {
     event.preventDefault();
+    clearTimeout(parameterTimer);
+    parameterTimer = undefined;
     persistenceEnabled = true;
     resetParameters();
     update();
@@ -2576,14 +2597,6 @@ export function initDesigner() {
     });
   }
   $('settings').addEventListener('click', () => { layerMenu.open = false; },true);
-  roofMaterial.addEventListener('change', () => {
-    persistenceEnabled = true;
-    update();
-  });
-  roofFinish.addEventListener('change', () => {
-    persistenceEnabled = true;
-    update();
-  });
   groundButton.addEventListener('click', () => {
     persistenceEnabled = true;
     groundHidden = !groundHidden;
@@ -2595,17 +2608,6 @@ export function initDesigner() {
     render();
   });
   doorButton.addEventListener('click', () => setDoor(!doorOpen));
-  doorHanding.addEventListener('change', () => {
-    persistenceEnabled = true;
-    setDoor(false,false);
-    updateDrawings();
-    render();
-  });
-  doorWindow.addEventListener('change', () => {
-    persistenceEnabled = true;
-    updateDrawings();
-    render();
-  });
   for (const tab of tabs) tab.addEventListener('click', () => {
     persistenceEnabled = true;
     selectView(tab.dataset.view);

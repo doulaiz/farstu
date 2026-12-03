@@ -2860,8 +2860,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     feedback.id = "numeric-limit-feedback";
     feedback.className = "numeric-limit-feedback";
     feedback.setAttribute("role", "status");
-    let described, pending, timer;
+    let described, shownFor, pending, timer;
     function clearFeedback() {
+      shownFor = void 0;
       if (described) {
         const ids = (described.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id && id !== feedback.id);
         if (ids.length) described.setAttribute("aria-describedby", ids.join(" "));
@@ -2872,6 +2873,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       feedback.textContent = "";
     }
     function show(input) {
+      shownFor = input;
       const message = input.isConnected && messageFor(input);
       if (!message) return;
       const anchor = input.closest(".number, .bom-quote") ?? input;
@@ -2926,7 +2928,15 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     document.addEventListener("close", ({ target }) => {
       if (described && target.contains(described)) clearFeedback();
     }, true);
-    return () => pending;
+    return {
+      pending: () => pending,
+      refresh(form) {
+        if (shownFor?.form !== form) return;
+        const input = shownFor;
+        clearFeedback();
+        show(input);
+      }
+    };
   }
 
   // js/designer.js
@@ -2976,9 +2986,15 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     createImageZoomView($);
     createWorkspaceTabs($, [
       { button: "show-designer", panel: "designer-view" },
-      { button: "show-bom", panel: "bom-view", onShow: bom.render },
-      { button: "show-drawings", panel: "drawings-view", onShow: drawings.render },
-      { button: "show-construction", panel: "construction-view", onShow: framing.render }
+      { button: "show-bom", panel: "bom-view", onShow: () => {
+        if (!flushParameterUpdate()) bom.render();
+      } },
+      { button: "show-drawings", panel: "drawings-view", onShow: () => {
+        if (!flushParameterUpdate()) drawings.render();
+      } },
+      { button: "show-construction", panel: "construction-view", onShow: () => {
+        if (!flushParameterUpdate()) framing.render();
+      } }
     ]);
     const dimensions = createNumberFormat({ maximumFractionDigits: 2 });
     const millimetres = createNumberFormat({ maximumFractionDigits: 0 });
@@ -2994,6 +3010,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     let houseHidden = false;
     let persistenceEnabled = true;
     let settingsValid = false;
+    let parameterTimer;
     let onlyWindowSupportErrors = false;
     let doorAngle = 0;
     let doorOpen = false;
@@ -3053,12 +3070,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       applyZoom();
       paintMeasurements?.();
     }
-    function showMeasurements(field) {
+    function showMeasurements(field, repaint = true) {
       clearTimeout(guideTimer);
       guideField = field;
       guideTimer = guideSection ? setTimeout(() => {
         guideTimer = void 0;
-        paintMeasurements?.();
+        if (repaint) paintMeasurements?.();
       }, 6e3) : void 0;
       paintMeasurements?.();
     }
@@ -3332,8 +3349,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     }
     const fieldProblems = /* @__PURE__ */ new Map();
     let deferredValidation = false;
-    const pendingNumericInput = watchNumericLimits((input) => numericLimitMessage(input, input.form === form ? input === fields.pitch ? "\xB0" : "mm" : input.closest(".bom-table") ? "SEK" : "") || fieldProblems.get(input.id), () => {
-      if (deferredValidation) update();
+    const numericFeedback = watchNumericLimits((input) => numericLimitMessage(input, input.form === form ? input === fields.pitch ? "\xB0" : "mm" : input.closest(".bom-table") ? "SEK" : "") || (parameterTimer === void 0 ? fieldProblems.get(input.id) : ""), () => {
+      if (deferredValidation && parameterTimer === void 0) update();
     });
     function compatibleRightOverhangs() {
       const { width, doorSideOverhang, tileWidth, rightOverhang } = fields;
@@ -3345,6 +3362,21 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       for (let total = range.min; total <= range.max; total += step) options.push(total - baseWidth);
       return options;
     }
+    function fitRightOverhang(options = compatibleRightOverhangs()) {
+      const right = fields.rightOverhang;
+      if (options.length && right.validity.valid) {
+        const current = right.valueAsNumber;
+        right.value = String(options.reduce((best, value) => Math.abs(value - current) <= Math.abs(best - current) ? value : best));
+      }
+    }
+    function flushParameterUpdate() {
+      if (parameterTimer === void 0) return false;
+      clearTimeout(parameterTimer);
+      parameterTimer = void 0;
+      update();
+      numericFeedback.refresh(form);
+      return true;
+    }
     function update(adjustRightOverhang = false) {
       tileLayoutGuidance.textContent = "";
       roofLayoutGuidance.textContent = "";
@@ -3353,11 +3385,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const roofStep = Number(fields.tileWidth.value);
       const options = compatibleRightOverhangs();
       const tileOverhangs = options.length ? `Right side overhangs that fit whole tile columns: ${options.map(fmt).join(", ")} mm.` : "";
-      const right = fields.rightOverhang;
-      if (adjustRightOverhang && options.length && right.validity.valid) {
-        const current = right.valueAsNumber;
-        right.value = String(options.reduce((best, value) => Math.abs(value - current) <= Math.abs(best - current) ? value : best));
-      }
+      if (adjustRightOverhang) fitRightOverhang(options);
       const bad = /* @__PURE__ */ new Set();
       const messages = /* @__PURE__ */ new Set();
       const supportMessages = /* @__PURE__ */ new Set();
@@ -3502,10 +3530,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const windowReference = origin + v.houseLeftWidth;
       const houseOpenings = Object.keys(houseWindows).filter((key) => houseWindowPresence[key].checked).map((key) => {
         const left = key === "houseLeft" ? origin : windowReference + (key === "houseRight" ? v.houseWindowGap : v[key + "Offset"]);
-        const right2 = left + v[key + "Width"];
+        const right = left + v[key + "Width"];
         const sill = v[key + "Sill"] - v.slabThickness + v.slabDepth;
         const head = sill + v[key + "Height"];
-        if (left < houseA || right2 > houseB) {
+        if (left < houseA || right > houseB) {
           flag(
             `${houseWindows[key].label} extends beyond the sides of the house wall.`,
             "houseWallLeft",
@@ -3517,22 +3545,22 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (head > v.houseWallHeight - v.slabThickness + v.slabDepth) {
           flag(`${houseWindows[key].label} extends above the house wall.`, "houseWallHeight", key + "Height", key + "Sill");
         }
-        return { key, left, right: right2, sill, head };
+        return { key, left, right, sill, head };
       });
       const basementOpenings = Object.entries(houseBasementWindows).filter(([key]) => houseWindowPresence[key].checked).map(([key, { label }]) => {
         const left = windowReference + v[key + "Offset"];
-        const right2 = left + v[key + "Width"];
+        const right = left + v[key + "Width"];
         const sill = v[key + "Sill"];
         const head = sill + v[key + "Height"];
-        if (left < houseA || right2 > houseB) {
+        if (left < houseA || right > houseB) {
           flag(`${label} extends beyond the sides of the house wall.`, "houseWallLeft", "houseWallWidth", key + "Width", key + "Offset");
         }
         if (v.houseBaseHeight > 0 && head > v.houseBaseHeight) {
           flag(`${label} extends beyond the concrete base.`, "houseBaseHeight", key + "Height", key + "Sill");
         }
-        return { key, left, right: right2, sill, head };
+        return { key, left, right, sill, head };
       });
-      const draft = pendingNumericInput();
+      const draft = numericFeedback.pending();
       deferredValidation = draft?.form === form && fieldProblems.has(draft.id);
       if (!deferredValidation && Number.isFinite(v.roofWidth)) {
         roofLayoutGuidance.textContent = `Total roof width: ${mm3(v.roofWidth)}.${tileOverhangs ? ` ${tileOverhangs}` : ""}`;
@@ -3585,8 +3613,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (ledgerLeft < houseA || ledgerRight > houseB || rear + ledger.top > top || planRecession > 0 && rear + ledger.bottom < v.houseBaseHeight - v.slabThickness + v.slabDepth) {
         backingIssues.push("part of the ledger lies outside the modeled fa\xE7ade backing");
       }
-      const intersectsLedger = (left, right2, sill, head) => left < ledgerRight && right2 > ledgerLeft && sill < rear + ledger.top && head > rear + ledger.bottom;
-      if (houseOpenings.some(({ left, right: right2, sill, head }) => intersectsLedger(left, right2, sill, head))) {
+      const intersectsLedger = (left, right, sill, head) => left < ledgerRight && right > ledgerLeft && sill < rear + ledger.top && head > rear + ledger.bottom;
+      if (houseOpenings.some(({ left, right, sill, head }) => intersectsLedger(left, right, sill, head))) {
         backingIssues.push("a house window crosses the ledger line");
       }
       if (intersectsLedger(entryCentre - v.houseEntryWidth / 2, entryCentre + v.houseEntryWidth / 2, 0, Math.min(v.doorHeight, top))) {
@@ -3605,7 +3633,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (head.visible) {
           surround.push([head.start, head.end, head.top - 10, head.top, sillProjection]);
         }
-        return surround.some(([left, right2, bottom, top2, projection]) => flashing.left <= right2 && flashing.right >= left && flashing.bottom - slope * projection <= top2 && flashing.top >= bottom);
+        return surround.some(([left, right, bottom, top2, projection]) => flashing.left <= right && flashing.right >= left && flashing.bottom - slope * projection <= top2 && flashing.top >= bottom);
       });
       $("flashing-warning").textContent = touching.length ? `Warning: the standing flashing (st\xE5ndskiva) or its apron touches or overlaps the existing ${touching.map((window2) => houseWindows[window2.key].label.toLowerCase().replace(" house", "")).join(", ")} or its surround. Adjust the roof or window layout and consult a roofer.` : "";
       const sideWall = { start: planRecession, end: v.length, top: (u) => rear - slope * (u - planRecession) };
@@ -5562,7 +5590,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} \xD7 ${mm3(rafterDepth)} at ${mm3(frame.mainSpacing)} centres (${mm3(rafterSpacing)} maximum).`);
       $("framing-summary").hidden = !framingNotes.length;
       $("framing-summary").textContent = [...framingNotes, "Framing is schematic; member sizes and spans are not structurally verified."].join(" ");
-      if (persist && persistenceEnabled && settingsValid) persistSettings();
+      if (persist && persistenceEnabled && settingsValid && parameterTimer === void 0) persistSettings();
     }
     form.addEventListener("toggle", () => {
       const focused = document.activeElement;
@@ -5579,22 +5607,28 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         showMeasurements(target.id);
       }
     });
-    form.addEventListener("input", ({ target }) => {
+    function editParameter({ target }) {
       persistenceEnabled = true;
-      if (target === trimColour || Object.values(windowMuntins).includes(target)) {
-        render();
-        return;
-      }
+      if (target === doorHanding && doorOpen) setDoor(false, false);
       if (target === fields.studWidth || target === fields.rafterWidth) syncTimberSizes();
-      update(target === fields.width);
-      if (fields[target.id] === target) showMeasurements(target.id);
+      if (target === fields.width) fitRightOverhang();
+      if (parameterTimer === void 0) parameterTimer = setTimeout(flushParameterUpdate, 500);
+      if (fields[target.id] === target) showMeasurements(target.id, false);
+    }
+    form.addEventListener("input", editParameter);
+    form.addEventListener("change", (event) => {
+      if (event.target instanceof HTMLSelectElement) editParameter(event);
     });
+    window.addEventListener("pagehide", flushParameterUpdate);
     form.addEventListener("submit", (event) => event.preventDefault());
     exportButton.addEventListener("click", () => {
+      flushParameterUpdate();
       storageStatus.textContent = settingsValid ? downloadSettings(settingsSnapshot()) : "Correct the highlighted settings before exporting.";
     });
     form.addEventListener("reset", (event) => {
       event.preventDefault();
+      clearTimeout(parameterTimer);
+      parameterTimer = void 0;
       persistenceEnabled = true;
       resetParameters();
       update();
@@ -5842,14 +5876,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     $("settings").addEventListener("click", () => {
       layerMenu.open = false;
     }, true);
-    roofMaterial.addEventListener("change", () => {
-      persistenceEnabled = true;
-      update();
-    });
-    roofFinish.addEventListener("change", () => {
-      persistenceEnabled = true;
-      update();
-    });
     groundButton.addEventListener("click", () => {
       persistenceEnabled = true;
       groundHidden = !groundHidden;
@@ -5861,17 +5887,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       render();
     });
     doorButton.addEventListener("click", () => setDoor(!doorOpen));
-    doorHanding.addEventListener("change", () => {
-      persistenceEnabled = true;
-      setDoor(false, false);
-      updateDrawings();
-      render();
-    });
-    doorWindow.addEventListener("change", () => {
-      persistenceEnabled = true;
-      updateDrawings();
-      render();
-    });
     for (const tab of tabs) tab.addEventListener("click", () => {
       persistenceEnabled = true;
       selectView(tab.dataset.view);

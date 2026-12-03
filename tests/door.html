@@ -4,6 +4,8 @@
 <title>Door rendering regression tests</title>
 <pre id="results">Running...</pre>
 <script type="module">
+import { installParameterClock } from './parameter-clock.js';
+
 const results = document.querySelector('#results');
 const key = 'farstu-designer-settings-v1';
 const original = localStorage.getItem(key);
@@ -40,6 +42,7 @@ async function load() {
   frame.src = '../?door-regression';
   document.body.append(frame);
   await ready;
+  installParameterClock(frame.contentWindow);
 }
 try {
   localStorage.removeItem(key);

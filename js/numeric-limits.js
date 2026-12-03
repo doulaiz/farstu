@@ -16,9 +16,10 @@ export function watchNumericLimits(messageFor, onSettled) {
   feedback.id = 'numeric-limit-feedback';
   feedback.className = 'numeric-limit-feedback';
   feedback.setAttribute('role','status');
-  let described, pending, timer;
+  let described, shownFor, pending, timer;
 
   function clearFeedback() {
+    shownFor = undefined;
     if (described) {
       const ids = (described.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(id => id && id !== feedback.id);
       if (ids.length) described.setAttribute('aria-describedby',ids.join(' '));
@@ -30,6 +31,7 @@ export function watchNumericLimits(messageFor, onSettled) {
   }
 
   function show(input) {
+    shownFor = input;
     const message = input.isConnected && messageFor(input);
     if (!message) return;
     const anchor = input.closest('.number, .bom-quote') ?? input;
@@ -86,5 +88,13 @@ export function watchNumericLimits(messageFor, onSettled) {
   document.addEventListener('close', ({target}) => {
     if (described && target.contains(described)) clearFeedback();
   },true);
-  return () => pending;
+  return {
+    pending: () => pending,
+    refresh(form) {
+      if (shownFor?.form !== form) return;
+      const input = shownFor;
+      clearFeedback();
+      show(input);
+    }
+  };
 }

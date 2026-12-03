@@ -7,6 +7,7 @@
 import { buildRoofSchedule, roofFrame, roofLedgerSection, roofWidthRange, tileGaugeLimit } from '../js/roofing.js';
 import { buildBom } from '../js/bom.js';
 import { overlapInDrawing } from './projected-overlap.js';
+import { installParameterClock } from './parameter-clock.js';
 
 const results = document.querySelector('#results');
 const key = 'farstu-designer-settings-v1';
@@ -25,6 +26,7 @@ async function load() {
   document.body.append(frame);
   await ready;
   const win = frame.contentWindow;
+  installParameterClock(win);
   const matchMedia = win.matchMedia.bind(win);
   win.matchMedia = query => query === '(prefers-reduced-motion: reduce)'
     ? {matches:true} : matchMedia(query);
