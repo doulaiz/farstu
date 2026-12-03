@@ -83,6 +83,8 @@ try {
     const left = window('houseLeft'), right = window('houseRight'), upper = window('houseUpper');
     const centre = rect => (rect.left+rect.right)/2;
     return {
+      windowOffset: key => (centre(window(key))-centre(left))/scale
+        -(Number(field(key+'Width').value)+Number(field('houseLeftWidth').value))/2,
       wallFromLeftCentre: (facade.left-centre(left))/scale,
       slabFromLeftCentre: (slab.left-centre(left))/scale,
       rightFromLeftCentre: (centre(right)-centre(left))/scale,
@@ -760,7 +762,7 @@ try {
     near((flashing.bottom-flashing.top)/scale,number('flashingHeight'),'Flashing height');
     near((slab.top-flashing.bottom)/scale,bottom,'Flashing base height');
     edit('houseUpperSill',Math.floor(bottom+number('slabThickness')-number('slabDepth')));
-    const contactOffset = number('slabOriginOffset')-number('doorSideOverhang')-103-number('houseUpperWidth')/2;
+    const contactOffset = number('slabOriginOffset')-number('doorSideOverhang')-103-number('houseUpperWidth')-number('houseLeftWidth');
     edit('houseUpperOffset',contactOffset-1);
     assert(!warning(),'A horizontal gap beside the window was treated as contact');
     edit('houseUpperOffset',contactOffset);
@@ -781,7 +783,7 @@ try {
           ? '.roof-standing-flashing' : '.roof-standing-flashing-edge'),`Missing standing flashing in ${view}`);
       }
     }
-    edit('houseUpperOffset',4894);
+    edit('houseUpperOffset',3244);
     edit('houseUpperSill',gap+20);
     assert(!warning(),'Metal flashing warned despite a vertical gap');
     change(field('roof-material'),'tiles');
@@ -1008,7 +1010,7 @@ try {
     edit('houseBaseHeight',1300);
     verify();
     edit('houseUpperSill',800);
-    edit('houseBasementExtraRightOffset',5000);
+    edit('houseBasementExtraRightOffset',3350);
     for (const key of ['houseUpper','houseBasementExtraRight']) {
       assert(!doc.querySelector(`.window-detail[data-window="${key}"]`),`${key} blocks the 3D entry`);
     }
@@ -1954,14 +1956,17 @@ try {
       houseBasementLeftOffset:'-4001',houseBasementRightOffset:'4003',
       houseLeftSill:'1250',houseRightSill:'1250',houseUpperSill:'3350',houseWallHeight:'4400'
     });
+    delete saved.windowReference;
+    Object.assign(saved.fields,{houseExtraLeftOffset:'2700',houseExtraRightOffset:'6800',
+      houseBasementExtraLeftOffset:'2700',houseBasementExtraRightOffset:'6800'});
     for (const key of ['slabOriginOffset','houseWindowGap','houseWallLeft']) delete saved.fields[key];
     saved.view = 'front';
     localStorage.setItem(settingsKey,JSON.stringify(saved));
     await load();
     assert(field('storage-status').textContent.includes('left-window origin'),'Migration notice is missing');
     assert(field('slabOriginOffset').value === '3350' && field('houseWallLeft').value === '-648' &&
-      field('houseWindowGap').value === '6898' && field('houseUpperOffset').value === '4862' &&
-      field('houseBasementLeftOffset').value === '750' && field('houseBasementRightOffset').value === '8754',
+      field('houseWindowGap').value === '6898' && field('houseUpperOffset').value === '3211' &&
+      field('houseBasementLeftOffset').value === '-1001' && field('houseBasementRightOffset').value === '7003',
       'Legacy horizontal coordinates were not converted');
     assert(field('storage-status').textContent.includes('rounded to whole millimetres'),'Missing rounding notice');
     assert(field('houseWallHeight').value === '4541' && field('houseLeftSill').value === '1391',
@@ -1981,8 +1986,8 @@ try {
     }
     localStorage.setItem(settingsKey,JSON.stringify(saved));
     await load();
-    assert(field('houseBasementLeftOffset').value === '507' &&
-      field('houseBasementRightOffset').value === '8995' &&
+    assert(field('houseBasementLeftOffset').value === '-1244' &&
+      field('houseBasementRightOffset').value === '7244' &&
       field('houseBasementLeftWidth').value === '900',
       'Older designs without basement windows did not retain the legacy defaults');
   });
@@ -3064,29 +3069,33 @@ try {
     houseGroup.open = true;
     doc.querySelector('#house-window-rows').closest('.parameter-section').open = true;
     await focusField(field('houseExtraLeftOffset'));
-    assert(doc.querySelector('.measurement-guides')?.textContent.includes('Centre from origin'),
+    assert(doc.querySelector('.measurement-guides')?.textContent.includes('Left edge from window reference'),
       'Focusing a table field did not show its measurement guide');
     await new Promise(resolve => setTimeout(resolve,0));
-    assert(doc.querySelector('.measurement-guides')?.textContent.includes('Centre from origin'),
+    assert(doc.querySelector('.measurement-guides')?.textContent.includes('Left edge from window reference'),
       'Window measurement guide disappeared after section updates');
     houseGroup.open = false;
     await new Promise(resolve => setTimeout(resolve,0));
-    assert(!doc.querySelector('.measurement-guides')?.textContent.includes('Centre from origin'),
+    assert(!doc.querySelector('.measurement-guides')?.textContent.includes('Left edge from window reference'),
       'Window measurement guide remained after closing its section');
     houseGroup.open = true;
     await new Promise(resolve => setTimeout(resolve,0));
-    assert(doc.querySelector('[data-window-centre="houseLeft"]').textContent === '650' &&
-      doc.querySelector('[data-window-centre="houseRight"]').textContent === '9\u202f138',
-      'Derived main-window centres are incorrect');
+    const referenceCell = doc.querySelector('tr[data-window="houseLeft"]').cells[3];
+    assert(!referenceCell.children.length && !referenceCell.textContent.trim(),
+      'The reference window must not have a horizontal value');
     edit('houseLeftWidth', 1400);
-    assert(doc.querySelector('[data-window-centre="houseLeft"]').textContent === '700' &&
-      doc.querySelector('[data-window-centre="houseRight"]').textContent === '9\u202f238',
-      'Derived centres did not follow main-window width');
+    edit('houseExtraLeftWidth',800);
+    edit('houseBasementLeftWidth',750);
+    const geometry = houseGeometry();
+    for (const key of [...extra,'houseUpper','houseBasementLeft','houseBasementRight','houseRight']) {
+      near(geometry.windowOffset(key),Number(field(key === 'houseRight' ? 'houseWindowGap' : key+'Offset').value),
+        `${key} left edge does not match the distance from the reference window's right edge`);
+    }
     for (const key of extra) {
       assert(doc.querySelector(`polygon[data-window="${key}"][data-window-part="glass"]`),
         `Missing ${key} in the front elevation`);
-      assert(field(key+'Offset').getAttribute('aria-label').includes('centre from origin'),
-        `Missing accessible centre label for ${key}`);
+      assert(field(key+'Offset').getAttribute('aria-label').includes('left edge from window reference'),
+        `Missing accessible left-edge label for ${key}`);
     }
     edit('houseExtraLeftOffset', 4100);
     edit('houseExtraLeftSill', 3100);
@@ -3124,12 +3133,12 @@ try {
     saved.fields.houseBasementLeftSill = '100';
     localStorage.setItem(settingsKey, JSON.stringify(saved));
     await load();
-    assert(field('houseLeftWidth').value === '1275' && field('houseExtraLeftOffset').value === '2900' &&
-      field('houseExtraRightOffset').value === '6900' && field('houseBasementExtraLeftSill').value === '100' &&
+    assert(field('houseLeftWidth').value === '1275' && field('houseExtraLeftOffset').value === '1275' &&
+      field('houseExtraRightOffset').value === '5275' && field('houseBasementExtraLeftSill').value === '100' &&
       !field('status').textContent, 'Older design was not migrated to valid additional windows');
     assert(field('storage-status').textContent.includes('assumed measurements'), 'Missing notice for assumed windows');
     await load();
-    assert(field('houseExtraLeftOffset').value === '2900', 'Migrated windows did not persist');
+    assert(field('houseExtraLeftOffset').value === '1275', 'Migrated windows did not persist');
   });
 
   results.textContent = failed.length

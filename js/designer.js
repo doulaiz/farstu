@@ -270,13 +270,17 @@ export function initDesigner() {
       }
       migratedWindowClearances = true;
     }
+    const windowReference = Number(savedFields.houseLeftWidth);
     for (const [prefix, fraction, reference] of [
       ['houseExtraLeft', .3, 'houseLeft'], ['houseExtraRight', .7, 'houseRight'],
       ['houseBasementExtraLeft', .3, 'houseBasementLeft'], ['houseBasementExtraRight', .7, 'houseBasementRight']
     ]) {
       if (savedFields[prefix+'Offset'] === undefined) {
         addedHouseWindows = true;
-        savedFields[prefix+'Offset'] = String(Math.round(Number(savedFields.houseWallLeft) + fraction * Number(savedFields.houseWallWidth)));
+        const centre = Math.round(Number(savedFields.houseWallLeft) + fraction * Number(savedFields.houseWallWidth));
+        const width = Number(savedFields[prefix+'Width'] ?? fields[prefix+'Width'].dataset.initial);
+        savedFields[prefix+'Offset'] = String(saved.windowReference === 'mainLeftRightEdge'
+          ? centre-windowReference-width/2 : centre);
       }
       for (const suffix of ['Width','Height','Sill']) {
         if (savedFields[prefix+suffix] === undefined) {
@@ -285,6 +289,16 @@ export function initDesigner() {
         }
       }
     }
+    if (saved.windowReference === undefined) {
+      for (const key of [...Object.keys(houseWindows), ...Object.keys(houseBasementWindows)]) {
+        if (key === 'houseLeft' || key === 'houseRight') continue;
+        const centre = savedFields[key+'Offset'] ??
+          ({houseBasementLeft:'650',houseBasementRight:'9138'})[key];
+        if (typeof centre !== 'string' || centre.trim() === '') return false;
+        const width = Number(savedFields[key+'Width'] ?? fields[key+'Width'].dataset.initial);
+        savedFields[key+'Offset'] = String(Number(centre)-windowReference-width/2);
+      }
+    } else if (saved.windowReference !== 'mainLeftRightEdge') return false;
     for (const [key, input] of Object.entries(fields)) {
       const value = (['houseBaseRecession','doorThickness','flashingHeight',
         'houseEntryWidth','houseEntryDepth','houseEntryOffset','houseBaseBoardWidth',
@@ -369,6 +383,7 @@ export function initDesigner() {
   function settingsSnapshot() {
     return {
       version: 1,
+      windowReference: 'mainLeftRightEdge',
       fields: Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value])),
       trimColour: trimColour.value,
       windowMuntins: Object.fromEntries(Object.entries(windowMuntins).map(([key,input]) => [key,input.value])),
@@ -540,10 +555,10 @@ export function initDesigner() {
       flag('The existing entry extends beyond the sides of the house wall.',
         'houseEntryWidth','houseEntryOffset','houseWallLeft','houseWallWidth');
     }
+    const windowReference = origin+v.houseLeftWidth;
     const houseOpenings = Object.keys(houseWindows).map((key) => {
       const left = key === 'houseLeft' ? origin
-        : key === 'houseRight' ? origin+v.houseLeftWidth+v.houseWindowGap
-        : origin+v[key+'Offset']-v[key+'Width']/2;
+        : windowReference+(key === 'houseRight' ? v.houseWindowGap : v[key+'Offset']);
       const right = left+v[key + 'Width'];
       const sill = v[key + 'Sill']-v.slabThickness+v.slabDepth;
       const head = sill+v[key + 'Height'];
@@ -557,17 +572,17 @@ export function initDesigner() {
       return { key, left, right, sill, head };
     });
     const basementOpenings = Object.entries(houseBasementWindows).map(([key, {label}]) => {
-      const centre = origin+v[key + 'Offset'];
-      const halfWidth = v[key + 'Width']/2;
+      const left = windowReference+v[key+'Offset'];
+      const right = left+v[key+'Width'];
       const sill = v[key + 'Sill'];
       const head = sill+v[key + 'Height'];
-      if (centre-halfWidth < houseA || centre+halfWidth > houseB) {
+      if (left < houseA || right > houseB) {
         flag(`${label} extends beyond the sides of the house wall.`, 'houseWallLeft', 'houseWallWidth', key + 'Width', key + 'Offset');
       }
       if (v.houseBaseHeight > 0 && head > v.houseBaseHeight) {
         flag(`${label} extends beyond the concrete base.`, 'houseBaseHeight', key + 'Height', key + 'Sill');
       }
-      return { key, left: centre-halfWidth, right: centre+halfWidth, sill, head };
+      return { key, left, right, sill, head };
     });
     for (const [key, input] of Object.entries({
       ...fields, [footingLayout.id]:footingLayout, 'roof-material':roofMaterial
@@ -600,10 +615,6 @@ export function initDesigner() {
     latest = { ...v, cladding, houseA, houseB, rightOverhang, windows, houseOpenings, basementOpenings, slope, rear, eave,
       roofMaterial:roofMaterial.value, roofFinish:roofFinish.value };
     $('pier-legend').hidden = noPiers;
-    for (const opening of houseOpenings) {
-      const output = document.querySelector(`[data-window-centre="${opening.key}"]`);
-      if (output) output.textContent = millimetres.format((opening.left+opening.right)/2-origin);
-    }
     const flashing = standingFlashing(latest);
     const top = v.houseWallHeight-v.slabThickness+v.slabDepth;
     const ledger = roofLedgerSection(latest);
@@ -1932,12 +1943,9 @@ export function initDesigner() {
         }
         case 'housePosition': {
           const first = houseOpenings.find(w => w.key === 'houseLeft');
-          const second = houseOpenings.find(w => w.key === 'houseRight');
           return [
             m('slabOriginOffset','Origin to slab left edge',houseAt(first.left,slabBase),houseAt(0,slabBase),
-              onFacade,slabOriginOffset,[0,20]),
-            m('houseWindowGap','Gap between main windows',houseAt(first.right,first.sill),houseAt(second.left,first.sill),
-              onFacade,latest.houseWindowGap,[0,13])
+              onFacade,slabOriginOffset,[0,20])
           ];
         }
         case 'houseWall': return [
@@ -1974,25 +1982,25 @@ export function initDesigner() {
             [0,propertyY,groundLevel],sideElevation||plan,propertyLineDistance,plan?[-15,0]:[0,17])
         ];
         default: {
+          const windowReference = latest.houseLeftWidth-slabOriginOffset;
           const basement = basementOpenings.find(w => w.key===section);
           if (basement) {
-            const centre = (basement.left+basement.right)/2;
             const sill = groundLevel+basement.sill, head = groundLevel+basement.head;
             return [
               m(section+'Width','Window width',houseBaseAt(basement.left,head),houseBaseAt(basement.right,head),onFacade),
               m(section+'Height','Window height',houseBaseAt(basement.left,sill),houseBaseAt(basement.left,head),onFacade,undefined,[-12,0]),
-              m(section+'Offset','Centre from origin',houseBaseAt(-slabOriginOffset,sill),houseBaseAt(centre,sill),onFacade,undefined,[0,13]),
+              m(section+'Offset','Left edge from window reference',houseBaseAt(windowReference,sill),houseBaseAt(basement.left,sill),onFacade,undefined,[0,13]),
               m(section+'Sill','Sill height',houseBaseAt(basement.right,groundLevel),houseBaseAt(basement.right,sill),onFacade,undefined,[13,0])
             ];
           }
           const w = houseOpenings.find(w => w.key===section);
           if (!w) return [];
-          const c = (w.left+w.right)/2;
+          const offsetKey = section === 'houseRight' ? 'houseWindowGap' : section+'Offset';
           return [
             m(section+'Width','Window width',houseAt(w.left,w.head),houseAt(w.right,w.head),onFacade),
             m(section+'Height','Window height',houseAt(w.left,w.sill),houseAt(w.left,w.head),onFacade,undefined,[-12,0]),
-            ...(fields[section+'Offset'] ? [m(section+'Offset','Centre from origin',
-              houseAt(-slabOriginOffset,w.sill),houseAt(c,w.sill),onFacade,undefined,[0,13])] : []),
+            ...(section !== 'houseLeft' ? [m(offsetKey,'Left edge from window reference',
+              houseAt(windowReference,w.sill),houseAt(w.left,w.sill),onFacade,undefined,[0,13])] : []),
             m(section+'Sill','Sill height',houseAt(w.right,groundLevel),houseAt(w.right,w.sill),onFacade,undefined,[13,0])
           ];
         }

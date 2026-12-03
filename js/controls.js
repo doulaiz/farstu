@@ -86,16 +86,16 @@ export function createControls($) {
   const windowMuntins = {};
   const houseWindows = {
     houseLeft: { label: 'Left house window', sill: 1390, width: 1300, height: 1100 },
-    houseExtraLeft: { label: 'Additional left house window', offset: 2700, sill: 1390, width: 700, height: 1100 },
-    houseUpper: { label: 'Upper house window', offset: 4894, sill: 3490, width: 700, height: 500 },
-    houseExtraRight: { label: 'Additional right house window', offset: 6800, sill: 1390, width: 700, height: 1100 },
-    houseRight: { label: 'Right house window', sill: 1390, width: 1300, height: 1100 }
+    houseExtraLeft: { label: 'Additional left house window', offset: 1050, sill: 1390, width: 700, height: 1100 },
+    houseUpper: { label: 'Upper house window', offset: 3244, sill: 3490, width: 700, height: 500 },
+    houseExtraRight: { label: 'Additional right house window', offset: 5150, sill: 1390, width: 700, height: 1100 },
+    houseRight: { label: 'Right house window', offset: 7188, sill: 1390, width: 1300, height: 1100 }
   };
   const houseBasementWindows = {
-    houseBasementLeft: { label: 'Left basement window', offset: 650, sill: 150, width: 900, height: 300 },
-    houseBasementExtraLeft: { label: 'Additional left basement window', offset: 2700, sill: 150, width: 700, height: 300 },
-    houseBasementExtraRight: { label: 'Additional right basement window', offset: 6800, sill: 150, width: 700, height: 300 },
-    houseBasementRight: { label: 'Right basement window', offset: 9138, sill: 150, width: 900, height: 300 }
+    houseBasementLeft: { label: 'Left basement window', offset: -1100, sill: 150, width: 900, height: 300 },
+    houseBasementExtraLeft: { label: 'Additional left basement window', offset: 1050, sill: 150, width: 700, height: 300 },
+    houseBasementExtraRight: { label: 'Additional right basement window', offset: 5150, sill: 150, width: 700, height: 300 },
+    houseBasementRight: { label: 'Right basement window', offset: 7388, sill: 150, width: 900, height: 300 }
   };
   function makeField(group, [key, title, initial, min = 0, unit = 'mm', max = 50000, step = unit === 'mm' ? 1 : 'any', choices]) {
     const label = document.createElement('label');
@@ -205,8 +205,7 @@ export function createControls($) {
     stockSize('rafterDepth','Rafter depth',170,timberDepths)
   ]);
   addFields('housePosition', [
-    ['slabOriginOffset','Origin to slab left edge',3494,-40000,'mm',40000,1],
-    ['houseWindowGap','Gap between main windows',7188,-40000,'mm',40000,1]
+    ['slabOriginOffset','Origin to slab left edge',3494,-40000,'mm',40000,1]
   ]);
   function addWindowRows(table, windows, basement) {
     for (const [key, values] of Object.entries(windows)) {
@@ -219,7 +218,8 @@ export function createControls($) {
       const specs = [
         measuredWindowSize(key + 'Width','Width',values.width,basement ? 3000 : 4000),
         measuredWindowSize(key + 'Height','Height',values.height,basement ? 1500 : 3000),
-        values.offset === undefined ? null : [key + 'Offset', 'Centre from origin', values.offset, -40000, 'mm', 40000, 1],
+        values.offset === undefined ? null : [key === 'houseRight' ? 'houseWindowGap' : key + 'Offset',
+          'Left edge from window reference', values.offset, -40000, 'mm', 40000, 1],
         [key + 'Sill', basement ? 'Sill height above base bottom' : 'Sill height above ground', values.sill, 0, 'mm', basement ? 3000 : 12400, 1]
       ];
       for (const spec of specs) {
@@ -228,10 +228,6 @@ export function createControls($) {
           makeField(key, spec);
           const input = fields[spec[0]];
           cell.append(input);
-        } else {
-          const output = document.createElement('output');
-          output.dataset.windowCentre = key;
-          cell.append(output);
         }
         row.append(cell);
       }

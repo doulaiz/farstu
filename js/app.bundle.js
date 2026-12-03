@@ -677,16 +677,16 @@
     const windowMuntins = {};
     const houseWindows = {
       houseLeft: { label: "Left house window", sill: 1390, width: 1300, height: 1100 },
-      houseExtraLeft: { label: "Additional left house window", offset: 2700, sill: 1390, width: 700, height: 1100 },
-      houseUpper: { label: "Upper house window", offset: 4894, sill: 3490, width: 700, height: 500 },
-      houseExtraRight: { label: "Additional right house window", offset: 6800, sill: 1390, width: 700, height: 1100 },
-      houseRight: { label: "Right house window", sill: 1390, width: 1300, height: 1100 }
+      houseExtraLeft: { label: "Additional left house window", offset: 1050, sill: 1390, width: 700, height: 1100 },
+      houseUpper: { label: "Upper house window", offset: 3244, sill: 3490, width: 700, height: 500 },
+      houseExtraRight: { label: "Additional right house window", offset: 5150, sill: 1390, width: 700, height: 1100 },
+      houseRight: { label: "Right house window", offset: 7188, sill: 1390, width: 1300, height: 1100 }
     };
     const houseBasementWindows = {
-      houseBasementLeft: { label: "Left basement window", offset: 650, sill: 150, width: 900, height: 300 },
-      houseBasementExtraLeft: { label: "Additional left basement window", offset: 2700, sill: 150, width: 700, height: 300 },
-      houseBasementExtraRight: { label: "Additional right basement window", offset: 6800, sill: 150, width: 700, height: 300 },
-      houseBasementRight: { label: "Right basement window", offset: 9138, sill: 150, width: 900, height: 300 }
+      houseBasementLeft: { label: "Left basement window", offset: -1100, sill: 150, width: 900, height: 300 },
+      houseBasementExtraLeft: { label: "Additional left basement window", offset: 1050, sill: 150, width: 700, height: 300 },
+      houseBasementExtraRight: { label: "Additional right basement window", offset: 5150, sill: 150, width: 700, height: 300 },
+      houseBasementRight: { label: "Right basement window", offset: 7388, sill: 150, width: 900, height: 300 }
     };
     function makeField(group, [key, title, initial, min = 0, unit = "mm", max = 5e4, step = unit === "mm" ? 1 : "any", choices]) {
       const label = document.createElement("label");
@@ -798,8 +798,7 @@
       stockSize("rafterDepth", "Rafter depth", 170, timberDepths)
     ]);
     addFields("housePosition", [
-      ["slabOriginOffset", "Origin to slab left edge", 3494, -4e4, "mm", 4e4, 1],
-      ["houseWindowGap", "Gap between main windows", 7188, -4e4, "mm", 4e4, 1]
+      ["slabOriginOffset", "Origin to slab left edge", 3494, -4e4, "mm", 4e4, 1]
     ]);
     function addWindowRows(table, windows, basement) {
       for (const [key, values] of Object.entries(windows)) {
@@ -812,7 +811,15 @@
         const specs = [
           measuredWindowSize(key + "Width", "Width", values.width, basement ? 3e3 : 4e3),
           measuredWindowSize(key + "Height", "Height", values.height, basement ? 1500 : 3e3),
-          values.offset === void 0 ? null : [key + "Offset", "Centre from origin", values.offset, -4e4, "mm", 4e4, 1],
+          values.offset === void 0 ? null : [
+            key === "houseRight" ? "houseWindowGap" : key + "Offset",
+            "Left edge from window reference",
+            values.offset,
+            -4e4,
+            "mm",
+            4e4,
+            1
+          ],
           [key + "Sill", basement ? "Sill height above base bottom" : "Sill height above ground", values.sill, 0, "mm", basement ? 3e3 : 12400, 1]
         ];
         for (const spec of specs) {
@@ -821,10 +828,6 @@
             makeField(key, spec);
             const input = fields[spec[0]];
             cell2.append(input);
-          } else {
-            const output = document.createElement("output");
-            output.dataset.windowCentre = key;
-            cell2.append(output);
           }
           row.append(cell2);
         }
@@ -3080,6 +3083,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
         migratedWindowClearances = true;
       }
+      const windowReference = Number(savedFields.houseLeftWidth);
       for (const [prefix, fraction, reference] of [
         ["houseExtraLeft", 0.3, "houseLeft"],
         ["houseExtraRight", 0.7, "houseRight"],
@@ -3088,7 +3092,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       ]) {
         if (savedFields[prefix + "Offset"] === void 0) {
           addedHouseWindows = true;
-          savedFields[prefix + "Offset"] = String(Math.round(Number(savedFields.houseWallLeft) + fraction * Number(savedFields.houseWallWidth)));
+          const centre2 = Math.round(Number(savedFields.houseWallLeft) + fraction * Number(savedFields.houseWallWidth));
+          const width = Number(savedFields[prefix + "Width"] ?? fields[prefix + "Width"].dataset.initial);
+          savedFields[prefix + "Offset"] = String(saved2.windowReference === "mainLeftRightEdge" ? centre2 - windowReference - width / 2 : centre2);
         }
         for (const suffix of ["Width", "Height", "Sill"]) {
           if (savedFields[prefix + suffix] === void 0) {
@@ -3096,6 +3102,15 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           }
         }
       }
+      if (saved2.windowReference === void 0) {
+        for (const key of [...Object.keys(houseWindows), ...Object.keys(houseBasementWindows)]) {
+          if (key === "houseLeft" || key === "houseRight") continue;
+          const centre2 = savedFields[key + "Offset"] ?? { houseBasementLeft: "650", houseBasementRight: "9138" }[key];
+          if (typeof centre2 !== "string" || centre2.trim() === "") return false;
+          const width = Number(savedFields[key + "Width"] ?? fields[key + "Width"].dataset.initial);
+          savedFields[key + "Offset"] = String(Number(centre2) - windowReference - width / 2);
+        }
+      } else if (saved2.windowReference !== "mainLeftRightEdge") return false;
       for (const [key, input] of Object.entries(fields)) {
         const value = ([
           "houseBaseRecession",
@@ -3171,6 +3186,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     function settingsSnapshot() {
       return {
         version: 1,
+        windowReference: "mainLeftRightEdge",
         fields: Object.fromEntries(Object.entries(fields).map(([key, input]) => [key, input.value])),
         trimColour: trimColour.value,
         windowMuntins: Object.fromEntries(Object.entries(windowMuntins).map(([key, input]) => [key, input.value])),
@@ -3364,8 +3380,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           "houseWallWidth"
         );
       }
+      const windowReference = origin + v.houseLeftWidth;
       const houseOpenings = Object.keys(houseWindows).map((key) => {
-        const left = key === "houseLeft" ? origin : key === "houseRight" ? origin + v.houseLeftWidth + v.houseWindowGap : origin + v[key + "Offset"] - v[key + "Width"] / 2;
+        const left = key === "houseLeft" ? origin : windowReference + (key === "houseRight" ? v.houseWindowGap : v[key + "Offset"]);
         const right = left + v[key + "Width"];
         const sill = v[key + "Sill"] - v.slabThickness + v.slabDepth;
         const head = sill + v[key + "Height"];
@@ -3384,17 +3401,17 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         return { key, left, right, sill, head };
       });
       const basementOpenings = Object.entries(houseBasementWindows).map(([key, { label }]) => {
-        const centre2 = origin + v[key + "Offset"];
-        const halfWidth = v[key + "Width"] / 2;
+        const left = windowReference + v[key + "Offset"];
+        const right = left + v[key + "Width"];
         const sill = v[key + "Sill"];
         const head = sill + v[key + "Height"];
-        if (centre2 - halfWidth < houseA || centre2 + halfWidth > houseB) {
+        if (left < houseA || right > houseB) {
           flag(`${label} extends beyond the sides of the house wall.`, "houseWallLeft", "houseWallWidth", key + "Width", key + "Offset");
         }
         if (v.houseBaseHeight > 0 && head > v.houseBaseHeight) {
           flag(`${label} extends beyond the concrete base.`, "houseBaseHeight", key + "Height", key + "Sill");
         }
-        return { key, left: centre2 - halfWidth, right: centre2 + halfWidth, sill, head };
+        return { key, left, right, sill, head };
       });
       for (const [key, input] of Object.entries({
         ...fields,
@@ -3435,10 +3452,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         roofFinish: roofFinish.value
       };
       $("pier-legend").hidden = noPiers;
-      for (const opening of houseOpenings) {
-        const output = document.querySelector(`[data-window-centre="${opening.key}"]`);
-        if (output) output.textContent = millimetres.format((opening.left + opening.right) / 2 - origin);
-      }
       const flashing = standingFlashing(latest);
       const top = v.houseWallHeight - v.slabThickness + v.slabDepth;
       const ledger = roofLedgerSection(latest);
@@ -5035,7 +5048,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           }
           case "housePosition": {
             const first = houseOpenings.find((w) => w.key === "houseLeft");
-            const second = houseOpenings.find((w) => w.key === "houseRight");
             return [
               m(
                 "slabOriginOffset",
@@ -5045,15 +5057,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
                 onFacade,
                 slabOriginOffset,
                 [0, 20]
-              ),
-              m(
-                "houseWindowGap",
-                "Gap between main windows",
-                houseAt(first.right, first.sill),
-                houseAt(second.left, first.sill),
-                onFacade,
-                latest.houseWindowGap,
-                [0, 13]
               )
             ];
           }
@@ -5136,28 +5139,28 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
               )
             ];
           default: {
+            const windowReference = latest.houseLeftWidth - slabOriginOffset;
             const basement = basementOpenings.find((w2) => w2.key === section2);
             if (basement) {
-              const centre2 = (basement.left + basement.right) / 2;
               const sill = groundLevel + basement.sill, head = groundLevel + basement.head;
               return [
                 m(section2 + "Width", "Window width", houseBaseAt(basement.left, head), houseBaseAt(basement.right, head), onFacade),
                 m(section2 + "Height", "Window height", houseBaseAt(basement.left, sill), houseBaseAt(basement.left, head), onFacade, void 0, [-12, 0]),
-                m(section2 + "Offset", "Centre from origin", houseBaseAt(-slabOriginOffset, sill), houseBaseAt(centre2, sill), onFacade, void 0, [0, 13]),
+                m(section2 + "Offset", "Left edge from window reference", houseBaseAt(windowReference, sill), houseBaseAt(basement.left, sill), onFacade, void 0, [0, 13]),
                 m(section2 + "Sill", "Sill height", houseBaseAt(basement.right, groundLevel), houseBaseAt(basement.right, sill), onFacade, void 0, [13, 0])
               ];
             }
             const w = houseOpenings.find((w2) => w2.key === section2);
             if (!w) return [];
-            const c = (w.left + w.right) / 2;
+            const offsetKey = section2 === "houseRight" ? "houseWindowGap" : section2 + "Offset";
             return [
               m(section2 + "Width", "Window width", houseAt(w.left, w.head), houseAt(w.right, w.head), onFacade),
               m(section2 + "Height", "Window height", houseAt(w.left, w.sill), houseAt(w.left, w.head), onFacade, void 0, [-12, 0]),
-              ...fields[section2 + "Offset"] ? [m(
-                section2 + "Offset",
-                "Centre from origin",
-                houseAt(-slabOriginOffset, w.sill),
-                houseAt(c, w.sill),
+              ...section2 !== "houseLeft" ? [m(
+                offsetKey,
+                "Left edge from window reference",
+                houseAt(windowReference, w.sill),
+                houseAt(w.left, w.sill),
                 onFacade,
                 void 0,
                 [0, 13]
