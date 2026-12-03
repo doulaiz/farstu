@@ -973,7 +973,8 @@ try {
           `${selector} blocks the entry opening`);
         }
       };
-      checkCut('.house-facade, .cladding-facet:not([data-layer])',0);
+      checkCut('.house-facade, .cladding-facet:not([data-layer]):not(.house-cladding-exposed):not(.house-cladding-gap)',0);
+      checkCut('.house-cladding-exposed, .house-cladding-gap',-22);
       checkCut('polygon.house-concrete-base',-recession);
       assert(!doc.querySelector('.house-entry-back, .house-entry-side'),'The foyer should have no enclosing walls');
       for (const [direction,left,right,rise,colour] of [
@@ -1140,9 +1141,12 @@ try {
 
     doc.querySelector('[data-view="3d"]').click();
     // Both edges run along model x, so their projected horizontal spans are directly comparable.
-    const facade = points(doc.querySelector('.house-facade'));
-    const ground = points(doc.querySelector('.ground-plane'));
-    near(ground[1][0]-ground[0][0],facade[1][0]-facade[0][0],'3D ground and façade width');
+    const facade = [...doc.querySelectorAll('.house-facade')].flatMap(xs);
+    const ground = [...doc.querySelectorAll('.ground-plane')].flatMap(points);
+    const depth = ([x,y]) => y+x*.33/.866;
+    const rear = Math.min(...ground.map(depth));
+    const rearXs = ground.filter(p=>Math.abs(depth(p)-rear)<.01).map(p=>p[0]);
+    near(Math.max(...rearXs)-Math.min(...rearXs),Math.max(...facade)-Math.min(...facade),'3D ground and façade width');
   });
 
   await check('3D ground toggle preserves house and slab position and scale',async () => {
@@ -1771,7 +1775,24 @@ try {
       checkBoards({base,cover},wallWidth,baseWidth,coverWidth,overlap);
       const gaps = ['front','left','right'].map(name => {
         const width = Number(field(name === 'front' ? 'width' : 'length').value);
-        return checkBoards(elevationBoards(name,width),width,baseWidth,coverWidth,overlap);
+        const boards=elevationBoards(name,width);
+        if (name==='front') return checkBoards(boards,width,baseWidth,coverWidth,overlap);
+        // The rear ends are notched to the house base-board face above the concrete base.
+        const contact=Number(field('houseBaseRecession').value)-22;
+        const gap=boards.base[2][0]-boards.base[1][1],pitch=baseWidth+gap;
+        for (const [layer,w,offset] of [['base',baseWidth,0],['cover',coverWidth,(baseWidth+pitch-coverWidth)/2]]) {
+          const expected=[];
+          for(let a=offset;a+w<=width+.01;a+=pitch) {
+            const l=Math.max(a,name==='left'?contact:0),r=Math.min(a+w,name==='right'?width-contact:width);
+            if(l<r) expected.push([l,r]);
+          }
+          assert(boards[layer].length===expected.length,`Missing ${name} ${layer} boards`);
+          boards[layer].forEach(([a,b],i)=>{
+            near(a,expected[i][0],`${name} ${layer} start`); near(b,expected[i][1],`${name} ${layer} end`);
+          });
+        }
+        near(boards.base.at(-2)[1]-boards.base.at(-2)[0],baseWidth,'Full interior board width');
+        return gap;
       });
       near(gaps[1],gaps[2],'Equal-length side walls should have equal gaps');
       assert(Math.abs(gaps[0]-gaps[1]) > .01,'Spacing should adapt to the front wall width');
@@ -1783,10 +1804,13 @@ try {
       const x = value => (value-slab.left)/scale-houseLeft;
       const walls = [...doc.querySelectorAll('.house-plan')].map(bounds).map(b => [x(b.left),x(b.right)]);
       assert(walls.length === 2,'Top view did not leave a gap for the existing entry');
+      const porchLeft = -houseLeft, porchRight = porchLeft+Number(field('width').value);
       for (const [layer,layout] of Object.entries({base,cover})) {
         const actual = [...doc.querySelectorAll(`.house-cladding-plan[data-house-layer="${layer}"]`)]
           .map(bounds).sort((a,b) => a.left-b.left);
-        const expected = layout.flatMap(([a,b]) => walls.map(([left,right]) =>
+        const spans = layer === 'cover' ? walls.flatMap(([a,b]) =>
+          [[a,Math.min(b,porchLeft)],[Math.max(a,porchRight),b]]) : walls;
+        const expected = layout.flatMap(([a,b]) => spans.map(([left,right]) =>
           [Math.max(a,left),Math.min(b,right)]).filter(([left,right]) => right-left > .01));
         assert(actual.length === expected.length && actual.length > 2,`${layer}: Top view board count differs`);
         actual.forEach((board,i) => {
@@ -1795,6 +1819,16 @@ try {
           near((board.bottom-board.top)/scale,22,`${layer}: Top view thickness`);
         });
       }
+      const exposedGaps = [...doc.querySelectorAll('.house-cladding-plan[data-house-layer="gap"]')];
+      const expectedGaps = base.slice(1).flatMap(([a],i) => walls.map(([l,r]) =>
+        [Math.max(base[i][1],l,porchLeft),Math.min(a,r,porchRight)]).filter(([l,r]) => r-l>.01));
+      assert(exposedGaps.length && exposedGaps.length===expectedGaps.length,'Missing exposed board gaps in plan');
+      exposedGaps.forEach((g,i) => {
+        const box=bounds(g);
+        assert(g.getAttribute('fill')==='#000','Exposed board gap should be black');
+        near(x(box.left),expectedGaps[i][0],'Black gap starts at base-board edge');
+        near(x(box.right),expectedGaps[i][1],'Black gap stops at next board or porch boundary');
+      });
     }
     field('show-bom').click();
     const claddingRows = () => [...field('bom-rows').rows].filter(row => row.cells[0].textContent.includes('cladding boards'));
@@ -1824,6 +1858,34 @@ try {
     assert(field('status').textContent.includes('Cladding cannot fit the porch front') &&
       field('width').getAttribute('aria-invalid') === 'true' && field('drawing').innerHTML === lastValid,
       'A layout with uncovered gaps was accepted');
+  });
+
+  await check('Porch walls meet the exposed facade base-board face without stripping siding above the roof',async () => {
+    await load(true);
+    for (const baseHeight of [600,0]) {
+      edit('houseBaseHeight',baseHeight);
+      doc.querySelector('[data-view="plan"]').click();
+      const slab = doc.querySelector('.slab-plan').getBBox();
+      const width = Number(field('width').value), scale = slab.width/width;
+      const face = (baseHeight ? Number(field('houseBaseRecession').value) : 0)-22;
+      for (const side of ['left','right']) {
+        const layers = [...doc.querySelectorAll('.wall-plan')].map(p=>p.getBBox()).filter(b=>
+          b.y<slab.y+slab.height/2 && (side==='left' ? b.x<slab.x+slab.width/2 : b.x>slab.x+slab.width/2));
+        near((Math.min(...layers.map(b=>b.y))-slab.y)/scale,face,`${side} wall to base-board contact`);
+      }
+      doc.querySelector('[data-view="front"]').click();
+      const edge=doc.querySelector('.slab-edge').getBBox(), s=edge.width/width;
+      const top=edge.y-Number(field('frontWallHeight').value)*s-
+        Math.tan(Number(field('pitch').value)*Math.PI/180)*(Number(field('length').value)-(face+22))*s;
+      const gaps=[...doc.querySelectorAll('.house-cladding-gap')].map(p=>p.getBBox());
+      assert(gaps.length && gaps.every(b=> b.x>=edge.x-.01 && b.x+b.width<=edge.x+edge.width+.01 &&
+        b.y>=top-.01 && b.y+b.height<=edge.y+.01),'Black gaps escape the enclosed facade');
+      assert(gaps.some(b=>Math.abs(b.y-top)<.01),'Removal did not reach the roof underside');
+      assert([...doc.querySelectorAll('.cladding-cover:not([data-layer])')].some(p=>{
+        const b=p.getBBox();
+        return b.x>edge.x && b.x+b.width<edge.x+edge.width && Math.abs(b.y+b.height-top)<.01;
+      }),'House cover boards did not resume above the porch');
+    }
   });
 
   await check('House stock widths persist and legacy custom boards migrate without retaining thickness controls',async () => {

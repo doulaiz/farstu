@@ -3617,6 +3617,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const slabBase = -slabThickness;
       const roofFootprint = roof.map(([x, y]) => [x, y, groundLevel]);
       const houseBaseTop = groundLevel + houseBaseHeight;
+      const baseBoardFace = housePlanRecession - houseBoardThickness;
+      const stripped = { start: Math.max(0, houseA), end: Math.min(W, houseB), bottom: Math.max(0, houseBaseTop), top: Math.min(R, houseWallHeight) };
+      const stripFacade = stripped.start < stripped.end && stripped.bottom < stripped.top;
+      const atBaseBoard = (x, z) => [x, baseBoardFace, z];
       const houseBaseColor = "#d5d5d5";
       const entryCentre = houseEntryOffset - slabOriginOffset;
       const entryLeft = entryCentre - houseEntryWidth / 2, entryRight = entryCentre + houseEntryWidth / 2;
@@ -3692,6 +3696,19 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           const length = Math.hypot(...n2);
           if (length > epsilon2) return n2.map((v) => v / length);
         }
+      }
+      function clip(polygon, axis, limit, keepLess) {
+        const result = [];
+        for (let i = 0; i < polygon.length; i++) {
+          const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+          const da = (a[axis] - limit) * (keepLess ? -1 : 1);
+          const db = (b[axis] - limit) * (keepLess ? -1 : 1);
+          if (da >= 0) result.push(a);
+          if (da < 0 && db > 0 || da > 0 && db < 0) {
+            result.push(a.map((value, j) => value + (b[j] - value) * da / (da - db)));
+          }
+        }
+        return result;
       }
       function timberPrism(outer2, inner2, kind, colour, extra, returnColours = ["#f1cb9a", "#b3875c"], eye = camera) {
         const centre2 = outer2[0].map((_, i) => outer2.reduce((sum, p, j) => sum + p[i] + inner2[j][i], 0) / (2 * outer2.length));
@@ -3872,7 +3889,14 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       };
       function houseCladding(at, bottom, openings) {
         const high = houseWallHeight;
-        const strip = wallStrip(at, houseA, houseB, () => high, bottom, openings);
+        const strip = wallStrip(at, houseA, houseB, () => high, bottom, stripFacade ? [...openings, stripped] : openings);
+        if (stripFacade) {
+          const exposed = wallStrip(atBaseBoard, stripped.start, stripped.end, () => stripped.top, stripped.bottom, openings);
+          for (const [i, [a, b]] of houseBoards.base.entries()) {
+            exposed(a, b, stripped.bottom, stripped.top, "hsl(var(--cladding-hue) 65% 82%)", "house-cladding-base house-cladding-exposed");
+            if (i) exposed(houseBoards.base[i - 1][1], a, stripped.bottom, stripped.top, "#000", "house-cladding-gap");
+          }
+        }
         const edge = Math.min(22, cladding.house.pitch * 0.08, houseCoverBoardWidth * 0.2);
         for (const [a, b] of houseBoards.base) {
           strip(a, b, bottom, high, "#b99b63", "house-cladding-base", 0.13);
@@ -4237,19 +4261,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             face(points, colour, attrs);
             return;
           }
-          const clip = (polygon, axis, limit, keepLess) => {
-            const result = [];
-            for (let i = 0; i < polygon.length; i++) {
-              const a = polygon[i], b = polygon[(i + 1) % polygon.length];
-              const da = (a[axis] - limit) * (keepLess ? -1 : 1);
-              const db = (b[axis] - limit) * (keepLess ? -1 : 1);
-              if (da >= 0) result.push(a);
-              if (da < 0 && db > 0 || da > 0 && db < 0) {
-                result.push(a.map((value, j) => value + (b[j] - value) * da / (da - db)));
-              }
-            }
-            return result;
-          };
           const between = clip(clip(points, 0, entryLeft, false), 0, entryRight, true);
           for (const part of [
             clip(points, 0, entryLeft, true),
@@ -4305,7 +4316,14 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             );
           }
         }
-        houseSurface(houseAt, houseBaseTop, houseWallHeight, houseColor, "face house-facade", upperHoles);
+        houseSurface(
+          houseAt,
+          houseBaseTop,
+          houseWallHeight,
+          houseColor,
+          "face house-facade",
+          stripFacade ? [...upperHoles, stripped] : upperHoles
+        );
         houseCladding(houseAt, houseBaseTop, upperHoles);
         if (houseBaseHeight > 0) {
           for (const w of basementOpenings) {
@@ -4399,6 +4417,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }
       function drawWall(section2, length, top, op, name) {
         const isSide = name !== "front";
+        const wallStart = shapes.length;
         const boards = cladding[isSide ? "side" : "front"];
         for (const [key] of [...wallLayers].reverse()) {
           if (!visible(key) || key === "trim" || key === "cavity") continue;
@@ -4439,6 +4458,21 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
         if (!visible("studs") && visible("cavity")) {
           drawWallFrame((u, d, z) => section2(u, bands.studs[0] + d, z), 0, isSide ? sideFrameEnd(latest) : length, top, op, name !== "door");
+        }
+        if (isSide && stripFacade && baseBoardFace !== 0) {
+          const members = shapes.splice(wallStart);
+          for (const shape of members) {
+            const [tag, points, attrs] = shape;
+            if (points.every((p) => p[1] > Math.max(0, baseBoardFace)) || points.every((p) => p[0] < stripped.start || p[0] > stripped.end) || points.every((p) => p[2] < stripped.bottom)) {
+              shapes.push(shape);
+              continue;
+            }
+            const upper = clip(points, 2, stripped.bottom, false);
+            const fitted = baseBoardFace > 0 ? clip(upper, 1, baseBoardFace, false) : upper.map(([x, y, z]) => [x, y === 0 ? baseBoardFace : y, z]);
+            const pieces = [fitted];
+            if (points.some((p) => p[2] < stripped.bottom)) pieces.push(clip(points, 2, stripped.bottom, true));
+            for (const part of pieces) if (part.length >= 3 && plane(part)) shapes.push([tag, part, attrs]);
+          }
         }
         const at = (u, z) => section2(u, 0, z);
         const openingWall = { start: isSide ? housePlanRecession : 0, end: length, top };
@@ -4482,7 +4516,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const posts = wallPosts2(0, framingEnd, opening);
         function part(key, a, b, d, e) {
           const finish2 = key === "studs" ? framingEnd : key === "cover" || key === "base" ? isFront ? W : L : end;
-          for (const [start2, stop] of [[0, opening.start], [opening.end, finish2]]) {
+          const x = isDoor ? (d + e) / 2 : W - (d + e) / 2;
+          const contact = !isFront && stripFacade && x >= stripped.start && x <= stripped.end && (x <= entryLeft || x >= entryRight) ? baseBoardFace : 0;
+          if (a === 0) a = Math.min(0, contact);
+          for (const [start2, stop] of [[contact, opening.start], [opening.end, finish2]]) {
             const lo = Math.max(a, start2), hi = Math.min(b, stop);
             if (hi > lo) face(
               [at(lo, d), at(hi, d), at(hi, e), at(lo, e)],
@@ -4673,10 +4710,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         }
         for (const [kind, inner2, outer2, colour] of [
           ["base", houseBoardThickness, 2 * houseBoardThickness, "hsl(var(--cladding-hue) 65% 82%)"],
-          ["cover", 0, houseBoardThickness, "hsl(var(--cladding-hue) 75% 91%)"]
+          ["cover", 0, houseBoardThickness, "hsl(var(--cladding-hue) 75% 91%)"],
+          ["gap", houseBoardThickness, 2 * houseBoardThickness, "#000"]
         ]) {
-          for (const [a, b] of houseBoards[kind]) {
-            for (const [start, end] of wallSpans) {
+          const boards = kind === "gap" ? houseBoards.base.slice(1).map(([a], i) => [houseBoards.base[i][1], a]) : houseBoards[kind];
+          const spans = !stripFacade ? kind === "gap" ? [] : wallSpans : kind === "cover" ? wallSpans.flatMap(([a, b]) => [[a, Math.min(b, stripped.start)], [Math.max(a, stripped.end), b]]) : kind === "gap" ? wallSpans.map(([a, b]) => [Math.max(a, stripped.start), Math.min(b, stripped.end)]) : wallSpans;
+          for (const [a, b] of boards) {
+            for (const [start, end] of spans) {
               const left = Math.max(start, a), right = Math.min(end, b);
               if (left < right) face(
                 [
