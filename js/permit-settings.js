@@ -11,7 +11,7 @@ export const permitFields = [
   { key: 'existingGrade', label: 'Existing ground offset (mm relative to FG)', initial: -140, min: -4000, max: 1000 },
   { key: 'newGrade', label: 'New ground offset (mm relative to FG)', initial: -140, min: -4000, max: 1000 },
   { key: 'frost', label: 'Frost depth (mm below new grade)', initial: 1100, min: 0, max: 4000 },
-  { key: 'snow', label: 'Ground snow load (kN/m²; default Göteborg)', initial: 1.5, min: 0, max: 15, step: 0.1 }
+  { key: 'snow', label: 'Ground snow load (kN/m²; default Göteborg)', initial: 1.5, min: 0, max: 15, step: 0.1, unit: 'kN/m²' }
 ];
 
 export function permitSettings(values = {}, slabThickness = 140, slabDepth = 0) {

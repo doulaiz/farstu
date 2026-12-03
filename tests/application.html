@@ -139,6 +139,9 @@ try {
     field('show-permit-dialog').click();
     const dimension = doc.querySelector('#permit-dialog input[type="number"][max]');
     await focusField(dimension);
+    draft(dimension,1234);
+    dimension.dispatchEvent(new win.KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}));
+    assert(dimension.value === '1244','Permit dimensions must step by 10 mm without rounding typed values');
     draft(dimension,Number(dimension.max)+1);
     await pause();
     assert(feedback().startsWith('Maximum: '),'The permit field did not show its maximum');

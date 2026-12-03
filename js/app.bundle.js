@@ -707,6 +707,7 @@
           defaultValue: initial,
           inputMode: unit === "mm" ? "numeric" : "decimal"
         });
+        input.dataset.unit = unit;
       }
       const fieldTitle = windowSides.includes(group) ? `${group} window: ${title.toLowerCase().replace(/^window /, "")}` : Object.hasOwn(houseWindows, group) ? `${houseWindows[group].label}: ${title.toLowerCase()}` : Object.hasOwn(houseBasementWindows, group) ? `${houseBasementWindows[group].label}: ${title.toLowerCase()}` : group === "houseCladding" ? `Existing house: ${title.toLowerCase()}` : title;
       input.setAttribute("aria-label", unit ? `${fieldTitle} (${unit === "mm" ? "millimetres" : "degrees"})` : fieldTitle);
@@ -1444,7 +1445,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     { key: "existingGrade", label: "Existing ground offset (mm relative to FG)", initial: -140, min: -4e3, max: 1e3 },
     { key: "newGrade", label: "New ground offset (mm relative to FG)", initial: -140, min: -4e3, max: 1e3 },
     { key: "frost", label: "Frost depth (mm below new grade)", initial: 1100, min: 0, max: 4e3 },
-    { key: "snow", label: "Ground snow load (kN/m\xB2; default G\xF6teborg)", initial: 1.5, min: 0, max: 15, step: 0.1 }
+    { key: "snow", label: "Ground snow load (kN/m\xB2; default G\xF6teborg)", initial: 1.5, min: 0, max: 15, step: 0.1, unit: "kN/m\xB2" }
   ];
   function permitSettings(values = {}, slabThickness = 140, slabDepth = 0) {
     const defaults = [];
@@ -1989,6 +1990,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         for (const direction of spec.options) input.add(new Option(direction[0].toUpperCase() + direction.slice(1), direction));
       } else if (typeof spec.initial === "number") {
         Object.assign(input, { type: "number", min: spec.min, max: spec.max, step: spec.step || 1 });
+        input.dataset.unit = spec.unit ?? "mm";
       } else {
         input.maxLength = spec.maxLength;
       }
@@ -3311,26 +3313,28 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const pendingNumericInput = watchNumericLimits((input) => numericLimitMessage(input, input.form === form ? input === fields.pitch ? "\xB0" : "mm" : input.closest(".bom-table") ? "SEK" : "") || fieldProblems.get(input.id), () => {
       if (deferredValidation) update();
     });
-    function update(alignRoofWidth = false) {
+    function compatibleRightOverhangs() {
+      const { width, doorSideOverhang, tileWidth, rightOverhang } = fields;
+      if (roofMaterial.value !== "tiles" || ![width, doorSideOverhang, tileWidth].every((input) => input.validity.valid)) return [];
+      const baseWidth = Number(width.value) + Number(doorSideOverhang.value);
+      const step = Number(tileWidth.value);
+      const range = roofWidthRange(Number(width.value), Number(doorSideOverhang.value), step, Number(rightOverhang.max));
+      const options = [];
+      for (let total = range.min; total <= range.max; total += step) options.push(total - baseWidth);
+      return options;
+    }
+    function update(adjustRightOverhang = false) {
       tileLayoutGuidance.textContent = "";
       roofLayoutGuidance.textContent = "";
       tileLayoutGuidance.hidden = roofMaterial.value !== "tiles";
       const tiled = roofMaterial.value === "tiles";
       const roofStep = Number(fields.tileWidth.value);
-      let tileOverhangs = "";
-      if (tiled && fields.width.validity.valid && fields.doorSideOverhang.validity.valid && fields.tileWidth.validity.valid) {
-        const slab = Number(fields.width.value), left = Number(fields.doorSideOverhang.value);
-        const right = fields.rightOverhang;
-        const range = roofWidthRange(slab, left, roofStep, Number(right.max));
-        const options = [];
-        for (let total = range.min; total <= range.max; total += roofStep) options.push(fmt(total - slab - left));
-        tileOverhangs = `Right side overhangs that fit whole tile columns: ${options.join(", ")} mm.`;
-        if (alignRoofWidth && right.validity.valid) {
-          const previous = Number(right.value);
-          const next = Math.max(range.min, Math.min(range.max, Math.round((slab + left + previous) / roofStep) * roofStep)) - slab - left;
-          right.value = String(next);
-          if (next !== previous) adjustedRoofSettings = true;
-        }
+      const options = compatibleRightOverhangs();
+      const tileOverhangs = options.length ? `Right side overhangs that fit whole tile columns: ${options.map(fmt).join(", ")} mm.` : "";
+      const right = fields.rightOverhang;
+      if (adjustRightOverhang && options.length && right.validity.valid) {
+        const current = right.valueAsNumber;
+        right.value = String(options.reduce((best, value) => Math.abs(value - current) <= Math.abs(best - current) ? value : best));
       }
       const bad = /* @__PURE__ */ new Set();
       const messages = /* @__PURE__ */ new Set();
@@ -3476,10 +3480,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const windowReference = origin + v.houseLeftWidth;
       const houseOpenings = Object.keys(houseWindows).map((key) => {
         const left = key === "houseLeft" ? origin : windowReference + (key === "houseRight" ? v.houseWindowGap : v[key + "Offset"]);
-        const right = left + v[key + "Width"];
+        const right2 = left + v[key + "Width"];
         const sill = v[key + "Sill"] - v.slabThickness + v.slabDepth;
         const head = sill + v[key + "Height"];
-        if (left < houseA || right > houseB) {
+        if (left < houseA || right2 > houseB) {
           flag(
             `${houseWindows[key].label} extends beyond the sides of the house wall.`,
             "houseWallLeft",
@@ -3491,20 +3495,20 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (head > v.houseWallHeight - v.slabThickness + v.slabDepth) {
           flag(`${houseWindows[key].label} extends above the house wall.`, "houseWallHeight", key + "Height", key + "Sill");
         }
-        return { key, left, right, sill, head };
+        return { key, left, right: right2, sill, head };
       });
       const basementOpenings = Object.entries(houseBasementWindows).map(([key, { label }]) => {
         const left = windowReference + v[key + "Offset"];
-        const right = left + v[key + "Width"];
+        const right2 = left + v[key + "Width"];
         const sill = v[key + "Sill"];
         const head = sill + v[key + "Height"];
-        if (left < houseA || right > houseB) {
+        if (left < houseA || right2 > houseB) {
           flag(`${label} extends beyond the sides of the house wall.`, "houseWallLeft", "houseWallWidth", key + "Width", key + "Offset");
         }
         if (v.houseBaseHeight > 0 && head > v.houseBaseHeight) {
           flag(`${label} extends beyond the concrete base.`, "houseBaseHeight", key + "Height", key + "Sill");
         }
-        return { key, left, right, sill, head };
+        return { key, left, right: right2, sill, head };
       });
       const draft = pendingNumericInput();
       deferredValidation = draft?.form === form && fieldProblems.has(draft.id);
@@ -3559,8 +3563,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (ledgerLeft < houseA || ledgerRight > houseB || rear + ledger.top > top || planRecession > 0 && rear + ledger.bottom < v.houseBaseHeight - v.slabThickness + v.slabDepth) {
         backingIssues.push("part of the ledger lies outside the modeled fa\xE7ade backing");
       }
-      const intersectsLedger = (left, right, sill, head) => left < ledgerRight && right > ledgerLeft && sill < rear + ledger.top && head > rear + ledger.bottom;
-      if (houseOpenings.some(({ left, right, sill, head }) => intersectsLedger(left, right, sill, head))) {
+      const intersectsLedger = (left, right2, sill, head) => left < ledgerRight && right2 > ledgerLeft && sill < rear + ledger.top && head > rear + ledger.bottom;
+      if (houseOpenings.some(({ left, right: right2, sill, head }) => intersectsLedger(left, right2, sill, head))) {
         backingIssues.push("a house window crosses the ledger line");
       }
       if (intersectsLedger(entryCentre - v.houseEntryWidth / 2, entryCentre + v.houseEntryWidth / 2, 0, Math.min(v.doorHeight, top))) {
@@ -3579,7 +3583,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (head.visible) {
           surround.push([head.start, head.end, head.top - 10, head.top, sillProjection]);
         }
-        return surround.some(([left, right, bottom, top2, projection]) => flashing.left <= right && flashing.right >= left && flashing.bottom - slope * projection <= top2 && flashing.top >= bottom);
+        return surround.some(([left, right2, bottom, top2, projection]) => flashing.left <= right2 && flashing.right >= left && flashing.bottom - slope * projection <= top2 && flashing.top >= bottom);
       });
       $("flashing-warning").textContent = touching.length ? `Warning: the standing flashing (st\xE5ndskiva) or its apron touches or overlaps the existing ${touching.map((window2) => houseWindows[window2.key].label.toLowerCase().replace(" house", "")).join(", ")} or its surround. Adjust the roof or window layout and consult a roofer.` : "";
       const sideWall = { start: planRecession, end: v.length, top: (u) => rear - slope * (u - planRecession) };
@@ -5576,7 +5580,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         return;
       }
       if (target === fields.studWidth || target === fields.rafterWidth) syncTimberSizes();
-      update();
+      update(target === fields.width);
       if (fields[target.id] === target) showMeasurements(target.id);
     });
     form.addEventListener("submit", (event) => event.preventDefault());
@@ -5778,6 +5782,25 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (view === "3d") setZoom(next, 410, 246);
       else setZoom(next, Math.max(0, Math.min(drawingWidth, point.x)), Math.max(0, Math.min(drawingHeight, point.y)));
     }, { passive: false });
+    document.addEventListener("keydown", (event) => {
+      const input = event.target;
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || !(input instanceof HTMLInputElement) || input.type !== "number" || input.dataset.unit !== "mm" || input.disabled || input.readOnly || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      const up = event.key === "ArrowUp";
+      const current = input.valueAsNumber;
+      let next;
+      if (input === fields.rightOverhang && roofMaterial.value === "tiles") {
+        const options = compatibleRightOverhangs();
+        next = up ? options.find((value) => !Number.isFinite(current) || value > current) : options.findLast((value) => !Number.isFinite(current) || value < current);
+      } else {
+        const from = Number.isFinite(current) ? Math.round(current) : 0;
+        next = Math.max(Number(input.min), Math.min(Number(input.max), from + (up ? 10 : -10)));
+      }
+      if (next === void 0 || next === current) return;
+      input.value = String(next);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     document.addEventListener("keydown", (event) => {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || event.key.toLowerCase() !== "r" || event.target.isContentEditable || event.target.closest?.("input, textarea, select")) return;
       selectView("3d");

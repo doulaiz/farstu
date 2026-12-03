@@ -110,6 +110,7 @@ export function createControls($) {
     } else {
       Object.assign(input, { type: 'number', min, max, step, defaultValue: initial,
         inputMode: unit === 'mm' ? 'numeric' : 'decimal' });
+      input.dataset.unit = unit;
     }
     const fieldTitle = windowSides.includes(group) ? `${group} window: ${title.toLowerCase().replace(/^window /, '')}`
       : Object.hasOwn(houseWindows, group) ? `${houseWindows[group].label}: ${title.toLowerCase()}`

@@ -428,26 +428,31 @@ export function initDesigner() {
     if (deferredValidation) update();
   });
 
-  function update(alignRoofWidth = false) {
+  function compatibleRightOverhangs() {
+    const {width, doorSideOverhang, tileWidth, rightOverhang} = fields;
+    if (roofMaterial.value !== 'tiles' || ![width,doorSideOverhang,tileWidth].every(input => input.validity.valid)) return [];
+    const baseWidth = Number(width.value)+Number(doorSideOverhang.value);
+    const step = Number(tileWidth.value);
+    const range = roofWidthRange(Number(width.value),Number(doorSideOverhang.value),step,Number(rightOverhang.max));
+    const options = [];
+    for (let total = range.min; total <= range.max; total += step) options.push(total-baseWidth);
+    return options;
+  }
+
+  function update(adjustRightOverhang = false) {
     tileLayoutGuidance.textContent = '';
     roofLayoutGuidance.textContent = '';
     tileLayoutGuidance.hidden = roofMaterial.value !== 'tiles';
     const tiled = roofMaterial.value === 'tiles';
     const roofStep = Number(fields.tileWidth.value);
-    let tileOverhangs = '';
-    if (tiled && fields.width.validity.valid && fields.doorSideOverhang.validity.valid && fields.tileWidth.validity.valid) {
-      const slab = Number(fields.width.value), left = Number(fields.doorSideOverhang.value);
-      const right = fields.rightOverhang;
-      const range = roofWidthRange(slab,left,roofStep,Number(right.max));
-      const options = [];
-      for (let total = range.min; total <= range.max; total += roofStep) options.push(fmt(total-slab-left));
-      tileOverhangs = `Right side overhangs that fit whole tile columns: ${options.join(', ')} mm.`;
-      if (alignRoofWidth && right.validity.valid) {
-        const previous = Number(right.value);
-        const next = Math.max(range.min,Math.min(range.max,Math.round((slab+left+previous)/roofStep)*roofStep))-slab-left;
-        right.value = String(next);
-        if (next !== previous) adjustedRoofSettings = true;
-      }
+    const options = compatibleRightOverhangs();
+    const tileOverhangs = options.length
+      ? `Right side overhangs that fit whole tile columns: ${options.map(fmt).join(', ')} mm.` : '';
+    const right = fields.rightOverhang;
+    if (adjustRightOverhang && options.length && right.validity.valid) {
+      const current = right.valueAsNumber;
+      right.value = String(options.reduce((best,value) =>
+        Math.abs(value-current) <= Math.abs(best-current) ? value : best));
     }
     const bad = new Set();
     const messages = new Set();
@@ -2311,7 +2316,7 @@ export function initDesigner() {
       return;
     }
     if (target === fields.studWidth || target === fields.rafterWidth) syncTimberSizes();
-    update();
+    update(target === fields.width);
     if (fields[target.id] === target) showMeasurements(target.id);
   });
   form.addEventListener('submit', (event) => event.preventDefault());
@@ -2512,6 +2517,28 @@ export function initDesigner() {
     if (view === '3d') setZoom(next,410,246);
     else setZoom(next,Math.max(0,Math.min(drawingWidth,point.x)),Math.max(0,Math.min(drawingHeight,point.y)));
   },{passive:false});
+  document.addEventListener('keydown', (event) => {
+    const input = event.target;
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
+      !(input instanceof HTMLInputElement) || input.type !== 'number' || input.dataset.unit !== 'mm' ||
+      input.disabled || input.readOnly || !['ArrowUp','ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const up = event.key === 'ArrowUp';
+    const current = input.valueAsNumber;
+    let next;
+    if (input === fields.rightOverhang && roofMaterial.value === 'tiles') {
+      const options = compatibleRightOverhangs();
+      next = up ? options.find(value => !Number.isFinite(current) || value > current)
+        : options.findLast(value => !Number.isFinite(current) || value < current);
+    } else {
+      const from = Number.isFinite(current) ? Math.round(current) : 0;
+      next = Math.max(Number(input.min),Math.min(Number(input.max),from+(up ? 10 : -10)));
+    }
+    if (next === undefined || next === current) return;
+    input.value = String(next);
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+  });
   document.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey ||
       event.key.toLowerCase() !== 'r' || event.target.isContentEditable ||

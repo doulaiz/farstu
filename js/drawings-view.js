@@ -31,6 +31,7 @@ export function createDrawingsView($) {
       for (const direction of spec.options) input.add(new Option(direction[0].toUpperCase() + direction.slice(1), direction));
     } else if (typeof spec.initial === 'number') {
       Object.assign(input, { type: 'number', min: spec.min, max: spec.max, step: spec.step || 1 });
+      input.dataset.unit = spec.unit ?? 'mm';
     } else {
       input.maxLength = spec.maxLength;
     }
