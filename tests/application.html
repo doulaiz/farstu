@@ -5,7 +5,7 @@
 <pre id="results">Running...</pre>
 <script type="module">
 import { deromeCatalogue } from '../js/derome.js';
-import { clippedHeight, openingFrameIssues, sideFrameEnd, wallMembers, wallPosts } from '../js/framing.js';
+import { openingFrameIssues, wallMembers, wallPosts } from '../js/framing.js';
 import { buildBom, matchLumber } from '../js/bom.js';
 import { createNumberFormat } from '../js/number-format.js';
 import { openingHeadFlashing, windowSillFlashing } from '../js/windows.js';
@@ -150,7 +150,7 @@ try {
       'Sloping head and missing jamb must both be flagged');
   });
 
-  await check('Doubled sill studs avoid grid overlaps and feed the lumber estimate',() => {
+  await check('Datum grid, supported headers and interrupted studs feed the lumber estimate',() => {
     const top = () => 2350;
     const opening = {start:900,end:1800,bottom:900,top:1900};
     const posts = wallPosts(0,2800,opening,45,600);
@@ -171,20 +171,24 @@ try {
       member.a < opening.end && member.b > opening.start),
       'A stud remains in the clear rough opening');
 
-    for (const start of [580.5,600]) {
-      const op = {start,end:start+900,bottom:900,top:1900};
-      const members = wallMembers(0,2800,top,op,45,600,true);
-      const lower = members.filter(m => m.kind === 'stud' && m.a >= op.start && m.b <= op.end &&
-        m.low(m.a) === 45 && m.high(m.a) === 855).sort((a,b) => a.a-b.a);
-      for (const a of [op.start,op.start+45,op.end-90,op.end-45]) {
-        assert(lower.filter(m => m.a === a && m.b === a+45).length === 1,'Missing or duplicated sill stud');
+    for (const isWindow of [false,true]) {
+      const op = {...opening,bottom:isWindow ? 900 : 0};
+      const members = wallMembers(0,2800,top,op,45,600,isWindow);
+      const header = members.find(m => m.kind === 'opening-header');
+      assert(header.a === 855 && header.b === 1845,'Header must span both jack studs');
+      for (const [a,height] of [[810,2305],[855,1900],[1800,1900],[1845,2305]]) {
+        assert(members.some(m => m.kind === 'stud' && m.a === a && m.b === a+45 &&
+          m.low(a) === 45 && m.high(a) === height),'Missing king or header-bearing jack');
       }
-      assert(lower.every((m,i) => !i || lower[i-1].b <= m.a),'Sill studs overlap a regular grid stud');
-      const above = list => list.filter(m => m.kind === 'stud' && m.a >= op.start && m.b <= op.end &&
-        m.low(m.a) === op.top+45).map(m => `${m.a},${m.b}`).join(';');
-      assert(above(members) === above(wallMembers(0,2800,top,op,45,600)),
-        'Adding sill studs changed the framing above the opening');
+      assert(members.filter(m => m.kind === 'window-sill').length === Number(isWindow),'Incorrect sill count');
+      const short = members.filter(m => m.kind === 'stud' && m.a >= op.start && m.b <= op.end);
+      assert(short.length === (isWindow ? 4 : 2) && short.every(m => [1177.5,1511.25].includes(m.a)),
+        'The interrupted grid line and the oversized king-to-grid bay should receive cripples');
     }
+    const has600 = start => wallPosts(0,2800,{...opening,start},45,600).some(([a]) => a === 577.5);
+    assert(has600(812.5) && !has600(812.4),'100 mm clear gap to the king is the sliver threshold');
+    const has2400 = end => wallPosts(0,end,opening,45,600).some(([a]) => a === 2377.5);
+    assert(has2400(2612.5) && !has2400(2612.4),'100 mm clear gap to end backing is the sliver threshold');
 
     const slope = .25;
     const model = {
@@ -195,23 +199,83 @@ try {
       roofWidth:3160,doorSideOverhang:180,frontOverhang:350,rafterWidth:45,rafterDepth:170,
       rafterSpacing:600,roofMaterial:'standingSeam',houseBaseBoardWidth:145,houseCoverBoardWidth:120,trimWidth:95
     };
-    const sideTop = u => model.rear-slope*u;
-    const walls = [
-      [sideFrameEnd(model),sideTop,{start:550,end:1550,bottom:0,top:2100}],
-      [model.width,top,model.windows.front],
-      [sideFrameEnd(model),sideTop,model.windows.right]
-    ];
-    let oldCount = 0;
-    for (const [end,wallTop,opening] of walls) {
-      for (const m of wallMembers(0,end,wallTop,opening,45,600)) {
-        const height = u => clippedHeight(wallTop,m.high,u)-clippedHeight(wallTop,m.low,u);
-        if (Math.max(height(m.a),height(m.b)) <= 0) continue;
-        if (m.kind === 'stud') oldCount++;
+    const bom = buildBom(model);
+    const cuts = role => bom.filter(row => row.role === role).flatMap(row => row.cuts);
+    assert(cuts('Studs').length === 11+14+13 && cuts('Opening headers').sort((a,b) => a-b).join() === '990,990,1090',
+      'Takeoff must count the three framed walls and include jack bearing in header lengths');
+  });
+
+  await check('Window framing sweep: both bearings, upper and lower supports, and no bay over 600 mm',() => {
+    for (const t of [45,70]) for (const spacing of [300,437,599,600]) {
+      for (const length of [1200,1799,1800,1801,2075,2800,5999,6000]) {
+        for (const width of [500,600,900,1200,1500]) {
+          for (const left of [2*t,3*t,spacing-1,spacing,spacing+1,(length-width)/2,length-width-3*t,length-width-2*t]) {
+            if (left < 2*t || length-left-width < 2*t) continue;
+            for (const slope of [0,.25,1]) {
+              const op = {start:left,end:left+width,bottom:750,top:1850};
+              const top = u => 2300+(length-u)*slope;
+              const label = `${length} mm wall, ${width} mm opening at ${left}, ${t} @ ${spacing}, slope ${slope}`;
+              const issues = openingFrameIssues(0,length,top,op,t,spacing);
+              const clashes = [left,length-left-width].some(edge => edge>2*t && edge<3*t);
+              assert(Boolean(issues.length) === clashes,`Wrong corner/king fit: ${label}`);
+              if (clashes) continue;
+              const members = wallMembers(0,length,top,op,t,spacing,true);
+              const studs = members.filter(m => m.kind === 'stud');
+              for (const [a,king] of [[left-2*t,true],[left-t,false],[op.end,false],[op.end+t,true]]) {
+                assert(studs.some(m => m.a===a && m.b===a+t && m.low(a)===t &&
+                  m.high(a)===(king ? top(a)-t : op.top)),`Missing ${king?'king':'jack'}: ${label}`);
+              }
+              assert(members.some(m => m.kind==='window-sill' && m.a===left && m.b===op.end &&
+                m.high(left)===op.bottom) && members.some(m => m.kind==='opening-header' &&
+                m.a===left-t && m.b===op.end+t && m.low(left)===op.top),`Unsupported sill/header: ${label}`);
+              for (const z of [op.bottom/2,(op.bottom+op.top)/2,op.top+t+1]) {
+                const atHeight = studs.filter(m => m.low(m.a)<z && m.high(m.a)>z).sort((a,b) => a.a-b.a);
+                const inside = atHeight.filter(m => m.a<op.end && m.b>left);
+                const clear = z>op.bottom && z<op.top;
+                assert(clear ? !inside.length : inside.length>0,`Incorrect opening support at z=${z}: ${label}`);
+                assert(atHeight[0].a===0 && atHeight.at(-1).b===length,`Missing end support: ${label}`);
+                for (let i=1;i<atHeight.length;i++) {
+                  const p=atHeight[i-1], q=atHeight[i];
+                  if (clear && p.b===left && q.a===op.end) continue;
+                  assert(q.a>=p.b-1e-8 && q.a-p.a<=600+1e-8,`Bad stud bay ${q.a-p.a} at z=${z}: ${label}`);
+                }
+              }
+              const door = wallMembers(0,length,top,{...op,bottom:0},t,spacing,false);
+              assert(!door.some(m => m.kind==='window-sill' ||
+                (m.a<op.end && m.b>left && m.low(m.a)<op.top)),`Door opening obstructed: ${label}`);
+              const above = door.filter(m => m.kind==='stud' && m.high(m.a)>op.top+t)
+                .sort((a,b) => a.a-b.a);
+              assert(above.every((m,i) => !i || m.a-above[i-1].a<=600+1e-8),`Oversized bay above door: ${label}`);
+            }
+          }
+        }
       }
     }
-    const studCuts = buildBom(model).filter(row => row.role === 'Studs').reduce((n,row) => n+row.cuts.length,0);
-    assert(studCuts === oldCount+7,
-      'Lumber estimate did not add the sill studs without double-counting an overlapping cripple');
+  });
+
+  await check('Impossible window bearings and excessive roof spacing cannot replace a valid frame',async () => {
+    await load(true);
+    field('show-construction').click();
+    const framing = field('construction-drawings').innerHTML;
+    field('rafterSpacing').value='601';
+    field('rafterSpacing').dispatchEvent(new win.Event('input',{bubbles:true}));
+    assert(field('rafterSpacing').getAttribute('aria-invalid')==='true','601 mm accepted');
+    assert(field('construction-drawings').innerHTML===framing,'Invalid spacing replaced the last valid frame');
+    edit('rafterSpacing',600);
+    field('rightLeft').value='0';
+    field('rightLeft').dispatchEvent(new win.Event('input',{bubbles:true}));
+    assert(field('status').textContent.includes('Cannot frame the right window'),'Missing corner bearing accepted');
+    edit('rightLeft',300);
+    field('frontBottom').value='1300';
+    field('frontBottom').dispatchEvent(new win.Event('input',{bubbles:true}));
+    assert(field('status').textContent.includes('Cannot frame the front window'),'Incomplete header accepted');
+    edit('frontBottom',900);
+    const saved=JSON.parse(localStorage.getItem(settingsKey));
+    saved.fields.rafterSpacing='1200';
+    localStorage.setItem(settingsKey,JSON.stringify(saved));
+    await load();
+    assert(field('rafterSpacing').value==='600' && field('rightLeft').value==='300' &&
+      doc.body.textContent.includes('Saved rafter spacing was reduced'),'Legacy layout was discarded or not capped');
   });
 
   await check('Stock matching prefers exact or equally close non-undersized lumber within the right family', () => {
@@ -230,10 +294,10 @@ try {
   await check('Rafter takeoff reuses offcuts, respects kerf and retains cuts longer than available stock', () => {
     const opening = {start:400,end:1300,bottom:900,top:1900};
     const rafters = cut => buildBom({
-      width:2000,length:cut+45,wallThickness:145,slabThickness:140,frontWallHeight:2350,rear:2350,slope:0,
+      width:645,length:cut+45,wallThickness:145,slabThickness:140,frontWallHeight:2350,rear:2350,slope:0,
       windows:{front:opening,right:opening},offset:400,doorWidth:900,doorHeight:2100,
-      studWidth:45,studDepth:145,studSpacing:600,roofWidth:2000,doorSideOverhang:0,frontOverhang:0,
-      rafterWidth:45,rafterDepth:170,rafterSpacing:3000,houseBaseBoardWidth:145,houseCoverBoardWidth:120
+      studWidth:45,studDepth:145,studSpacing:600,roofWidth:645,doorSideOverhang:0,frontOverhang:0,
+      rafterWidth:45,rafterDepth:170,rafterSpacing:600,houseBaseBoardWidth:145,houseCoverBoardWidth:120
     }).filter(row => row.role === 'Rafters');
     for (const [cut,length,count] of [[1497,3000,1],[1498,3000,2],[3000,3000,2],[5401,undefined,0]]) {
       const rows = rafters(cut);
@@ -276,7 +340,7 @@ try {
       walls[1].textContent.includes('Door rough opening:') &&
       walls[2].querySelector('figcaption').textContent.includes('Top slopes'),
       'Wall drawings omitted key framing or opening dimensions');
-    assert(walls[0].textContent.includes('Paired sill studs at both opening ends: 45 mm c/c.') &&
+    assert(walls[0].textContent.includes('below the sill') &&
       walls[0].querySelector('.stud-spacing-caption')?.textContent.includes('c/c') &&
       walls.slice(1).every(wall => wall.querySelector('.stud-spacing-label')?.textContent.includes('c/c')),
       'Wall drawings omitted opening-stud or centre-to-centre dimensions');
@@ -488,19 +552,6 @@ try {
         mm(a-prevB,spacing-memberWidth,`${description}, bay ${i} clear gap`);
       });
     };
-    const wallCentres = (span,start,end,stud,spacing,level) => {
-      const fixed = [];
-      for (const centre of [stud/2,span-stud/2,start-stud/2,end+stud/2,1.5*stud,span-1.5*stud]) {
-        if (fixed.every(post => Math.abs(post-centre) >= stud)) fixed.push(centre);
-      }
-      const onGrid = Array.from({length:Math.floor((span-stud/2)/spacing)},(_,i) => (i+1)*spacing)
-        .filter(centre => fixed.every(post => Math.abs(post-centre) >= stud));
-      const outside = centre => centre+stud/2 <= start || centre-stud/2 >= end;
-      if (level === 'opening') return [...fixed,...onGrid].filter(outside).sort((a,b) => a-b);
-      const sill = level === 'sill' ? [start+stud/2,start+1.5*stud,end-1.5*stud,end-stud/2] : [];
-      return [...fixed,...sill,...onGrid.filter(centre => sill.every(post => Math.abs(post-centre) >= stud))]
-        .sort((a,b) => a-b);
-    };
     const verifyWall = (svg,name,span,start,openingWidth,bottom,top) => {
       const stud = value('studWidth'), spacing = value('studSpacing');
       const opening = svg.querySelector('rect.rough-opening');
@@ -516,20 +567,23 @@ try {
         const actual = shapes.filter(([, ,c,d]) => (c[1]+d[1])/2 < y)
           .filter(([a,b]) => y < (a[1]+b[1])/2)
           .map(([a,b]) => [(a[0]-origin)/scale,(b[0]-origin)/scale]);
-        verifyBays(actual,wallCentres(span,start,start+openingWidth,stud,spacing,level),stud,`${name} ${level}`);
+        const members = wallMembers(0,span,() => top+500,{start,end:start+openingWidth,bottom,top},stud,spacing,bottom>0);
+        const expected = members.filter(m => m.kind === 'stud' && m.low(m.a)<z && m.high(m.a)>z)
+          .map(m => (m.a+m.b)/2).sort((a,b) => a-b);
+        verifyBays(actual,expected,stud,`${name} ${level}`);
       }
     };
     const cases = [
       ['compact, low pitch', {width:1200,length:1600,pitch:6,roofWidth:1289,doorSideOverhang:20,
-        frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:250,offset:180,rafterSpacing:1200}],
+        frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:250,offset:180,rafterSpacing:600}],
       ['short overhang on both sides', {width:1200,length:1601,pitch:6.25,roofWidth:1290,doorSideOverhang:30,
-        frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:251,offset:180,rafterSpacing:1200}],
+        frontWidth:500,frontLeft:155,rightWidth:500,rightLeft:251,offset:180,rafterSpacing:599}],
       ['odd spans and asymmetric overhangs', {width:2801,length:2333,pitch:14.5,roofWidth:3281,
         doorSideOverhang:127,studSpacing:437,rafterSpacing:487,offset:601,frontLeft:993,rightLeft:480}],
       ['tiled roof without a recessed base', {width:3303,length:3001,pitch:22,roofWidth:3900,
         houseBaseHeight:0,doorSideOverhang:317,studSpacing:300,rafterSpacing:300,frontLeft:400,rightLeft:905},'tiles'],
       ['maximum span and pitch with 70 mm framing', {width:6000,length:6000,pitch:60,roofWidth:7857,
-        doorSideOverhang:913,studWidth:70,rafterWidth:70,studSpacing:300,rafterSpacing:931,
+        doorSideOverhang:913,studWidth:70,rafterWidth:70,studSpacing:300,rafterSpacing:591,
         offset:1800,frontLeft:1200,rightLeft:2300}],
       ...[6,60].flatMap(pitch => [0,1000].map(left => [
         `${pitch}° with a ${left ? 'left' : 'right'}-only 1000 mm overhang`,
@@ -623,7 +677,7 @@ try {
     }
   });
 
-  await check('Both porch windows show doubled sill studs and reject insufficient clearance',async () => {
+  await check('Both porch windows show grid cripples and reject insufficient sill clearance',async () => {
     await load(true);
     doc.querySelector('[data-layer-preset="timber"]').click();
     const bounds = node => {
@@ -638,11 +692,10 @@ try {
       const scale = (slab.right-slab.left)/Number(field(side === 'front' ? 'width' : 'length').value);
       const width = Number(field('studWidth').value), sill = Number(field(side+'Bottom').value);
       const studs = [...doc.querySelectorAll('polygon.lumber.stud')].map(bounds);
-      for (const x of [opening.left,opening.left+width*scale,opening.right-2*width*scale,opening.right-width*scale]) {
-        assert(studs.some(stud => Math.abs(stud.left-x) < .01 && Math.abs(stud.right-x-width*scale) < .01 &&
-          Math.abs(stud.top-(slab.top-(sill-width)*scale)) < .01 &&
-          Math.abs(stud.bottom-(slab.top-width*scale)) < .01),`Missing doubled sill stud in ${side} view`);
-      }
+      const lower = studs.filter(stud => Math.abs(stud.top-(slab.top-(sill-width)*scale)) < .01 &&
+        Math.abs(stud.bottom-(slab.top-width*scale)) < .01);
+      assert(lower.length && lower.every(stud => stud.left > opening.left && stud.right < opening.right),
+        `Missing or misplaced under-sill supports in ${side} elevation`);
     }
     for (const side of ['front','right']) {
       field(side+'Bottom').value = '90';
@@ -2192,8 +2245,8 @@ try {
       Math.abs(Number(glass[1].getAttribute('x')) - 95.45) < .001,
       'Permit plan did not use front and right clearances');
     field('show-designer').click();
-    edit('rightLeft', 0);
-    field('rightBottom').value = '1400';
+    edit('rightLeft', 150);
+    field('rightBottom').value = '1500';
     field('rightBottom').dispatchEvent(new win.Event('input',{bubbles:true}));
     assert(field('status').textContent.includes('does not fit between the slab and the roofline'),
       'A right window above the sloping roofline was accepted');

@@ -1,4 +1,4 @@
-import { sideFrameEnd, wallCore } from './framing.js';
+import { maxFrameSpacing, sideFrameEnd, wallCore } from './framing.js';
 import { deromeCatalogue } from './derome.js';
 
 export const roofMaterials = {
@@ -22,35 +22,40 @@ export const roofLedgerDepth = 45;
 export const outriggerWidth = 45;
 
 export function roofFrame(model) {
-  const {width,length,roofWidth,doorSideOverhang,rafterWidth:w,rafterSpacing:spacing,rafterDepth,slope} = model;
+  const {width,length,roofWidth,doorSideOverhang,rafterWidth:w,rafterDepth,slope} = model;
+  const spacing = Math.min(model.rafterSpacing,maxFrameSpacing);
   const [outside,inside] = wallCore(model);
   const leftEdge = -doorSideOverhang, rightEdge = leftEdge+roofWidth;
   const vertical = Math.hypot(1,slope), depth = rafterDepth*vertical;
   const drop = Math.min(45,rafterDepth/2)*vertical;
   const rear = roofRearOffset(model);
-  const start = rear+roofLedgerDepth, end = rear+roofRun(model);
+  const run = roofRun(model), start = rear+roofLedgerDepth, end = rear+run;
   const frontBearing = [sideFrameEnd(model),length-outside];
   // Keep the edge member directly supported where it can share the side-wall bearing line.
   const wallRafter = edge => edge+w/2 >= outside ? edge : Math.max(edge+w,(outside+inside-w)/2);
   const leftWall = wallRafter(leftEdge), rightWallLocal = wallRafter(width-rightEdge);
   const rightWall = width-rightWallLocal-w;
   const leftFly = leftWall !== leftEdge, rightFly = rightWallLocal !== width-rightEdge;
-  const left = leftWall, right = rightWall;
-  const bays = Math.max(leftFly || rightFly ? 2 : 1,Math.ceil((right-left)/spacing));
-  const rafters = [ ...(leftFly ? [{x:leftEdge,kind:'fly-rafter',height:depth}] : []),
-    ...Array.from({length:bays+1},(_,i) => {
-      const dropped = (i === 0 && leftFly) || (i === bays && rightFly);
-      return {x:left+(right-left)*i/bays,kind:dropped ? 'bearing-rafter' : 'rafter',height:dropped ? depth-drop : depth};
-    }),
-    ...(rightFly ? [{x:rightEdge-w,kind:'fly-rafter',height:depth}] : []) ];
+  // Keep at least one inboard tie-back when a verge needs outriggers.
+  const bearingSpan = rightWall-leftWall;
+  const bays = Math.max(leftFly || rightFly ? 2 : 1,Math.ceil(bearingSpan/spacing));
+  const mainSpacing = bearingSpan/bays;
+  const main = Array.from({length:bays+1},(_,i) => {
+    const dropped = (i === 0 && leftFly) || (i === bays && rightFly);
+    return {x:i === bays ? rightWall : leftWall+i*mainSpacing,
+      kind:dropped ? 'bearing-rafter' : 'rafter',height:dropped ? depth-drop : depth};
+  });
+  const rafters = [...main];
+  if (leftFly) rafters.unshift({x:leftEdge,kind:'fly-rafter',height:depth});
+  if (rightFly) rafters.push({x:rightEdge-w,kind:'fly-rafter',height:depth});
 
   const outriggers = [], vergeBlocking = [];
-  const rows = Math.max(2,Math.ceil((length-start)/600));
-  const rowStarts = [start,...Array.from({length:rows},(_,i) =>
-    start+(i+.5)*(length-start)/rows-outriggerWidth/2),end-outriggerWidth];
+  const rowSpan = end-outriggerWidth-start;
+  const rowBays = Math.max(1,Math.ceil(rowSpan*vertical/maxFrameSpacing));
+  const rowStarts = Array.from({length:rowBays+1},(_,i) => start+i*rowSpan/rowBays);
   for (const [fly,a,b,wall,edge] of [
-    [leftFly,leftEdge+w,left+(right-left)/bays,leftWall,leftEdge],
-    [rightFly,right-(right-left)/bays+w,rightEdge-w,rightWall,rightEdge-w]
+    [leftFly,leftEdge+w,main[1].x,leftWall,leftEdge],
+    [rightFly,main.at(-2).x+w,rightEdge-w,rightWall,rightEdge-w]
   ]) {
     if (!fly) continue;
     for (const y of rowStarts) outriggers.push({left:a,right:b,start:y,end:y+outriggerWidth});
@@ -64,7 +69,8 @@ export function roofFrame(model) {
       }
     }
   }
-  return {rafters,outriggers,vergeBlocking,depth,drop,start,end,frontBearing};
+  return {rafters,outriggers,vergeBlocking,depth,drop,start,end,frontBearing,
+    bays,mainSpacing,run,slopedRun:run*vertical,rafterLength:(end-start)*vertical};
 }
 
 const ledgerHeights = deromeCatalogue.filter(item => item.family === 'frame' && item.width === roofLedgerDepth)
@@ -150,28 +156,16 @@ export function roofPitchGuidance(material, pitch) {
       : 'Standing-seam metal needs at least 6°. Increase the pitch.';
     return { valid: false, message };
   }
-  if (material === 'tiles' && pitch < 22) {
-    return {
-      valid: true,
-      message: '14°–22° tile roofs need a high-grade, fully sealed underlayment with taped or welded seams.'
-    };
-  }
   if (material === 'tiles') {
-    return {
-      valid: true,
-      message: 'Use a continuous roof underlay beneath the tiles; keep the cavity ventilated and drain the underlay at the eaves.'
-    };
+    const underlay = pitch < 22
+      ? '14°–22° tile roofs need a high-grade, fully sealed underlayment with taped or welded seams.'
+      : 'Use a continuous roof underlay beneath the tiles; keep the cavity ventilated and drain the underlay at the eaves.';
+    return {valid:true,message:`${underlay} Over the solid deck and counter-battens, set tile battens to the supplier’s exposure gauge. Have rafter depth and spacing checked for tile weight, snow and deflection.`};
   }
-  if (isLowPitchMetal(material, pitch)) {
-    return {
-      valid: true,
-      message: 'Below 14°, use a double-seamed standing-seam metal system rated for the actual pitch, over solid decking and sealed underlayment. Verify seams, flashings and drainage with the supplier.'
-    };
-  }
-  return {
-    valid: true,
-    message: 'Use a continuous waterproof underlayment on a solid deck beneath the metal covering.'
-  };
+  const underlay = isLowPitchMetal(material, pitch)
+    ? 'Below 14°, use a double-seamed standing-seam metal system rated for the actual pitch, over solid decking and sealed underlayment.'
+    : 'Use a continuous waterproof underlayment on a solid deck beneath the metal covering.';
+  return {valid:true,message:`${underlay} Confirm deck support spacing, minimum pitch and clip fixings with the sheet supplier. Lighter sheets do not remove the need to check snow loads and wind uplift.`};
 }
 
 export function buildRoofSchedule(model) {

@@ -193,22 +193,48 @@
   ];
 
   // js/framing.js
-  function wallPosts(start, end, op, studWidth, studSpacing) {
+  var minGridGap = 100;
+  var tolerance = 1e-8;
+  var maxFrameSpacing = 600;
+  function studLayout(start, end, op, t, spacing) {
     const posts = [];
-    function add(a, b) {
-      if (b > a && !posts.some(([l, r]) => a < r && b > l)) posts.push([a, b]);
+    function add(a, b, role) {
+      if (a < start - tolerance || b > end + tolerance || posts.some((p) => a < p.b - tolerance && b > p.a + tolerance)) return;
+      posts.push({ a, b, role });
     }
-    const atCentre = (centre2) => add(centre2 - studWidth / 2, centre2 + studWidth / 2);
-    add(start, start + studWidth);
-    add(end - studWidth, end);
-    atCentre(op.start - studWidth / 2);
-    atCentre(op.end + studWidth / 2);
-    add(start + studWidth, start + 2 * studWidth);
-    add(end - 2 * studWidth, end - studWidth);
-    for (let centre2 = start + studSpacing; centre2 + studWidth / 2 <= end; centre2 += studSpacing) {
-      atCentre(centre2);
+    add(start, start + t, "end");
+    add(end - t, end, "end");
+    add(op.start - t, op.start, "jack");
+    add(op.end, op.end + t, "jack");
+    add(op.start - 2 * t, op.start - t, "king");
+    add(op.end + t, op.end + 2 * t, "king");
+    for (const [a, b] of [[start + t, start + 2 * t], [end - 2 * t, end - t]]) {
+      if (b <= op.start || a >= op.end) add(a, b, "backing");
     }
-    return posts.sort(([a], [b]) => a - b);
+    for (let centre2 = start + spacing; centre2 < end; centre2 += spacing) {
+      const a = centre2 - t / 2, b = centre2 + t / 2;
+      if (posts.some((p) => a < p.b + minGridGap - tolerance && b > p.a - minGridGap + tolerance)) continue;
+      if (a >= op.start && b <= op.end) add(a, b, "cripple");
+      else if (b <= op.start || a >= op.end) add(a, b, "grid");
+    }
+    if (op.bottom > 0 && !posts.some((p) => p.role === "cripple")) {
+      const mid = (op.start + op.end) / 2;
+      if (op.end - op.start >= t) add(mid - t / 2, mid + t / 2, "cripple");
+    }
+    const upper = posts.filter((p) => p.role !== "jack").sort((p, q) => p.a - q.a);
+    for (let i = 1; i < upper.length; i++) {
+      const span = upper[i].a - upper[i - 1].a;
+      const bays = Math.ceil((span - tolerance) / maxFrameSpacing);
+      for (let j = 1; j < bays; j++) {
+        const a = upper[i - 1].a + j * span / bays;
+        if (a >= op.start && a + t <= op.end) add(a, a + t, "cripple");
+        else if (a + t <= op.start || a >= op.end) add(a, a + t, "grid");
+      }
+    }
+    return posts.sort((p, q) => p.a - q.a);
+  }
+  function wallPosts(start, end, op, studWidth, studSpacing) {
+    return studLayout(start, end, op, studWidth, studSpacing).map(({ a, b }) => [a, b]);
   }
   function wallMembers(start, end, top, op, studWidth, studSpacing, isWindow = false) {
     const members = [];
@@ -218,46 +244,42 @@
     const constant = (z) => () => z;
     const plateTop = (u) => top(u) - studWidth;
     const zero = constant(0), plate = constant(studWidth);
-    const sillStuds = isWindow ? [
-      [op.start, op.start + studWidth],
-      [op.start + studWidth, op.start + 2 * studWidth],
-      [op.end - 2 * studWidth, op.end - studWidth],
-      [op.end - studWidth, op.end]
-    ] : [];
-    for (const [a, b] of wallPosts(start, end, op, studWidth, studSpacing)) {
-      const overlapsOpening = a < op.end && b > op.start;
-      if (overlapsOpening && (a < op.start || b > op.end)) continue;
-      if (a >= op.start && b <= op.end) {
-        if (!sillStuds.some(([left, right]) => a < right && b > left)) {
-          member(a, b, plate, constant(op.bottom - studWidth), "stud");
-        }
-        member(a, b, constant(op.top + studWidth), plateTop, "stud");
+    const posts = studLayout(start, end, op, studWidth, studSpacing);
+    const headerStart = posts.find((p) => p.role === "jack" && p.b === op.start)?.a ?? op.start;
+    const headerEnd = posts.find((p) => p.role === "jack" && p.a === op.end)?.b ?? op.end;
+    for (const { a, b, role } of posts) {
+      if (role === "jack") {
+        member(a, b, plate, constant(op.top), "stud");
+      } else if (role === "cripple") {
+        if (isWindow) member(a, b, plate, constant(op.bottom - studWidth), "stud");
+        if (Math.max(plateTop(a), plateTop(b)) > op.top + studWidth)
+          member(a, b, constant(op.top + studWidth), plateTop, "stud");
       } else {
         member(a, b, plate, plateTop, "stud");
       }
     }
-    for (const [a, b] of sillStuds) member(a, b, plate, constant(op.bottom - studWidth), "stud");
-    const bottomSpans = op.bottom >= studWidth ? [[start, end]] : [[start, op.start], [op.end, end]];
+    const bottomSpans = isWindow ? [[start, end]] : [[start, op.start], [op.end, end]];
     for (const [a, b] of bottomSpans) member(a, b, zero, plate, "wall-plate");
-    if (op.top <= Math.min(plateTop(op.start), plateTop(op.end))) {
+    if (op.top <= Math.min(plateTop(headerStart), plateTop(headerEnd))) {
       member(start, end, plateTop, top, "wall-plate");
     } else {
-      member(start, op.start, plateTop, top, "wall-plate");
-      member(op.end, end, plateTop, top, "wall-plate");
-      member(op.start, op.end, constant(op.top), top, "wall-plate");
+      member(start, headerStart, plateTop, top, "wall-plate");
+      member(headerEnd, end, plateTop, top, "wall-plate");
+      member(headerStart, headerEnd, (u) => Math.max(op.top, plateTop(u)), top, "wall-plate");
     }
-    member(op.start, op.end, constant(Math.max(studWidth, op.bottom - studWidth)), constant(op.bottom), "window-sill");
-    member(op.start, op.end, constant(op.top), (u) => Math.min(op.top + studWidth, Math.max(op.top, plateTop(u))), "opening-header");
+    if (isWindow) member(op.start, op.end, constant(op.bottom - studWidth), constant(op.bottom), "window-sill");
+    member(headerStart, headerEnd, constant(op.top), (u) => Math.min(op.top + studWidth, Math.max(op.top, plateTop(u))), "opening-header");
     return members;
   }
   function openingFrameIssues(start, end, top, op, studWidth, studSpacing) {
     const issues = [];
-    if (Math.min(top(op.start), top(op.end)) - op.top < 2 * studWidth - 1e-8) {
+    if (Math.min(top(op.start - studWidth), top(op.end + studWidth)) - op.top < 2 * studWidth - tolerance) {
       issues.push("not enough height for the modeled header and top plate");
     }
-    const posts = wallPosts(start, end, op, studWidth, studSpacing);
-    if (op.start - studWidth < start || op.end + studWidth > end || !posts.some(([a, b]) => a === op.start - studWidth && b === op.start) || !posts.some(([a, b]) => a === op.end && b === op.end + studWidth)) {
-      issues.push("no full jamb stud on both sides in the modeled layout");
+    const posts = studLayout(start, end, op, studWidth, studSpacing);
+    const supported = (jack, king) => posts.some((p) => p.role === "jack" && Math.abs(p.a - jack) < tolerance) && posts.some((p) => (p.role === "king" || p.role === "end") && Math.abs(p.a - king) < tolerance);
+    if (!supported(op.start - studWidth, op.start - 2 * studWidth) || !supported(op.end, op.end + studWidth)) {
+      issues.push("not enough room for a full king and header-bearing jack on both sides");
     }
     return issues;
   }
@@ -319,34 +341,40 @@
   var roofLedgerDepth = 45;
   var outriggerWidth = 45;
   function roofFrame(model) {
-    const { width, length, roofWidth, doorSideOverhang, rafterWidth: w, rafterSpacing: spacing, rafterDepth, slope } = model;
+    const { width, length, roofWidth, doorSideOverhang, rafterWidth: w, rafterDepth, slope } = model;
+    const spacing = Math.min(model.rafterSpacing, maxFrameSpacing);
     const [outside, inside] = wallCore(model);
     const leftEdge = -doorSideOverhang, rightEdge = leftEdge + roofWidth;
     const vertical = Math.hypot(1, slope), depth = rafterDepth * vertical;
     const drop = Math.min(45, rafterDepth / 2) * vertical;
     const rear = roofRearOffset(model);
-    const start = rear + roofLedgerDepth, end = rear + roofRun(model);
+    const run = roofRun(model), start = rear + roofLedgerDepth, end = rear + run;
     const frontBearing = [sideFrameEnd(model), length - outside];
     const wallRafter = (edge) => edge + w / 2 >= outside ? edge : Math.max(edge + w, (outside + inside - w) / 2);
     const leftWall = wallRafter(leftEdge), rightWallLocal = wallRafter(width - rightEdge);
     const rightWall = width - rightWallLocal - w;
     const leftFly = leftWall !== leftEdge, rightFly = rightWallLocal !== width - rightEdge;
-    const left = leftWall, right = rightWall;
-    const bays = Math.max(leftFly || rightFly ? 2 : 1, Math.ceil((right - left) / spacing));
-    const rafters = [
-      ...leftFly ? [{ x: leftEdge, kind: "fly-rafter", height: depth }] : [],
-      ...Array.from({ length: bays + 1 }, (_, i) => {
-        const dropped = i === 0 && leftFly || i === bays && rightFly;
-        return { x: left + (right - left) * i / bays, kind: dropped ? "bearing-rafter" : "rafter", height: dropped ? depth - drop : depth };
-      }),
-      ...rightFly ? [{ x: rightEdge - w, kind: "fly-rafter", height: depth }] : []
-    ];
+    const bearingSpan = rightWall - leftWall;
+    const bays = Math.max(leftFly || rightFly ? 2 : 1, Math.ceil(bearingSpan / spacing));
+    const mainSpacing = bearingSpan / bays;
+    const main = Array.from({ length: bays + 1 }, (_, i) => {
+      const dropped = i === 0 && leftFly || i === bays && rightFly;
+      return {
+        x: i === bays ? rightWall : leftWall + i * mainSpacing,
+        kind: dropped ? "bearing-rafter" : "rafter",
+        height: dropped ? depth - drop : depth
+      };
+    });
+    const rafters = [...main];
+    if (leftFly) rafters.unshift({ x: leftEdge, kind: "fly-rafter", height: depth });
+    if (rightFly) rafters.push({ x: rightEdge - w, kind: "fly-rafter", height: depth });
     const outriggers = [], vergeBlocking = [];
-    const rows = Math.max(2, Math.ceil((length - start) / 600));
-    const rowStarts = [start, ...Array.from({ length: rows }, (_, i) => start + (i + 0.5) * (length - start) / rows - outriggerWidth / 2), end - outriggerWidth];
+    const rowSpan = end - outriggerWidth - start;
+    const rowBays = Math.max(1, Math.ceil(rowSpan * vertical / maxFrameSpacing));
+    const rowStarts = Array.from({ length: rowBays + 1 }, (_, i) => start + i * rowSpan / rowBays);
     for (const [fly, a, b, wall, edge] of [
-      [leftFly, leftEdge + w, left + (right - left) / bays, leftWall, leftEdge],
-      [rightFly, right - (right - left) / bays + w, rightEdge - w, rightWall, rightEdge - w]
+      [leftFly, leftEdge + w, main[1].x, leftWall, leftEdge],
+      [rightFly, main.at(-2).x + w, rightEdge - w, rightWall, rightEdge - w]
     ]) {
       if (!fly) continue;
       for (const y of rowStarts) outriggers.push({ left: a, right: b, start: y, end: y + outriggerWidth });
@@ -360,7 +388,21 @@
         }
       }
     }
-    return { rafters, outriggers, vergeBlocking, depth, drop, start, end, frontBearing };
+    return {
+      rafters,
+      outriggers,
+      vergeBlocking,
+      depth,
+      drop,
+      start,
+      end,
+      frontBearing,
+      bays,
+      mainSpacing,
+      run,
+      slopedRun: run * vertical,
+      rafterLength: (end - start) * vertical
+    };
   }
   var ledgerHeights = deromeCatalogue.filter((item) => item.family === "frame" && item.width === roofLedgerDepth).map((item) => item.depth).sort((a, b) => a - b);
   function roofLedgerSection({ slope, rafterDepth }) {
@@ -441,28 +483,12 @@
       const message = material === "tiles" ? "Roof tiles need at least 14\xB0. Choose standing-seam metal or increase the pitch." : "Standing-seam metal needs at least 6\xB0. Increase the pitch.";
       return { valid: false, message };
     }
-    if (material === "tiles" && pitch < 22) {
-      return {
-        valid: true,
-        message: "14\xB0\u201322\xB0 tile roofs need a high-grade, fully sealed underlayment with taped or welded seams."
-      };
-    }
     if (material === "tiles") {
-      return {
-        valid: true,
-        message: "Use a continuous roof underlay beneath the tiles; keep the cavity ventilated and drain the underlay at the eaves."
-      };
+      const underlay2 = pitch < 22 ? "14\xB0\u201322\xB0 tile roofs need a high-grade, fully sealed underlayment with taped or welded seams." : "Use a continuous roof underlay beneath the tiles; keep the cavity ventilated and drain the underlay at the eaves.";
+      return { valid: true, message: `${underlay2} Over the solid deck and counter-battens, set tile battens to the supplier\u2019s exposure gauge. Have rafter depth and spacing checked for tile weight, snow and deflection.` };
     }
-    if (isLowPitchMetal(material, pitch)) {
-      return {
-        valid: true,
-        message: "Below 14\xB0, use a double-seamed standing-seam metal system rated for the actual pitch, over solid decking and sealed underlayment. Verify seams, flashings and drainage with the supplier."
-      };
-    }
-    return {
-      valid: true,
-      message: "Use a continuous waterproof underlayment on a solid deck beneath the metal covering."
-    };
+    const underlay = isLowPitchMetal(material, pitch) ? "Below 14\xB0, use a double-seamed standing-seam metal system rated for the actual pitch, over solid decking and sealed underlayment." : "Use a continuous waterproof underlayment on a solid deck beneath the metal covering.";
+    return { valid: true, message: `${underlay} Confirm deck support spacing, minimum pitch and clip fixings with the sheet supplier. Lighter sheets do not remove the need to check snow loads and wind uplift.` };
   }
   function buildRoofSchedule(model) {
     const {
@@ -766,7 +792,7 @@
       stockSize("studDepth", "Stud depth", 95, timberDepths)
     ]);
     addFields("rafters", [
-      ["rafterSpacing", "Maximum main rafter spacing", 600, 300, "mm", 1200, 1],
+      ["rafterSpacing", "Maximum main rafter spacing", 600, 300, "mm", 600, 1],
       stockSize("rafterWidth", "Rafter width", 45, timberWidths),
       stockSize("rafterDepth", "Rafter depth", 170, timberDepths)
     ]);
@@ -956,7 +982,7 @@
     const roof = roofFrame(model);
     for (const { kind } of roof.rafters) {
       const role = kind === "rafter" ? "Rafters" : kind === "bearing-rafter" ? "Side bearing rafters" : "Fly rafters";
-      add(role, "frame", rafterWidth, rafterDepth, (roof.end - roof.start) * factor);
+      add(role, "frame", rafterWidth, rafterDepth, roof.rafterLength);
     }
     const ripStock = (width2, depth) => Math.min(...deromeCatalogue.filter((item) => item.family === "frame" && item.width === width2 && item.depth >= depth).map((item) => item.depth));
     for (const { left, right } of roof.outriggers) {
@@ -2372,7 +2398,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     }).filter((member) => member.length > 0);
     let candidates = studHeights;
     if (wall.id === "front") {
-      candidates = studHeights.filter((member) => member.centre >= opening.start - studWidth && member.centre <= opening.end + studWidth);
+      candidates = studHeights.filter((member) => member.centre >= opening.start - 2 * studWidth && member.centre <= opening.end + 2 * studWidth);
     }
     const seenLengths = /* @__PURE__ */ new Set();
     const dimensionedStuds = [];
@@ -2460,7 +2486,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       <p class="construction-coordinates">Coordinates in mm; z=0 at top of slab.</p>
       <p class="construction-members">Studs: ${mm2(studWidth)} \xD7 ${mm2(studDepth)} @ ${mm2(studSpacing)} c/c \xB7 wall ${mm2(model.wallThickness)} thick.</p>
       <p class="construction-coordinates">Verify header-to-jamb load transfer, joined wall corners, bracing or structural sheathing, and sill anchors into the slab.</p>
-      ${wall.window ? `<p class="construction-members">Paired sill studs at both opening ends: ${mm2(studWidth)} c/c.</p>` : ""}
+      <p class="construction-members">The header bears on jack studs beside full-height king studs. Short studs follow the wall grid above the header${wall.window ? " and below the sill" : ""}.</p>
     </figure>`
     };
   }
@@ -2483,11 +2509,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
   }
   function roofDrawings(model) {
     const { roofWidth, doorSideOverhang, slope, pitch, rafterWidth, rafterDepth, rafterSpacing } = model;
-    const run = roofRun(model), ledgerDepth = roofLedgerDepth;
-    const { vertical, rafters: projectedDepth } = roofAssembly(model);
+    const ledgerDepth = roofLedgerDepth;
     const ledger = roofLedgerSection(model);
     const roofLeft = -doorSideOverhang;
     const frame = roofFrame(model);
+    const { run, depth: projectedDepth, rafterLength } = frame;
     const rear = roofRearOffset(model);
     const [outside, inside] = wallCore(model);
     const planScale = Math.min(390 / roofWidth, 195 / run);
@@ -2518,7 +2544,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     ${frame.rafters.filter(({ kind }) => kind !== "fly-rafter").map(({ x: x2 }) => connection("rear-hanger", x2 + rafterWidth / 2, frame.start) + connection("front-uplift-tie", x2 + rafterWidth / 2, (frame.frontBearing[0] + frame.frontBearing[1]) / 2)).join("")}
     <text class="drawing-caption" x="130" y="${eave + 20}">FRONT EAVE</text>
     ${spacing.html}`,
-      `Main rafters: ${mm2(rafterWidth)} \xD7 ${mm2(rafterDepth)}, up to ${mm2(rafterSpacing)} mm c/c. The front bearing cap follows the roof slope.
+      `Main rafters: ${mm2(rafterWidth)} \xD7 ${mm2(rafterDepth)}. ${frame.bays} equal bays at ${mm2(frame.mainSpacing)} c/c between side-wall bearing lines (${mm2(rafterSpacing)} maximum). The front bearing cap follows the roof slope.
     ${frame.outriggers.length ? "Each fly rafter connects at several outrigger rows. Each outrigger crosses a lowered side bearing rafter and ties back to an inboard rafter. Verify the cantilevers, backspans and all three connections for snow and wind uplift. " : ""}
     Dots identify proposed rear hanger and front uplift-tie locations, not fastener counts. Design ledger anchors into sound house framing, and continuous bracing and anchorage to the slab.`
     );
@@ -2526,7 +2552,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const sx = (u) => 130 + u * sectionScale;
     const sy = (u, depth) => 75 + (slope * u + projectedDepth - depth) * sectionScale;
     const member = (kind, a, b) => `<polygon class="frame-member member-${kind}" data-member="${kind}" points="${sx(a)},${sy(a, 0)} ${sx(b)},${sy(b, 0)} ${sx(b)},${sy(b, projectedDepth)} ${sx(a)},${sy(a, projectedDepth)}"/>`;
-    const rafterLength = (run - ledgerDepth) * vertical;
     const mid = (run + ledgerDepth) / 2;
     const [capStart, capEnd] = frame.frontBearing.map((u) => u - rear);
     const capBottom = sy(0, -slope * (model.length - rear));
@@ -2548,7 +2573,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     <text class="dimension-label" x="${sx(mid)}" y="${sy(mid, projectedDepth) - 10}" text-anchor="middle"
       transform="rotate(${pitch} ${sx(mid)} ${sy(mid, projectedDepth) - 10})">${mm2(rafterLength)} along slope</text>
     ${roofDimension(sx(0), sx(run), 315, `${mm2(run)} horizontal run`)}`,
-      `Wall ledger (b\xE4rlina): ${mm2(roofWidth)} long \xB7 ${mm2(ledgerDepth)} \xD7 ${mm2(ledger.height)} mm.
+      `Full roof length along the slope: ${mm2(frame.slopedRun)}. Rafter cut from ledger face to eave: ${mm2(rafterLength)}.
+    Wall ledger (b\xE4rlina): ${mm2(roofWidth)} long \xB7 ${mm2(ledgerDepth)} \xD7 ${mm2(ledger.height)}.
     ${ledger.overshoot > 1e-8 ? `Rafters project ${mm2(Math.ceil(ledger.overshoot))} mm below the largest listed ledger. ` : ""}Verify the section, backing, hangers and fixings separately.`
     );
     return plan + section2;
@@ -2861,7 +2887,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     let groundHidden = false;
     let persistenceEnabled = true;
     let settingsValid = false;
-    let onlySillClearanceErrors = false;
+    let onlyWindowSupportErrors = false;
     let doorAngle = 0;
     let doorOpen = false;
     let doorAnimation = 0;
@@ -2948,6 +2974,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     }
     const adjustedStockSizes = [];
     let adjustedRoofSettings = false;
+    let cappedRafterSpacing = false;
     let adjustedTrims = false;
     let migratedHouseReference = false;
     let addedHouseWindows = false;
@@ -2960,6 +2987,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const savedRoofMaterial = saved2.roofMaterial && hasOption(roofMaterial, saved2.roofMaterial) ? saved2.roofMaterial : Number(saved2.fields.pitch) < 14 ? "standingSeam" : roofMaterial.value;
       const savedRoofFinish = saved2.roofFinish ?? roofFinish.value;
       const savedFields = { ...saved2.fields };
+      if (Number(savedFields.rafterSpacing) > 600 && Number(savedFields.rafterSpacing) <= 1200) {
+        savedFields.rafterSpacing = "600";
+        cappedRafterSpacing = true;
+      }
       if (savedFields.slabOriginOffset === void 0 && savedFields.houseWindowGap === void 0 && savedFields.houseWallLeft === void 0) {
         const oldValue = (key, fallback) => {
           const value = savedFields[key] === void 0 ? fallback : savedFields[key];
@@ -3186,7 +3217,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }
       const bad = /* @__PURE__ */ new Set();
       const messages = /* @__PURE__ */ new Set();
-      const sillMessages = /* @__PURE__ */ new Set();
+      const supportMessages = /* @__PURE__ */ new Set();
       function flag(message, ...keys) {
         messages.add(message);
         keys.forEach((key) => bad.add(key));
@@ -3297,11 +3328,20 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const bottom = v[side + "Bottom"];
         if (bottom > available + 1e-8) flag(`The ${side} window does not fit between the slab and the roofline.`, side + "Height", side + "Bottom", side + "Left");
         if (bottom <= 2 * v.studWidth) {
-          const message = `Raise the ${side} window: doubled studs below the sill need space above the bottom plate.`;
-          sillMessages.add(message);
+          const message = `Raise the ${side} window: leave space for cripple studs between the sill and bottom plate.`;
+          supportMessages.add(message);
           flag(message, side + "Bottom", "studWidth");
         }
         windows[side] = { start, end, bottom, top: bottom + h };
+        if (Number.isFinite(v.studSpacing) && Number.isFinite(v.studWidth)) {
+          const top2 = isFront ? () => v.frontWallHeight : (u) => rear - slope * (u - planRecession);
+          const issues = openingFrameIssues(0, isFront ? v.width : sideFrameEnd(v), top2, windows[side], v.studWidth, v.studSpacing);
+          if (issues.length) {
+            const message = `Cannot frame the ${side} window: ${issues.join("; ")}. Adjust the opening or wall dimensions.`;
+            supportMessages.add(message);
+            flag(message, side + "Left", side + "Bottom", side + "Width", side + "Height", "studWidth");
+          }
+        }
       }
       const origin = -v.slabOriginOffset;
       const houseA = origin + v.houseWallLeft, houseB = houseA + v.houseWallWidth;
@@ -3355,7 +3395,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (bad.has(key)) input.setAttribute("aria-invalid", "true");
         else input.removeAttribute("aria-invalid");
       }
-      onlySillClearanceErrors = messages.size > 0 && messages.size === sillMessages.size;
+      onlyWindowSupportErrors = messages.size > 0 && messages.size === supportMessages.size;
       $("status").textContent = messages.size ? `${latest ? "Showing the last valid drawing." : "No valid drawing yet."} ${[...messages].join(" ")}` : "";
       if (messages.size) {
         settingsValid = false;
@@ -3554,10 +3594,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const assembly = roofAssembly({ rafterDepth, slope, roofMaterial: material });
       const roofDepth = assembly.covering;
       const tileRun = tileLength / assembly.vertical;
-      const eaveY = L + F;
+      const frame = roofFrame(latest);
+      const eaveY = frame.end;
       const eaveProfile = roofEaveProfile(latest);
       const eavePoint = (x, [y, z]) => [x, eaveY + y, E + roofDepth + z];
-      const rafterStart = housePlanRecession + roofLedgerDepth;
+      const rafterStart = frame.start;
       const roof = [
         [roofLeft, housePlanRecession, R + roofDepth],
         [roofRight, housePlanRecession, R + roofDepth],
@@ -3702,7 +3743,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           }
         }
       }
-      const frame = roofFrame(latest);
       const rafterPositions = frame.rafters.map(({ x }) => x);
       function roofMember(left, right, start, end, low, high, kind, colour, attrs = {}) {
         if (end <= start || right <= left || high <= low) return;
@@ -5249,8 +5289,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         for (let i = 0; i < points.length; i++) {
           const j = (i + 1) % points.length;
           const onEdge = edges.some(([p, d]) => {
-            const tolerance = epsilon2 * Math.hypot(...d);
-            return tolerance > 0 && [points[i], points[j]].every((q) => Math.hypot(...cross(subtract(q, p), d)) <= tolerance);
+            const tolerance2 = epsilon2 * Math.hypot(...d);
+            return tolerance2 > 0 && [points[i], points[j]].every((q) => Math.hypot(...cross(subtract(q, p), d)) <= tolerance2);
           });
           if (onEdge) stroke(polygon[i], polygon[j], attrs, parent);
         }
@@ -5344,7 +5384,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       groundButton.textContent = groundHidden ? "Show ground" : "Hide ground";
       const framingNotes = [];
       if (visible("studs") && !visible("cover")) framingNotes.push(`Studs: ${fmt(studWidth)} \xD7 ${mm3(studDepth)} at ${mm3(studSpacing)} centres.`);
-      if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} \xD7 ${mm3(rafterDepth)} at up to ${mm3(rafterSpacing)} centres.`);
+      if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} \xD7 ${mm3(rafterDepth)} at ${mm3(frame.mainSpacing)} centres (${mm3(rafterSpacing)} maximum).`);
       $("framing-summary").hidden = !framingNotes.length;
       $("framing-summary").textContent = [...framingNotes, "Framing is schematic; member sizes and spans are not structurally verified."].join(" ");
       if (persist && persistenceEnabled && settingsValid) persistSettings();
@@ -5645,15 +5685,16 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const valid = update(true);
     if (!valid && restored) {
       persistenceEnabled = false;
-      if (!onlySillClearanceErrors) {
+      if (!onlyWindowSupportErrors) {
         resetParameters(true);
         storageStatus.textContent = "Saved settings are incompatible; defaults were loaded.";
         update();
       }
-    } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth)) {
+    } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || cappedRafterSpacing || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth)) {
       const notices = [];
       if (adjustedStockSizes.length) notices.push(`Saved dimensions adjusted to listed stock sizes: ${adjustedStockSizes.map((key) => `${key} = ${fields[key].value} mm`).join(", ")}. Review these changes before ordering.`);
       if (adjustedRoofSettings) notices.push("Saved roof settings were migrated to total roof width and door-side overhang, or adjusted to the selected tile module and pitch-dependent batten gauge.");
+      if (cappedRafterSpacing) notices.push("Saved rafter spacing was reduced to the 600 mm maximum.");
       if (adjustedTrims) notices.push("Saved opening trims were unified using the door trim width and colour.");
       if (migratedHouseReference) notices.push("Saved house and slab positions were converted to the left-window origin.");
       if (addedHouseWindows) notices.push("Four additional house and basement windows were added with assumed measurements. Review their sizes and positions.");

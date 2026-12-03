@@ -200,7 +200,7 @@ export function createControls($) {
     stockSize('studDepth','Stud depth',95,timberDepths)
   ]);
   addFields('rafters', [
-    ['rafterSpacing', 'Maximum main rafter spacing', 600, 300, 'mm', 1200, 1],
+    ['rafterSpacing', 'Maximum main rafter spacing', 600, 300, 'mm', 600, 1],
     stockSize('rafterWidth','Rafter width',45,timberWidths),
     stockSize('rafterDepth','Rafter depth',170,timberDepths)
   ]);

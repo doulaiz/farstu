@@ -76,7 +76,7 @@ function takeoff(model) {
   const roof = roofFrame(model);
   for (const {kind} of roof.rafters) {
     const role = kind === 'rafter' ? 'Rafters' : kind === 'bearing-rafter' ? 'Side bearing rafters' : 'Fly rafters';
-    add(role,'frame',rafterWidth,rafterDepth,(roof.end-roof.start)*factor);
+    add(role,'frame',rafterWidth,rafterDepth,roof.rafterLength);
   }
   const ripStock = (width,depth) => Math.min(...deromeCatalogue
     .filter(item => item.family === 'frame' && item.width === width && item.depth >= depth)

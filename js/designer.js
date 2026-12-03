@@ -11,7 +11,7 @@ import { createWorkspaceTabs } from './workspace-tabs.js';
 import { trackTouchGestures } from './touch-gestures.js';
 import { claddingLayout, clippedHeight, counterBattenSpans, openingFrameIssues, recommendedCladdingOverlap, sideFrameEnd, wallCore, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowProfile, windowSillFlashing } from './windows.js';
-import { bargeboard, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerDepth, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
+import { bargeboard, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { downloadSettings, loadSettings, saveSettings } from './storage.js';
 import { createNumberFormat } from './number-format.js';
 
@@ -61,7 +61,7 @@ export function initDesigner() {
   let groundHidden = false;
   let persistenceEnabled = true;
   let settingsValid = false;
-  let onlySillClearanceErrors = false;
+  let onlyWindowSupportErrors = false;
   let doorAngle = 0;
   let doorOpen = false;
   let doorAnimation = 0;
@@ -157,6 +157,7 @@ export function initDesigner() {
 
   const adjustedStockSizes = [];
   let adjustedRoofSettings = false;
+  let cappedRafterSpacing = false;
   let adjustedTrims = false;
   let migratedHouseReference = false;
   let addedHouseWindows = false;
@@ -172,6 +173,10 @@ export function initDesigner() {
       : Number(saved.fields.pitch) < 14 ? 'standingSeam' : roofMaterial.value;
     const savedRoofFinish = saved.roofFinish ?? roofFinish.value;
     const savedFields = { ...saved.fields };
+    if (Number(savedFields.rafterSpacing) > 600 && Number(savedFields.rafterSpacing) <= 1200) {
+      savedFields.rafterSpacing = '600';
+      cappedRafterSpacing = true;
+    }
     if (savedFields.slabOriginOffset === undefined &&
       savedFields.houseWindowGap === undefined && savedFields.houseWallLeft === undefined) {
       const oldValue = (key, fallback) => {
@@ -407,7 +412,7 @@ export function initDesigner() {
     }
     const bad = new Set();
     const messages = new Set();
-    const sillMessages = new Set();
+    const supportMessages = new Set();
     function flag(message, ...keys) {
       messages.add(message);
       keys.forEach((key) => bad.add(key));
@@ -504,11 +509,20 @@ export function initDesigner() {
       const bottom = v[side+'Bottom'];
       if (bottom > available + 1e-8) flag(`The ${side} window does not fit between the slab and the roofline.`, side + 'Height', side + 'Bottom', side+'Left');
       if (bottom <= 2*v.studWidth) {
-        const message = `Raise the ${side} window: doubled studs below the sill need space above the bottom plate.`;
-        sillMessages.add(message);
+        const message = `Raise the ${side} window: leave space for cripple studs between the sill and bottom plate.`;
+        supportMessages.add(message);
         flag(message,side + 'Bottom','studWidth');
       }
       windows[side] = { start, end, bottom, top: bottom + h };
+      if (Number.isFinite(v.studSpacing) && Number.isFinite(v.studWidth)) {
+        const top = isFront ? () => v.frontWallHeight : u => rear-slope*(u-planRecession);
+        const issues = openingFrameIssues(0,isFront ? v.width : sideFrameEnd(v),top,windows[side],v.studWidth,v.studSpacing);
+        if (issues.length) {
+          const message = `Cannot frame the ${side} window: ${issues.join('; ')}. Adjust the opening or wall dimensions.`;
+          supportMessages.add(message);
+          flag(message,side+'Left',side+'Bottom',side+'Width',side+'Height','studWidth');
+        }
+      }
     }
 
     const origin = -v.slabOriginOffset;
@@ -553,7 +567,7 @@ export function initDesigner() {
       if (bad.has(key)) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
     }
-    onlySillClearanceErrors = messages.size > 0 && messages.size === sillMessages.size;
+    onlyWindowSupportErrors = messages.size > 0 && messages.size === supportMessages.size;
     $('status').textContent = messages.size
       ? `${latest ? 'Showing the last valid drawing.' : 'No valid drawing yet.'} ${[...messages].join(' ')}` : '';
     if (messages.size) {
@@ -724,10 +738,11 @@ export function initDesigner() {
     const assembly = roofAssembly({rafterDepth,slope,roofMaterial:material});
     const roofDepth = assembly.covering;
     const tileRun = tileLength/assembly.vertical;
-    const eaveY = L+F;
+    const frame = roofFrame(latest);
+    const eaveY = frame.end;
     const eaveProfile = roofEaveProfile(latest);
     const eavePoint = (x,[y,z]) => [x,eaveY+y,E+roofDepth+z];
-    const rafterStart = housePlanRecession+roofLedgerDepth;
+    const rafterStart = frame.start;
     const roof = [[roofLeft,housePlanRecession,R+roofDepth],[roofRight,housePlanRecession,R+roofDepth],
       [roofRight,L+F,E+roofDepth],[roofLeft,L+F,E+roofDepth]];
     const roofAt = (x,y,offset = 0) => [x,y,R-slope*(y-housePlanRecession)+roofDepth+offset];
@@ -858,7 +873,6 @@ export function initDesigner() {
       }
     }
 
-    const frame = roofFrame(latest);
     const rafterPositions = frame.rafters.map(({x}) => x);
     function roofMember(left,right,start,end,low,high,kind,colour,attrs = {}) {
       if (end <= start || right <= left || high <= low) return;
@@ -2155,7 +2169,7 @@ export function initDesigner() {
     groundButton.textContent = groundHidden ? 'Show ground' : 'Hide ground';
     const framingNotes = [];
     if (visible('studs') && !visible('cover')) framingNotes.push(`Studs: ${fmt(studWidth)} × ${mm(studDepth)} at ${mm(studSpacing)} centres.`);
-    if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at up to ${mm(rafterSpacing)} centres.`);
+    if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at ${mm(frame.mainSpacing)} centres (${mm(rafterSpacing)} maximum).`);
     $('framing-summary').hidden = !framingNotes.length;
     $('framing-summary').textContent = [...framingNotes,'Framing is schematic; member sizes and spans are not structurally verified.'].join(' ');
     if (persist && persistenceEnabled && settingsValid) persistSettings();
@@ -2460,15 +2474,16 @@ export function initDesigner() {
   const valid = update(true);
   if (!valid && restored) {
     persistenceEnabled = false;
-    if (!onlySillClearanceErrors) {
+    if (!onlyWindowSupportErrors) {
       resetParameters(true);
       storageStatus.textContent = 'Saved settings are incompatible; defaults were loaded.';
       update();
     }
-  } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth)) {
+  } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || cappedRafterSpacing || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth)) {
     const notices = [];
     if (adjustedStockSizes.length) notices.push(`Saved dimensions adjusted to listed stock sizes: ${adjustedStockSizes.map(key => `${key} = ${fields[key].value} mm`).join(', ')}. Review these changes before ordering.`);
     if (adjustedRoofSettings) notices.push('Saved roof settings were migrated to total roof width and door-side overhang, or adjusted to the selected tile module and pitch-dependent batten gauge.');
+    if (cappedRafterSpacing) notices.push('Saved rafter spacing was reduced to the 600 mm maximum.');
     if (adjustedTrims) notices.push('Saved opening trims were unified using the door trim width and colour.');
     if (migratedHouseReference) notices.push('Saved house and slab positions were converted to the left-window origin.');
     if (addedHouseWindows) notices.push('Four additional house and basement windows were added with assumed measurements. Review their sizes and positions.');

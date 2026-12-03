@@ -1,6 +1,6 @@
 import { clippedHeight, sideFrameEnd, wallCore, wallMembers } from './framing.js';
 import { mm as formatMillimetres } from './drawing-svg.js';
-import { roofAssembly, roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset, roofRun } from './roofing.js';
+import { roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset } from './roofing.js';
 
 const mm = value => `${formatMillimetres(value)} mm`;
 const esc = value => String(value).replace(/[&<>"']/g, char => ({
@@ -107,7 +107,7 @@ function frameDrawing(model, wall) {
   let candidates = studHeights;
   if (wall.id === 'front') {
     candidates = studHeights.filter(member =>
-      member.centre >= opening.start - studWidth && member.centre <= opening.end + studWidth);
+      member.centre >= opening.start - 2*studWidth && member.centre <= opening.end + 2*studWidth);
   }
   const seenLengths = new Set();
   const dimensionedStuds = [];
@@ -200,7 +200,7 @@ function frameDrawing(model, wall) {
       <p class="construction-coordinates">Coordinates in mm; z=0 at top of slab.</p>
       <p class="construction-members">Studs: ${mm(studWidth)} × ${mm(studDepth)} @ ${mm(studSpacing)} c/c · wall ${mm(model.wallThickness)} thick.</p>
       <p class="construction-coordinates">Verify header-to-jamb load transfer, joined wall corners, bracing or structural sheathing, and sill anchors into the slab.</p>
-      ${wall.window ? `<p class="construction-members">Paired sill studs at both opening ends: ${mm(studWidth)} c/c.</p>` : ''}
+      <p class="construction-members">The header bears on jack studs beside full-height king studs. Short studs follow the wall grid above the header${wall.window ? ' and below the sill' : ''}.</p>
     </figure>`
   };
 }
@@ -226,11 +226,11 @@ function roofFigure(id, title, caption, height, drawing, note) {
 
 function roofDrawings(model) {
   const { roofWidth, doorSideOverhang, slope, pitch, rafterWidth, rafterDepth, rafterSpacing } = model;
-  const run = roofRun(model), ledgerDepth = roofLedgerDepth;
-  const { vertical, rafters: projectedDepth } = roofAssembly(model);
+  const ledgerDepth = roofLedgerDepth;
   const ledger = roofLedgerSection(model);
   const roofLeft = -doorSideOverhang;
   const frame = roofFrame(model);
+  const {run,depth:projectedDepth,rafterLength} = frame;
   const rear = roofRearOffset(model);
   const [outside,inside] = wallCore(model);
   const planScale = Math.min(390 / roofWidth, 195 / run);
@@ -261,7 +261,7 @@ function roofDrawings(model) {
       connection('front-uplift-tie',x+rafterWidth/2,(frame.frontBearing[0]+frame.frontBearing[1])/2)).join('')}
     <text class="drawing-caption" x="130" y="${eave + 20}">FRONT EAVE</text>
     ${spacing.html}`,
-    `Main rafters: ${mm(rafterWidth)} × ${mm(rafterDepth)}, up to ${mm(rafterSpacing)} mm c/c. The front bearing cap follows the roof slope.
+    `Main rafters: ${mm(rafterWidth)} × ${mm(rafterDepth)}. ${frame.bays} equal bays at ${mm(frame.mainSpacing)} c/c between side-wall bearing lines (${mm(rafterSpacing)} maximum). The front bearing cap follows the roof slope.
     ${frame.outriggers.length ? 'Each fly rafter connects at several outrigger rows. Each outrigger crosses a lowered side bearing rafter and ties back to an inboard rafter. Verify the cantilevers, backspans and all three connections for snow and wind uplift. ' : ''}
     Dots identify proposed rear hanger and front uplift-tie locations, not fastener counts. Design ledger anchors into sound house framing, and continuous bracing and anchorage to the slab.`);
 
@@ -269,7 +269,6 @@ function roofDrawings(model) {
   const sx = u => 130 + u * sectionScale;
   const sy = (u, depth) => 75 + (slope * u + projectedDepth - depth) * sectionScale;
   const member = (kind, a, b) => `<polygon class="frame-member member-${kind}" data-member="${kind}" points="${sx(a)},${sy(a, 0)} ${sx(b)},${sy(b, 0)} ${sx(b)},${sy(b, projectedDepth)} ${sx(a)},${sy(a, projectedDepth)}"/>`;
-  const rafterLength = (run - ledgerDepth) * vertical;
   const mid = (run + ledgerDepth) / 2;
   const [capStart,capEnd] = frame.frontBearing.map(u => u-rear);
   const capBottom = sy(0,-slope*(model.length-rear));
@@ -287,7 +286,8 @@ function roofDrawings(model) {
     <text class="dimension-label" x="${sx(mid)}" y="${sy(mid, projectedDepth) - 10}" text-anchor="middle"
       transform="rotate(${pitch} ${sx(mid)} ${sy(mid, projectedDepth) - 10})">${mm(rafterLength)} along slope</text>
     ${roofDimension(sx(0), sx(run), 315, `${mm(run)} horizontal run`)}`,
-    `Wall ledger (bärlina): ${mm(roofWidth)} long · ${mm(ledgerDepth)} × ${mm(ledger.height)} mm.
+    `Full roof length along the slope: ${mm(frame.slopedRun)}. Rafter cut from ledger face to eave: ${mm(rafterLength)}.
+    Wall ledger (bärlina): ${mm(roofWidth)} long · ${mm(ledgerDepth)} × ${mm(ledger.height)}.
     ${ledger.overshoot > 1e-8 ? `Rafters project ${mm(Math.ceil(ledger.overshoot))} mm below the largest listed ledger. ` : ''}Verify the section, backing, hangers and fixings separately.`);
   return plan + section;
 }
