@@ -885,16 +885,17 @@ try {
         ? Number(field('houseBaseRecession').value) : 0,'Entry front does not follow the house wall');
       near(up.bottom,floor.top,'Up stairs do not meet entry back');
       near(down.bottom,floor.top,'Down stairs do not meet entry back');
-      near(up.right,down.left,'Stairs are not side by side');
-      assert(doc.querySelectorAll('.house-entry-wall').length === 2,'Missing side walls');
-      const treads = [...doc.querySelectorAll('.house-entry-tread')];
-      assert(treads.length === 2,'Each stair should have two treads');
-      for (const [tread,stair] of [[treads[0],up],[treads[1],down]]) {
-        near(Number(tread.getAttribute('x1')),stair.left,'Tread start');
-        near(Number(tread.getAttribute('x2')),stair.right,'Tread end');
-        const division = Number(tread.getAttribute('y1'));
-        near((division-stair.top)/scale,250,'Outer tread depth');
-        near((stair.bottom-division)/scale,250,'Inner tread depth');
+      near((down.left-up.right)/scale,50,'Clear gap between stair flights');
+      near(up.left,floor.left,'Left stair edge');
+      near(down.right,floor.right,'Right stair edge');
+      for (const [direction,first] of [['up',up],['down',down]]) {
+        const treads = doc.querySelectorAll(`.house-entry-stair[data-direction="${direction}"]`);
+        assert(treads.length === 2,'Each flight should have two treads');
+        const second = bounds(treads[1]);
+        near(second.left,first.left,'Second tread left edge');
+        near(second.right,first.right,'Second tread right edge');
+        near(second.bottom,first.top,'Treads must meet');
+        for (const tread of [first,second]) near((tread.bottom-tread.top)/scale,250,'Tread depth');
       }
       const brightness = direction => {
         const colour = doc.querySelector(`.house-entry-stair[data-direction="${direction}"]`).getAttribute('fill');
@@ -974,8 +975,22 @@ try {
       };
       checkCut('.house-facade, .cladding-facet:not([data-layer])',0);
       checkCut('polygon.house-concrete-base',-recession);
-      assert(doc.querySelector('.house-entry-back') && doc.querySelector('.house-entry-side'),
-        'The recessed entry is missing its interior');
+      assert(!doc.querySelector('.house-entry-back, .house-entry-side'),'The foyer should have no enclosing walls');
+      for (const [direction,left,right,rise,colour] of [
+        ['up',0,width/2-25,175,'#e4ba89'],['down',width/2+25,width,-175,'#d9ab76']
+      ]) for (const step of [1,2]) {
+        const selector = `[data-direction="${direction}"][data-step="${step}"]`;
+        const faces = [...doc.querySelectorAll('polygon.house-entry-stair'+selector)];
+        assert(faces.length && faces.every(p => p.getAttribute('fill') === colour) &&
+          doc.querySelector('polygon.house-entry-riser'+selector),`Missing or miscoloured ${direction} step ${step}`);
+        const vertices = faces.flatMap(points);
+        for (const x of [left,right]) for (const y of [-depth-(step-1)*250,-depth-step*250]) {
+          const px = floor[0][0]+scale*.866*(x+y);
+          const py = floor[0][1]+scale*(.33*(y-x)-rise*step);
+          assert(vertices.some(([a,b]) => Math.hypot(a-px,b-py)<.02),
+            `Incorrect projected corner of ${direction} step ${step}`);
+        }
+      }
     };
     verify();
     doc.querySelector('[data-layer-preset="timber"]').click();
@@ -1216,7 +1231,7 @@ try {
     const downspout = () => doc.querySelectorAll('.downspout, .downspout-outline').length;
     const house = ['.house-facade','.house-concrete-base','.house-base-reveal','.house-base-return',
       '.house-cladding-base','[data-window="houseLeft"]'];
-    const foyer = ['.house-entry-back','.house-entry-side','.house-entry-floor'];
+    const foyer = ['.house-entry-stair[data-direction="up"]','.house-entry-stair[data-direction="down"]','.house-entry-floor'];
     const orbit = (name,count) => {
       for (let i=0;i<count;i++) svg.dispatchEvent(new win.KeyboardEvent('keydown',{
         key:name,bubbles:true,cancelable:true

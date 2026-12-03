@@ -4167,21 +4167,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }
       function drawHouseEntry() {
         face(
-          [[entryLeft, entryBack, 0], [entryRight, entryBack, 0], [entryRight, entryBack, entryHead], [entryLeft, entryBack, entryHead]],
-          "#c7ceca",
-          { class: "face house-entry-back" }
-        );
-        face(
-          [
-            [entryRight, entryBack, 0],
-            [entryRight, housePlanRecession, 0],
-            [entryRight, housePlanRecession, entryHead],
-            [entryRight, entryBack, entryHead]
-          ],
-          "#d9dfd9",
-          { class: "face house-entry-side" }
-        );
-        face(
           [
             [entryLeft, housePlanRecession, 0],
             [entryRight, housePlanRecession, 0],
@@ -4191,6 +4176,26 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
           "#cbd1ce",
           { class: "face house-entry-floor" }
         );
+        const going = 250, rise = 175, handrailGap = 50;
+        for (const [left, right, direction, stepRise, colour] of [
+          [entryLeft, entryCentre - handrailGap / 2, "up", rise, "#e4ba89"],
+          [entryCentre + handrailGap / 2, entryRight, "down", -rise, "#d9ab76"]
+        ]) {
+          for (let i = 0; i < 2; i++) {
+            const front2 = entryBack - i * going, back = front2 - going, z = (i + 1) * stepRise;
+            const attrs = { "data-direction": direction, "data-step": i + 1 };
+            face(
+              [[left, front2, z], [right, front2, z], [right, back, z], [left, back, z]],
+              colour,
+              { class: "face house-entry-stair", ...attrs }
+            );
+            if (iso) face(
+              [[left, front2, i * stepRise], [right, front2, i * stepRise], [right, front2, z], [left, front2, z]],
+              colour,
+              { class: "face house-entry-riser", ...attrs }
+            );
+          }
+        }
       }
       function drawHouseFacade() {
         const section2 = (u, d, z) => [u, housePlanRecession - d, z];
@@ -4686,24 +4691,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
             }
           }
         }
-        if (entryVisible) {
-          const back = houseFace - houseEntryDepth, treadDepth = 250, stairEnd = back - 2 * treadDepth;
-          face(
-            [ground(entryLeft, houseFace), ground(entryRight, houseFace), ground(entryRight, back), ground(entryLeft, back)],
-            "#cbd1ce",
-            { class: "house-entry-floor" }
-          );
-          for (const [left, right, direction] of [[entryLeft, entryCentre, "up"], [entryCentre, entryRight, "down"]]) {
-            face(
-              [ground(left, back), ground(right, back), ground(right, stairEnd), ground(left, stairEnd)],
-              direction === "up" ? "#e4ba89" : "#d9ab76",
-              { class: "face house-entry-stair", "data-direction": direction }
-            );
-            line(ground(left, back - treadDepth), ground(right, back - treadDepth), "house-entry-tread");
-          }
-          line(ground(entryLeft, houseFace), ground(entryLeft, back), "house-entry-wall");
-          line(ground(entryRight, houseFace), ground(entryRight, back), "house-entry-wall");
-        }
+        if (entryVisible) drawHouseEntry();
         if (groundHidden) drawPiers();
         if (groundHidden && (roofTiles || roofFraming)) face(roof, "none", { style: `stroke:${roofPaint}`, "stroke-dasharray": "7 5" });
         planWall((u, d) => ground(d, u), L - T, door, "door");
