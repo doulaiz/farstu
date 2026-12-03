@@ -210,7 +210,7 @@ function piersInElevation(v, m, positions, bottom) {
 }
 
 export function elevations(m, site, date) {
-  const s = createSheet('A-3', 'Fasadritningar – berörda fasader', '1:100', site, date);
+  const s = createSheet('A-3', 'Fasadritningar – berörda fasader', '1:100 / 1:20', site, date);
   const { width: w, length: l, face, door, windows, ridge } = m;
   const dir = orientation(site);
   const roof = `fill="${roofFill[m.roofFinish] || '#92989c'}"`;
@@ -228,7 +228,8 @@ export function elevations(m, site, date) {
   };
   s.heading(14, 35, `01  Fasad mot ${swedishDirection[dir.front]} / front`);
   s.heading(14, 155, `02  Fasad mot ${swedishDirection[dir.left]} / dörrsida`);
-  s.heading(208, 155, `03  Fasad mot ${swedishDirection[dir.right]}`);
+  s.heading(158, 155, `03  Fasad mot ${swedishDirection[dir.right]}`);
+  s.heading(304, 155, 'D3  Tak mot befintlig vägg / 1:20');
   s.scaleBar(350, 34, 100, 5000);
   s.viewport('Fasad / front', 13, 39, 394, 112, () => {
     front.rect(existing, m.houseA, baseTop, m.houseB - m.houseA, houseTop - baseTop, 'fill="#f0f0ef"');
@@ -251,19 +252,26 @@ export function elevations(m, site, date) {
     if (ridge) front.vertical(site.existingGrade, ridge, min, -13, `Bef. nock ${mm(site.ridge)} över mark`);
     front.vertical(0, m.roofTop, max, 12, `Ny takanslutning ${level(m.roofTop)}`);
   });
-  for (const [east, x] of [[false, 101], [true, 300]]) {
-    const sign = east ? -1 : 1, e = l + m.frontOverhang;
+  const e = l + m.frontOverhang;
+  const sideHouse = (v, sign) =>
+    v.poly(existing, [[0, m.groundLevel], [0, baseTop], [sign * face, baseTop], [sign * face, houseTop]]);
+  const sideRoof = (v, sign) => {
+    v.poly(structure, [[sign * face, m.rear], [sign * e, m.eave], [sign * e, m.roofFront], [sign * face, m.roofTop]], roof, true);
+    v.line(structure, sign * face, m.flashing.bottom, sign * face, m.flashing.top, 'stroke-width=".65"');
+  };
+  for (const [east, x] of [[false, 83], [true, 228]]) {
+    const sign = east ? -1 : 1;
     const v = s.view(x - sign * e / 200, 201, 100);
     const span = (a, b) => [Math.min(sign * a, sign * b), b - a];
     const a = Math.min(sign * -850, sign * (e + 700)), b = Math.max(sign * -850, sign * (e + 700));
-    s.viewport(east ? 'Fasad / right' : 'Fasad / door side', east ? 207 : 13, 156.5, 191, 63.5, () => {
-      v.poly(existing, [[0, m.groundLevel], [0, baseTop], [sign * face, baseTop], [sign * face, houseTop]]);
+    s.viewport(east ? 'Fasad / right' : 'Fasad / door side', east ? 158 : 13, 156.5, 140, 63.5, () => {
+      sideHouse(v, sign);
       piersInElevation(v, m, m.pier.rows.map(y => sign * y), m.frostLevel);
       const [slabStart, slabWidth] = span(0, l);
       v.rect(structure, slabStart, -m.slabThickness, slabWidth, m.slabThickness, gray);
       v.poly(structure, [[sign * face, 0], [sign * l, 0], [sign * l, m.frontWallHeight], [sign * face, m.rear]], 'fill="#f8f6ec"', true);
-      v.poly(structure, [[sign * face, m.rear], [sign * e, m.eave], [sign * e, m.roofFront], [sign * face, m.roofTop]], roof, true);
-      v.line(structure, sign * face, m.flashing.bottom, sign * face, m.flashing.top, 'stroke-width=".65"');
+      sideRoof(v, sign);
+      if (east) v.label(labels, -face + 340, m.flashing.top, 'D3', { weight: 700 });
       const op = east ? windows.right : door;
       const [start, width] = span(op.start, op.end);
       if (east) frontWindow(v, { ...op, start, end: start + width });
@@ -276,6 +284,18 @@ export function elevations(m, site, date) {
       v.vertical(0, m.roofFront, sign * e, east ? -5 : 6, `Takfot ${level(m.roofFront)}`);
     });
   }
+  const detail = s.view(376 + face / 20, 188 + (m.rear + m.flashing.top) / 40, 20);
+  s.viewport('D3 / right roof-to-wall connection', 303, 156.5, 104, 63.5, () => {
+    sideHouse(detail, -1);
+    sideRoof(detail, -1);
+    const { bottom, apronRun } = m.flashing;
+    detail.line(structure, -face, bottom, -face - apronRun, bottom - m.slope * apronRun, 'stroke-width=".7"');
+    const mid = (bottom + m.flashing.top) / 2;
+    detail.line(labels, -face, mid, -face + 100, mid);
+    detail.label(labels, -face + 135, mid - 12, 'Ståndskiva', { size: 2.45 });
+    detail.label(labels, -face + 135, mid - 100, `${mm(m.flashingHeight)} mm`, { size: 2.45 });
+  });
+  s.scaleBar(304, 220, 20, 500);
   s.note(15, 221, [m.pier.columns.length
     ? 'Befintlig marklinje: streckad  ·  Ny marklinje: heldragen  ·  Plintar under mark: streckade; prickat visar bedömt tjäldjup.'
     : 'Befintlig marklinje: streckad  ·  Ny marklinje: heldragen  ·  Inga plintar i modellen.'], 2.55);

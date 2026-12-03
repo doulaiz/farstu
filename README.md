@@ -13,7 +13,7 @@ The four tabs share the same design:
 1. **Designer:** In **Project settings**, start with **Existing house & site**, then use **New porch** to set the foundation, openings, walls and roof. Enter lengths in whole millimetres. Switch between 3D, elevations and Top view, or open **View options** to preview the door swing and choose what to show.
 2. **Framing:** View the proposed wall and roof framing. Use the drawings to discuss the layout, not to build from directly.
 3. **Materials & costs:** Review lumber quantities, cut lists, and roofing and drainage materials. Enter supplier quotes in SEK using the units shown. Use the same VAT basis for all quotes and budget separately for items not included, such as labour, windows and delivery.
-4. **Permit drawings:** Add your project information under **Site & Permit Details**. Preview four Swedish drawing sheets covering the site, floor plan and foundation, elevations, and sections. Review the marked items before sharing or submitting anything.
+4. **Permit drawings:** Add your project information under **Site & Permit Details**. Preview four Swedish drawing sheets covering the site, floor plan and foundation, elevations, and sections. On sheet **A‑3**, select **D3 / right roof-to-wall connection** for a close-up of the junction. Review the marked items before sharing or submitting anything.
 
 **On a phone:** Drag with one finger to rotate in 3D. Pinch to zoom or drag with two fingers to move the Designer drawing. In zoomed flat views, permit drawings and enlarged framing drawings, one finger pans instead. Swipe outside the drawing to scroll the page.
 

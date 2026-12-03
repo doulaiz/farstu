@@ -2283,6 +2283,63 @@ try {
       sheet('A-4').textContent.includes('SNÖZON 2,5 kN/m²'), 'Site settings did not survive reload');
   });
 
+  await check('A-3 D3 magnifies the right roof-to-wall junction at 1:20 and zooms independently',async () => {
+    await load(true);
+    field('show-drawings').click();
+    change(field('permit-sheet'),'A-3');
+    const sheet = () => doc.querySelector('[data-sheet="A-3"] svg');
+    const viewport = label => sheet().querySelector(`[data-zoom-label="${label}"]`);
+    const right = () => viewport('Fasad / right');
+    const detail = () => viewport('D3 / right roof-to-wall connection');
+    const group = (layer,clip) => sheet().querySelector(`[data-layer="${layer}"] [data-zoom-view="${clip.id}"]`);
+    const points = polygon => polygon.getAttribute('points').split(/\s+/).map(pair => pair.split(',').map(Number));
+    const verify = height => {
+      const joint = clip => {
+        const structure = group('STRUCTURE_NEW',clip);
+        const flashing = structure.querySelector('line[stroke-width=".65"]');
+        const x = Number(flashing.getAttribute('x1')), y = Number(flashing.getAttribute('y2'));
+        const roof = [...structure.querySelectorAll('polygon')].map(points)
+          .find(p => p[0][0] === x && p[3][0] === x &&
+            Math.abs(p[3][1]-Number(flashing.getAttribute('y1'))) < .11);
+        const wall = points(group('WALLS_EXISTING',clip).querySelector('polyline'));
+        assert(roof && roof[2][0] < x && roof[2][1] > roof[3][1] && wall.at(-1)[0] === x,
+          'Roof must fall left away from the existing wall in the right view');
+        return {x,y,roof,bottom:Number(flashing.getAttribute('y1')),height:Number(flashing.getAttribute('y1'))-y};
+      };
+      const overview = joint(right()), inset = joint(detail());
+      assert(group('ANNOTATIONS',right()).textContent.includes('D3'),'Right elevation has no detail callout');
+      near(inset.height*20,height,'D3 flashing height at 1:20');
+      const apron = group('STRUCTURE_NEW',detail()).querySelector('line[stroke-width=".7"]');
+      const run = inset.x-Number(apron.getAttribute('x2'));
+      near(Number(apron.getAttribute('x1')),inset.x,'Apron starts at the wall');
+      near(Number(apron.getAttribute('y1')),inset.bottom,'Apron joins the standing flashing');
+      near(run*20,150,'Apron projection at 1:20');
+      near(Number(apron.getAttribute('y2'))-inset.bottom,
+        run*Math.tan(Number(field('pitch').value)*Math.PI/180),'Apron follows the roof slope');
+      const clip = detail().firstElementChild.getBBox();
+      assert(inset.x > clip.x && inset.x < clip.x+clip.width && inset.y > clip.y &&
+        inset.y+inset.height < clip.y+clip.height,'D3 crops the connection flashing');
+      for (let i=0;i<inset.roof.length;i++) {
+        near(inset.roof[i][0]-inset.x,(overview.roof[i][0]-overview.x)*5,'D3 roof horizontal scale');
+        near(inset.roof[i][1]-inset.y,(overview.roof[i][1]-overview.y)*5,'D3 roof vertical scale');
+      }
+    };
+    verify(Number(field('flashingHeight').value));
+    field('show-designer').click();
+    change(field('roof-material'),'tiles');
+    edit('pitch',28);
+    edit('flashingHeight',360);
+    field('show-drawings').click();
+    verify(360);
+    const selector = field('permit-viewport');
+    assert([...selector.options].filter(option => option.text === 'D3 / right roof-to-wall connection').length === 1,
+      'Expected one roof-to-wall detail in the zoom selector');
+    change(selector,detail().id);
+    field('permit-zoom-in').click();
+    assert(group('STRUCTURE_NEW',detail()).hasAttribute('transform') &&
+      !group('STRUCTURE_NEW',right()).hasAttribute('transform'),'D3 zoom affected the right overview');
+  });
+
   await check('Site plan projects asymmetric boundaries in all orientations and omits the off-sheet edge',async () => {
     await load(true);
     field('show-drawings').click();
@@ -2602,6 +2659,8 @@ try {
         sheet.getAttribute('width') === '420mm' && sheet.getAttribute('height') === '297mm' &&
         sheet.querySelector('title').textContent.startsWith(`A-${i+1}`) &&
         !sheet.querySelector('[data-zoom-view][transform]'), `Sheet ${i+1} is not an original-scale SVG`);
+      if (i === 2) assert(sheet.querySelector('[data-zoom-label="D3 / right roof-to-wall connection"]'),
+        'The exported elevation sheet omitted the roof-to-wall detail');
     }
     await new Promise(resolve => setTimeout(resolve,1100));
     assert(urls.length === 4,'SVG download URLs were not released');
