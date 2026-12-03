@@ -20,17 +20,18 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
 .construction-frame svg .dimension-label, .construction-frame svg .opening-label { fill:#17252e; font-weight:700; }
 .construction-frame svg .dimension-label { font-size:11px; }
 .construction-frame svg .opening-label { font-size:10px; }
-.construction-frame svg :is(.stud-spacing-dimension, .stud-spacing-extension, .rafter-spacing-dimension, .rafter-spacing-extension) {
-  fill:#25343d; stroke:#25343d; stroke-width:.8;
-}
+.construction-frame svg :is(.stud-spacing-dimension, .rafter-spacing-dimension, .outrigger-spacing-dimension) { stroke:#215477; stroke-width:1; }
+.construction-frame svg .spacing-arrows { fill:#215477; }
+.construction-frame svg :is(.stud-spacing-extension, .rafter-spacing-extension, .outrigger-spacing-extension) { stroke:#587386; stroke-width:.7; stroke-dasharray:2 2; }
 .construction-frame svg :is(.stud-height-leader, .ledger-leader) { fill:none; stroke:#647078; stroke-width:.7; }
 .construction-frame svg .stud-height-marker { fill:#25343d; }
-.construction-frame svg :is(.stud-height-label, .stud-spacing-label, .stud-spacing-caption, .rafter-spacing-label, .rafter-spacing-caption) {
+.construction-frame svg :is(.stud-height-label, .stud-spacing-caption, .rafter-spacing-caption, .outrigger-spacing-caption) {
   fill:#17252e; font-size:8px; font-weight:700;
 }
-.construction-frame svg :is(.stud-spacing-extension, .rafter-spacing-extension) { stroke-width:.6; }
-.construction-frame svg :is(.stud-spacing-tick, .rafter-spacing-tick) { fill:none; stroke:#25343d; stroke-width:.8; }
-.construction-frame svg :is(.stud-spacing-label, .rafter-spacing-label) { paint-order:stroke; stroke:#fff; stroke-width:2px; stroke-linejoin:round; }
+.construction-frame svg .spacing-key { fill:#25343d; font-size:10px; }
+.construction-frame svg :is(.stud-spacing-label, .rafter-spacing-label, .outrigger-spacing-label) {
+  fill:#215477; font-size:10px; font-weight:700; paint-order:stroke; stroke:#fff; stroke-width:2px; stroke-linejoin:round;
+}
 .construction-frame svg[tabindex] { cursor:zoom-in; }
 #drawing { touch-action:none; }
 #drawing[data-orbit="true"] { cursor:grab; }

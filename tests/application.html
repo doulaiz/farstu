@@ -429,8 +429,8 @@ try {
       walls[2].querySelector('figcaption').textContent.includes('Top slopes'),
       'Wall drawings omitted key framing or opening dimensions');
     assert(walls[0].textContent.includes('below the sill') &&
-      walls[0].querySelector('.stud-spacing-caption')?.textContent.includes('c/c') &&
-      walls.slice(1).every(wall => wall.querySelector('.stud-spacing-label')?.textContent.includes('c/c')),
+      walls.every(wall => wall.querySelector('.stud-spacing-caption')?.textContent.includes('c/c') &&
+        wall.querySelector('.spacing-key')?.textContent.includes('centre to centre')),
       'Wall drawings omitted opening-stud or centre-to-centre dimensions');
     const frontLengths = [...walls[0].querySelectorAll('.stud-height-label')]
       .map(label => label.textContent.replace(/\s+/g,' '));
@@ -459,6 +459,34 @@ try {
       });
     };
     walls.forEach(verifyHeightLabels);
+    const verifySpacingArrows = wall => {
+      const svg = wall.querySelector('svg');
+      const studs = [...wall.querySelectorAll('[data-member="stud"]')].map(stud => stud.getBBox());
+      const centres = [...new Set(studs.map(({x,width}) => (x + width/2).toFixed(4)))].map(Number).sort((a,b) => a-b);
+      const scale = studs[0].width / Number(field('studWidth').value);
+      const spans = [...wall.querySelectorAll('[data-centre-start][data-centre-end]')];
+      assert(spans.length === centres.length - 1, 'Expected one labelled arrow span per consecutive pair of stud centres');
+      const labels = spans.map((span,i) => {
+        const [start,end] = span.querySelectorAll('.stud-spacing-extension');
+        const arrows = span.querySelector('.spacing-arrows').getBBox();
+        near(start.x1.baseVal.value,centres[i], 'Start guide aligns with a stud centre');
+        near(end.x1.baseVal.value,centres[i+1], 'End guide aligns with a stud centre');
+        near(arrows.x,centres[i], 'Start arrow tip aligns with the guide');
+        near(arrows.x + arrows.width,centres[i+1], 'End arrow tip aligns with the guide');
+        const label = span.querySelector('.stud-spacing-label');
+        assert(Math.abs(Number(label.textContent.replace(/\s/g,'')) - (centres[i+1]-centres[i])/scale) < .51,
+          'Spacing label differs from the drawn centre-to-centre span');
+        return label.getBBox();
+      });
+      for (const [i,label] of labels.entries()) {
+        assert(label.x >= 0 && label.x + label.width <= svg.viewBox.baseVal.width &&
+          label.y >= 0 && label.y + label.height <= svg.viewBox.baseVal.height, 'A spacing label is clipped');
+        assert(labels.slice(i+1).every(other => label.x + label.width <= other.x ||
+          other.x + other.width <= label.x || label.y + label.height <= other.y || other.y + other.height <= label.y),
+          'Spacing labels overlap in the framing elevation');
+      }
+    };
+    walls.forEach(verifySpacingArrows);
     const verifyFrontSpacing = (wall, spacing) => {
       const top = () => 2350, opening = {start:950,end:1850,bottom:900,top:1900};
       const centres = [...new Set(wallMembers(0,2800,top,opening,45,spacing,true)
@@ -518,7 +546,10 @@ try {
       .querySelectorAll('[data-member="stud"]').length;
     assert(studsAfter > studsBefore, 'Wall frames did not update with the configured stud spacing');
     verifyFrontSpacing(doc.querySelector('#construction-drawings .construction-wall'),300);
-    doc.querySelectorAll('#construction-drawings .construction-wall').forEach(verifyHeightLabels);
+    for (const wall of doc.querySelectorAll('#construction-drawings .construction-wall')) {
+      verifyHeightLabels(wall);
+      verifySpacingArrows(wall);
+    }
   });
 
   await check('Roof framing dimensions and ledger follow valid Designer edits',async () => {
@@ -549,6 +580,33 @@ try {
         near((rafter.y + rafter.height - ledger.y) / scale,run,'Rafter reaches the eave');
         if (i) near(Number(spacing[i-1].textContent.replace(/\s/g,'')),Math.round((rafter.x-rafters[i-1].x)/scale),'Actual bay spacing');
       });
+      const outriggers = [...plan.querySelectorAll('[data-member="outrigger"]')].map(row => row.getBBox());
+      for (const [side,belongs] of [
+        ['left', row => Math.abs(row.x - (rafters[0].x + rafters[0].width)) < .01],
+        ['right', row => Math.abs(row.x + row.width - rafters.at(-1).x) < .01]
+      ]) {
+        const rows = outriggers.filter(belongs).map(row => row.y + row.height/2).sort((a,b) => a-b);
+        const chain = plan.querySelector(`[data-outrigger-edge="${side}"]`);
+        assert(Boolean(chain) === Boolean(rows.length), `${side} verge dimensions do not match the supports`);
+        if (!chain) continue;
+        const spans = [...chain.querySelectorAll('g[data-centre-start]')];
+        if (side === 'right') spans.reverse();
+        assert(spans.length === rows.length - 1, `${side} verge is missing a dimension between rows`);
+        const transform = chain.transform.baseVal.consolidate().matrix;
+        spans.forEach((span,i) => {
+          assert(span.querySelector('.spacing-arrows'), `${side} verge dimension needs arrowheads`);
+          const guides = [...span.querySelectorAll('.outrigger-spacing-extension')]
+            .map(guide => new win.DOMPoint(guide.x1.baseVal.value,guide.y1.baseVal.value).matrixTransform(transform).y)
+            .sort((a,b) => a-b);
+          near(guides[0],rows[i],`${side} verge start guide`);
+          near(guides[1],rows[i+1],`${side} verge end guide`);
+          const label = Number(span.querySelector('.outrigger-spacing-label').textContent.replace(/\s/g,''));
+          assert(Math.abs(label - (rows[i+1]-rows[i])/scale*Math.hypot(1,slope)) < .51,
+            `${side} verge spacing does not match the distance along the roof slope`);
+        });
+      }
+      assert(plan.querySelector('.outrigger-spacing-caption')?.textContent.includes('ALONG ROOF SLOPE'),
+        'The roof plan does not explain that outrigger spacing is measured along the slope');
       const ledgerSide = points(section.querySelector('[data-member="roof-ledger"]'));
       const rafterSide = points(section.querySelector('[data-member="rafter"]'));
       const sideScale = (rafterSide[1][0] - ledgerSide[0][0]) / run;
@@ -618,6 +676,10 @@ try {
     field('rightOverhang').dispatchEvent(new win.Event('input',{bubbles:true}));
     assert(roof()[0] === lastPlan && field('construction-status').textContent.includes('last valid'),
       'Invalid roof inputs did not preserve the last valid framing');
+    edit('rightOverhang',0);
+    edit('rafterWidth',70);
+    assert(roof()[0].querySelector('[data-outrigger-edge="left"]') && !roof()[0].querySelector('[data-outrigger-edge="right"]'),
+      'A directly supported verge must not show outrigger dimensions');
   });
 
   await check('Rendered stud and rafter bays match their intended clear gaps and centres within 1 mm',async () => {

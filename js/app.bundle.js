@@ -2315,32 +2315,40 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     '"': "&quot;",
     "'": "&apos;"
   })[char]);
-  function centreSpacing(centres, x, baseline, firstY, member) {
+  function spacingChain(centres, x, baseline, firstY, member, distanceScale = 1) {
     const lanes = [];
     const dimensions = [];
     const style = `${member}-spacing`;
     for (let i = 1; i < centres.length; i++) {
       const start = centres[i - 1], end = centres[i];
       const startX = x(start), endX = x(end), middle = (startX + endX) / 2;
-      const label = mm(end - start);
-      const halfWidth = Math.max(12, label.length * 2.5);
+      const label = mm(Math.abs(end - start) * distanceScale);
+      const halfWidth = Math.max(12, label.length * 3);
       let lane = lanes.findIndex((right) => middle - halfWidth > right + 5);
       if (lane === -1) lane = lanes.length;
       lanes[lane] = middle + halfWidth;
       const y = firstY + lane * 18;
+      const arrow = Math.min(5, (endX - startX) / 3);
+      const wing = Math.min(2.5, arrow);
       dimensions.push(`<g data-centre-start="${start}" data-centre-end="${end}">
       <line class="${style}-extension" x1="${startX}" y1="${baseline + 4}" x2="${startX}" y2="${y + 3}"/>
       <line class="${style}-extension" x1="${endX}" y1="${baseline + 4}" x2="${endX}" y2="${y + 3}"/>
       <line class="${style}-dimension" x1="${startX}" y1="${y}" x2="${endX}" y2="${y}"/>
-      <path class="${style}-tick" d="M ${startX - 2} ${y + 3} l 4 -6 M ${endX - 2} ${y + 3} l 4 -6"/>
+      <path class="spacing-arrows" d="M ${startX} ${y} l ${arrow} ${-wing} v ${2 * wing} z
+        M ${endX} ${y} l ${-arrow} ${-wing} v ${2 * wing} z"/>
       <text class="${style}-label" x="${middle}" y="${y - 4}" text-anchor="middle">${label}</text>
     </g>`);
     }
-    const headingY = firstY + lanes.length * 18;
+    return { html: dimensions.join(""), endY: firstY + lanes.length * 18 };
+  }
+  function centreSpacing(centres, x, baseline, firstY, member) {
+    const { html, endY } = spacingChain(centres, x, baseline, firstY, member);
+    const style = `${member}-spacing`;
     return {
-      height: headingY + 20,
-      html: `${dimensions.join("")}
-      <text class="${style}-caption" x="130" y="${headingY}">PROJECTED ${member.toUpperCase()} CENTRE SPACING (mm c/c)</text>`
+      height: endY + 34,
+      html: `${html}
+      <text class="${style}-caption" x="130" y="${endY}">PROJECTED ${member.toUpperCase()} SPACING (mm c/c)</text>
+      <text class="spacing-key" x="130" y="${endY + 14}">Dashed guides mark member centres; arrows measure centre to centre.</text>`
     };
   }
   function wallDefinitions(model) {
@@ -2448,30 +2456,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       }).join("");
     }).join("");
     const studCentres = [...new Set(studHeights.map((member) => Number(member.centre.toFixed(3))))].sort((a, b) => a - b);
-    let spacingDimension = "", height = Math.max(400, lastHeightLabelY + 20);
-    if (wall.id === "front") {
-      const spacing = centreSpacing(studCentres, x, baseline, baseline + 65, "stud");
-      spacingDimension = spacing.html;
-      height = Math.max(height, spacing.height);
-    } else {
-      let spacingPair, spacingError = Infinity;
-      for (let i = 1; i < studCentres.length; i++) {
-        const error = Math.abs(studCentres[i] - studCentres[i - 1] - studSpacing);
-        if (error < spacingError) {
-          spacingPair = [studCentres[i - 1], studCentres[i]];
-          spacingError = error;
-        }
-      }
-      if (spacingPair) {
-        const [start, end] = spacingPair;
-        const startX = x(start), endX = x(end), dimensionY = baseline + 58;
-        spacingDimension = `<line class="stud-spacing-extension" x1="${startX}" y1="${baseline + 4}" x2="${startX}" y2="${dimensionY}"/>
-        <line class="stud-spacing-extension" x1="${endX}" y1="${baseline + 4}" x2="${endX}" y2="${dimensionY}"/>
-        <line class="stud-spacing-dimension" x1="${startX}" y1="${dimensionY}" x2="${endX}" y2="${dimensionY}"/>
-        <path class="stud-spacing-dimension" d="M ${startX} ${dimensionY} l 5 -2.5 v 5 z M ${endX} ${dimensionY} l -5 -2.5 v 5 z"/>
-        <text class="stud-spacing-label" x="${(startX + endX) / 2}" y="${dimensionY - 5}" text-anchor="middle">${mm2(end - start)} c/c</text>`;
-      }
-    }
+    const spacing = centreSpacing(studCentres, x, baseline, Math.max(baseline + 65, lastHeightLabelY + 24), "stud");
     const ticks = `
     <line class="dimension" x1="${left}" y1="${baseline + 8}" x2="${left}" y2="${baseline + 35}"/>
     <line class="dimension" x1="${x(wall.length)}" y1="${baseline + 8}" x2="${x(wall.length)}" y2="${baseline + 35}"/>
@@ -2492,13 +2477,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         <h3 id="construction-${wall.id}-title">${esc2(wall.title)}</h3>
         <p>${mm2(wall.length)} long \xB7 ${slopeLabel}</p>
       </figcaption>
-      <svg viewBox="0 0 ${width} ${height}" role="img" tabindex="0" aria-label="${esc2(`${wall.title} framing elevation, ${mm2(wall.length)} long and ${openingLabel} Click or press Enter to enlarge.`)}">
+      <svg viewBox="0 0 ${width} ${Math.max(400, spacing.height)}" role="img" tabindex="0" aria-label="${esc2(`${wall.title} framing elevation, ${mm2(wall.length)} long, with stud centre spacings. ${openingLabel} Click or press Enter to enlarge.`)}">
         <line class="wall-datum" x1="${left - 8}" y1="${baseline}" x2="${x(wall.length) + 8}" y2="${baseline}"/>
         ${shapes}
         ${openingShape}
         ${studHeightDimensions}
         ${ticks}
-        ${spacingDimension}
+        ${spacing.html}
         <text class="opening-label" x="${x((opening.start + opening.end) / 2)}" y="${y((opening.top + opening.bottom) / 2)}" text-anchor="middle">${wall.openingType.toUpperCase()}</text>
         <text class="drawing-caption" x="${left}" y="22">OUTSIDE ELEVATION \xB7 ${esc2(originLabel.toUpperCase())}</text>
       </svg>
@@ -2532,6 +2517,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const ledgerDepth = roofLedgerDepth;
     const ledger = roofLedgerSection(model);
     const roofLeft = -doorSideOverhang;
+    const roofRight = roofLeft + roofWidth;
     const frame = roofFrame(model);
     const { run, depth: projectedDepth, rafterLength } = frame;
     const rear = roofRearOffset(model);
@@ -2544,15 +2530,28 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const timber = (kind, a, b, start, end, attrs = "") => `<rect class="frame-member member-${kind}" data-member="${kind}" ${attrs} x="${x(a)}" y="${y(start)}" width="${(b - a) * planScale}" height="${(end - start) * planScale}"/>`;
     const connection = (kind, u, v) => `<circle class="roof-connection" data-connection="${kind}" cx="${x(u)}" cy="${y(v)}" r="2"/>`;
     const spacing = centreSpacing(frame.rafters.map(({ x: x2 }) => x2 + rafterWidth / 2), x, eave, eave + 55, "rafter");
+    const leftRows = frame.outriggers.filter((row) => row.left === roofLeft + rafterWidth);
+    const rightRows = frame.outriggers.filter((row) => row.right === roofRight - rafterWidth);
+    const slopedScale = Math.hypot(1, slope);
+    const vergeDimensions = (rows, side) => {
+      if (!rows.length) return "";
+      const right = side === "right";
+      const centres = rows.map(({ start, end }) => (start + end) / 2);
+      if (right) centres.reverse();
+      const direction = right ? -1 : 1;
+      const chain = spacingChain(centres, (u) => direction * y(u), 0, 18, "outrigger", slopedScale);
+      return `<g data-outrigger-edge="${side}" transform="translate(${x(right ? roofRight : roofLeft)} 0) rotate(${direction * 90})">${chain.html}</g>`;
+    };
+    const outriggerCaption = frame.outriggers.length ? `<text class="outrigger-spacing-caption" x="130" y="${spacing.height - 6}">VERGE OUTRIGGER SPACING ALONG ROOF SLOPE (mm c/c)</text>` : "";
     const plan = roofFigure(
       "roof-plan",
       "Roof framing plan",
       `${mm2(roofWidth)} wide \xB7 ${mm2(run)} horizontal run`,
-      spacing.height,
+      spacing.height + (outriggerCaption ? 14 : 0),
       `
     <text class="drawing-caption" x="130" y="22">TOP VIEW \xB7 EXISTING HOUSE AT TOP</text>
     ${roofDimension(x(roofLeft), x(roofLeft + roofWidth), house - 12, mm2(roofWidth))}
-    <g transform="translate(${x(roofLeft) - 25} ${eave}) rotate(-90)">
+    <g transform="translate(${x(roofLeft) - (leftRows.length ? 85 : 25)} ${eave}) rotate(-90)">
       ${roofDimension(0, eave - house, 0, `${mm2(run)} run`)}
     </g>
     <rect class="frame-member member-roof-ledger" data-member="roof-ledger" x="${x(roofLeft)}" y="${house}" width="${roofWidth * planScale}" height="${ledgerEnd - house}"/>
@@ -2563,7 +2562,10 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     ${frame.vergeBlocking.map(({ x: x2, start, end }) => timber("verge-blocking", x2, x2 + rafterWidth, start, end)).join("")}
     ${frame.rafters.filter(({ kind }) => kind !== "fly-rafter").map(({ x: x2 }) => connection("rear-hanger", x2 + rafterWidth / 2, frame.start) + connection("front-uplift-tie", x2 + rafterWidth / 2, (frame.frontBearing[0] + frame.frontBearing[1]) / 2)).join("")}
     <text class="drawing-caption" x="130" y="${eave + 20}">FRONT EAVE</text>
-    ${spacing.html}`,
+    ${vergeDimensions(leftRows, "left")}
+    ${vergeDimensions(rightRows, "right")}
+    ${spacing.html}
+    ${outriggerCaption}`,
       `Main rafters: ${mm2(rafterWidth)} \xD7 ${mm2(rafterDepth)}. ${frame.bays} equal bays at ${mm2(frame.mainSpacing)} c/c between side-wall bearing lines (${mm2(rafterSpacing)} maximum). The front bearing cap follows the roof slope.
     ${frame.outriggers.length ? "Each fly rafter connects at several outrigger rows. Each outrigger crosses a lowered side bearing rafter and ties back to an inboard rafter. Verify the cantilevers, backspans and all three connections for snow and wind uplift. " : ""}
     Dots identify proposed rear hanger and front uplift-tie locations, not fastener counts. Design ledger anchors into sound house framing, and continuous bracing and anchorage to the slab.`
