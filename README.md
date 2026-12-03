@@ -15,6 +15,8 @@ The four tabs share the same design:
 3. **Materials & costs:** Review lumber quantities, cut lists, and roofing and drainage materials. Enter supplier quotes in SEK using the units shown. Use the same VAT basis for all quotes and budget separately for items not included, such as labour, windows and delivery.
 4. **Permit drawings:** Add your project information under **Site & Permit Details**. Preview four Swedish drawing sheets covering the site, floor plan and foundation, elevations, and sections. Review the marked items before sharing or submitting anything.
 
+**On a phone:** Drag with one finger to rotate in 3D. Pinch to zoom or drag with two fingers to move the Designer drawing. In zoomed flat views, permit drawings and enlarged framing drawings, one finger pans instead. Swipe outside the drawing to scroll the page.
+
 ## Save and share
 
 - **Save drawings as PDF:** In **Permit drawings**, select **Download All Sheets as PDF**, then choose **Save as PDF**, **A3 landscape**, and **100% / actual size** in the print dialog. Turn off headers and footers and check the scale bar. You can also download the sheets as separate SVG files.

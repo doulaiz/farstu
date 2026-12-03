@@ -7,6 +7,7 @@ import { wheelZoom } from './wheel-zoom.js';
 import { preserveZoomStrokes } from './zoom-strokes.js';
 import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
+import { trackTouchGestures } from './touch-gestures.js';
 import { clippedHeight, openingFrameIssues, rafterStarts, wallCourses as courses, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowProfile, windowSillFlashing } from './windows.js';
 import { bargeboard, isLowPitchMetal, roofAssembly, roofEaveProfile, roofLedgerDepth, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
@@ -2161,6 +2162,7 @@ export function initDesigner() {
     if (resetView) {
       cancelAnimationFrame(cameraAnimation);
       pointer = undefined;
+      clearTouch();
       cameraTransition = false;
       cameraAngle = { ...defaultCamera };
       panX = panY = 0;
@@ -2190,6 +2192,7 @@ export function initDesigner() {
   function selectView(target) {
     cancelAnimationFrame(cameraAnimation);
     pointer = undefined;
+    clearTouch();
     const start = { ...cameraAngle };
     const desired = cameraViews[target];
     const delta = Math.atan2(Math.sin(desired.azimuth-start.azimuth),Math.cos(desired.azimuth-start.azimuth));
@@ -2244,8 +2247,35 @@ export function initDesigner() {
     applyDrawingTransform();
     paintMeasurements?.();
   }
+  const clearTouch = trackTouchGestures(svg,{
+    start: () => !cameraTransition && !pointer,
+    drag(dx,dy) {
+      if (view === '3d') orbit(dx,dy);
+      else if (zoom > 1) {
+        const matrix = svg.getScreenCTM();
+        if (!matrix) return;
+        const delta = new DOMPoint(dx,dy,0,0).matrixTransform(matrix.inverse());
+        pan(delta.x,delta.y);
+      }
+    },
+    pinch(before,after,factor) {
+      const matrix = svg.getScreenCTM();
+      if (!matrix) return;
+      const inverse = matrix.inverse();
+      const a = new DOMPoint(before.x,before.y).matrixTransform(inverse);
+      const b = new DOMPoint(after.x,after.y).matrixTransform(inverse);
+      const next = Math.max(1,Math.min(view === '3d' ? 12 : 4, zoom*factor));
+      const ratio = next/zoom;
+      zoomX = view !== '3d' && next === 1 ? 0 : b.x-(a.x-zoomX-panX)*ratio;
+      zoomY = view !== '3d' && next === 1 ? 0 : b.y-(a.y-zoomY-panY)*ratio;
+      panX = panY = 0;
+      zoom = next;
+      applyZoom();
+      paintMeasurements?.();
+    }
+  });
   svg.addEventListener('pointerdown', (event) => {
-    if (view !== '3d' || cameraTransition || pointer || !event.isPrimary ||
+    if (event.pointerType === 'touch' || view !== '3d' || cameraTransition || pointer || !event.isPrimary ||
       (event.button !== 0 && event.button !== 1)) return;
     if (event.button === 1) event.preventDefault();
     pointer = {

@@ -305,6 +305,21 @@ try {
       'Image zoom controls did not enlarge the preview');
     near(Number.parseFloat(win.getComputedStyle(zoomedMember).strokeWidth) * zoomedMember.getScreenCTM().a,
       memberStroke, 'Enlarged framing stroke width');
+    const viewport = field('image-zoom-viewport');
+    viewport.setPointerCapture = () => {};
+    const touch = (type,id,x) => viewport.dispatchEvent(new win.PointerEvent(type,{
+      pointerType:'touch',pointerId:id,clientX:x,clientY:100
+    }));
+    touch('pointerdown',1,60);
+    touch('pointerdown',2,100);
+    touch('pointermove',2,300);
+    assert(field('image-zoom-level').textContent === '400%' && viewport.scrollWidth > viewport.clientWidth,
+      'Pinching the framing preview did not enlarge it within its scrollable viewport');
+    touch('pointerup',2,300);
+    viewport.scrollLeft = 0;
+    touch('pointermove',1,20);
+    assert(viewport.scrollLeft > 0,'Dragging enlarged framing did not pan');
+    touch('pointercancel',1,20);
     field('image-zoom-close').click();
     for (const wall of walls.slice(1)) {
       const heights = [...wall.querySelectorAll('.stud-height-label')].map(label => label.textContent);
@@ -1039,6 +1054,53 @@ try {
     pointer('pointermove',180,140);
     assert(points() === rotated,'Camera continued orbiting after the pointer was released');
     assert(!field('image-zoom-dialog').open,'Dragging opened the enlarged preview');
+  });
+
+  await check('Designer touch rotates in 3D and zooms and pans without rotating with two fingers',async () => {
+    await load(true);
+    const svg = field('drawing');
+    svg.setPointerCapture = () => {};
+    const layer = () => svg.querySelector('.drawing-layer');
+    const matrix = () => layer().getScreenCTM();
+    const points = () => layer().querySelector('.slab-top').getAttribute('points');
+    const touch = (type,id,x,y = 100) => svg.dispatchEvent(new win.PointerEvent(type,{
+      pointerType:'touch',pointerId:id,clientX:x,clientY:y
+    }));
+    const initial = points();
+    touch('pointerdown',1,100);
+    touch('pointermove',1,120);
+    assert(points() !== initial,'One finger did not rotate the 3D view');
+    const rotated = points(), originalScale = matrix().a;
+    touch('pointerdown',2,160);
+    touch('pointermove',2,200);
+    near(matrix().a/originalScale,2,'Two-finger zoom');
+    const zoomed = matrix();
+    touch('pointermove',1,130,110);
+    touch('pointermove',2,210,110);
+    near(matrix().e-zoomed.e,10,'Two-finger horizontal pan');
+    near(matrix().f-zoomed.f,10,'Two-finger vertical pan');
+    assert(points() === rotated,'Two fingers changed camera rotation');
+    touch('pointerup',2,210,110);
+    touch('pointermove',1,135,110);
+    assert(points() !== rotated,'The remaining finger did not resume orbit');
+    touch('pointercancel',1,135,110);
+    const cancelled = points();
+    touch('pointermove',1,150,110);
+    assert(points() === cancelled,'A cancelled touch continued to rotate');
+
+    doc.querySelector('[data-view="plan"]').click();
+    const flat = matrix();
+    touch('pointerdown',3,100);
+    touch('pointerdown',4,140);
+    touch('pointermove',4,180);
+    near(matrix().a/flat.a,2,'Top view pinch');
+    touch('pointerup',4,180);
+    const zoomedFlat = matrix();
+    touch('pointermove',3,110);
+    near(matrix().e-zoomedFlat.e,10,'One-finger pan in zoomed top view');
+    touch('pointerup',3,110);
+    doc.querySelector('[data-view="plan"]').click();
+    near(matrix().a,flat.a,'Tapping the active view reset zoom');
   });
 
   await check('3D panning follows the pointer at any zoom without rotating',async () => {

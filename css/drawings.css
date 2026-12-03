@@ -28,7 +28,8 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
 .construction-frame svg :is(.stud-spacing-tick, .rafter-spacing-tick) { fill:none; stroke:#25343d; stroke-width:.8; }
 .construction-frame svg :is(.stud-spacing-label, .rafter-spacing-label) { paint-order:stroke; stroke:#fff; stroke-width:2px; stroke-linejoin:round; }
 .construction-frame svg[tabindex] { cursor:zoom-in; }
-#drawing[data-orbit="true"] { cursor:grab; touch-action:none; }
+#drawing { touch-action:none; }
+#drawing[data-orbit="true"] { cursor:grab; }
 #drawing[data-orbit="true"]:active { cursor:grabbing; }
 .stage .camera-transition { position:absolute; inset:0; pointer-events:none; }
 .construction-frame svg[tabindex]:focus-visible, #drawing[tabindex]:focus-visible { outline:3px solid var(--focus-ring); }
@@ -41,27 +42,28 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
 .image-zoom-dialog {
   width:min(96vw, 1600px);
   height:min(94vh, 1200px);
+  height:min(94dvh, 1200px);
   max-width:none;
   max-height:none;
   padding:16px;
 }
+.image-zoom-dialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr); }
 .image-zoom-dialog::backdrop { background:#17252ecc; }
 .image-zoom-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
 .image-zoom-toolbar h2 { font-size:21px; }
 .image-zoom-controls { display:flex; align-items:center; gap:6px; }
 .image-zoom-controls output, .permit-navigation output { min-width:4em; text-align:center; font-variant-numeric:tabular-nums; }
 .image-zoom-viewport {
-  display:grid;
+  display:flex;
   width:100%;
-  height:calc(min(94vh, 1200px) - 88px);
   overflow:auto;
-  place-items:center;
+  touch-action:none;
   border-radius:8px;
   background:var(--drawing-background);
 }
-.image-zoom-visual { min-width:0; margin:0; }
+.image-zoom-visual { flex:none; margin:auto; }
 .image-zoom-visual svg { display:block; width:auto; height:auto; min-height:0; max-width:none; max-height:none; }
-.image-zoom-visual.construction-frame { width:max-content; max-width:none; padding:16px; }
+.image-zoom-visual.construction-frame { width:max-content; max-width:none; margin:auto; padding:16px; }
 .permit-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .permit-toolbar h2 { margin:0 auto 0 0; }
 .permit-navigation { margin:12px 0; }

@@ -1,4 +1,5 @@
 import { preserveZoomStrokes } from './zoom-strokes.js';
+import { trackTouchGestures } from './touch-gestures.js';
 
 export function createImageZoomView($) {
   const dialog = $('image-zoom-dialog');
@@ -7,6 +8,28 @@ export function createImageZoomView($) {
   const visual = $('image-zoom-visual');
   const level = $('image-zoom-level');
   let scale = 1;
+  const clearTouch = trackTouchGestures(viewport,{
+    drag(dx,dy) {
+      viewport.scrollLeft -= dx;
+      viewport.scrollTop -= dy;
+    },
+    pinch(before,after,factor) {
+      const svg = visual.querySelector('svg');
+      if (!svg) return;
+      const old = svg.getBoundingClientRect();
+      const ratio = setScale(scale*factor);
+      const next = svg.getBoundingClientRect();
+      viewport.scrollLeft += next.left+(before.x-old.left)*ratio-after.x;
+      viewport.scrollTop += next.top+(before.y-old.top)*ratio-after.y;
+    }
+  });
+
+  function setScale(next) {
+    const previous = scale;
+    scale = Math.max(1,Math.min(4,next));
+    applyScale();
+    return scale/previous;
+  }
 
   function applyScale() {
     const svg = visual.querySelector('svg');
@@ -55,19 +78,11 @@ export function createImageZoomView($) {
     open(source);
   });
 
-  $('image-zoom-in').addEventListener('click', () => {
-    scale = Math.min(4, scale * 1.25);
-    applyScale();
-  });
-  $('image-zoom-out').addEventListener('click', () => {
-    scale = Math.max(1, scale / 1.25);
-    applyScale();
-  });
-  $('image-zoom-reset').addEventListener('click', () => {
-    scale = 1;
-    applyScale();
-  });
+  $('image-zoom-in').addEventListener('click', () => setScale(scale*1.25));
+  $('image-zoom-out').addEventListener('click', () => setScale(scale/1.25));
+  $('image-zoom-reset').addEventListener('click', () => setScale(1));
   $('image-zoom-close').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', clearTouch);
   dialog.addEventListener('click', event => {
     if (event.target === dialog) dialog.close();
   });

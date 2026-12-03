@@ -145,4 +145,10 @@
   .bom-quote select { font:inherit; }
   .bom-total { font-weight:700; }
   @media(max-width:850px) { main { grid-template-columns:1fr; } .preview { position:static; } svg { height:min(64vw,480px); } }
+  .touch-help { display:none; }
+  @media(any-pointer:coarse) {
+    .touch-help { display:inline; }
+    .mouse-help { display:none; }
+    .settings input:not([type=color]), .settings select, .bom-quote input, #permit-dialog input { font-size:16px; }
+  }
   @media print { .shell { padding:0; } main { display:block; } .preview { position:static; } .settings, .drawing-toolbar .tabs, .view-controls, .measurement-guides, .zoom-help { display:none; } svg { height:400px; } .drawing-layer { transform:none; } * { print-color-adjust:exact; } }

@@ -2425,6 +2425,34 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     };
   }
 
+  // js/touch-gestures.js
+  function trackTouchGestures(surface, { start = () => true, drag, pinch }) {
+    const points = /* @__PURE__ */ new Map();
+    const centre2 = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const distance = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
+    const position = (event) => ({ x: event.clientX, y: event.clientY });
+    surface.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch" || points.size >= 2 || !start()) return;
+      points.set(event.pointerId, position(event));
+      surface.setPointerCapture(event.pointerId);
+    });
+    surface.addEventListener("pointermove", (event) => {
+      if (!points.has(event.pointerId)) return;
+      const before = [...points.values()];
+      points.set(event.pointerId, position(event));
+      const after = [...points.values()];
+      if (after.length === 1) drag(after[0].x - before[0].x, after[0].y - before[0].y);
+      else {
+        const oldDistance = distance(before), newDistance = distance(after);
+        pinch(centre2(before), centre2(after), oldDistance && newDistance ? newDistance / oldDistance : 1);
+      }
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      surface.addEventListener(type, (event) => points.delete(event.pointerId));
+    }
+    return () => points.clear();
+  }
+
   // js/image-zoom.js
   function createImageZoomView($) {
     const dialog = $("image-zoom-dialog");
@@ -2433,6 +2461,27 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const visual = $("image-zoom-visual");
     const level2 = $("image-zoom-level");
     let scale = 1;
+    const clearTouch = trackTouchGestures(viewport, {
+      drag(dx, dy) {
+        viewport.scrollLeft -= dx;
+        viewport.scrollTop -= dy;
+      },
+      pinch(before, after, factor) {
+        const svg = visual.querySelector("svg");
+        if (!svg) return;
+        const old = svg.getBoundingClientRect();
+        const ratio = setScale(scale * factor);
+        const next = svg.getBoundingClientRect();
+        viewport.scrollLeft += next.left + (before.x - old.left) * ratio - after.x;
+        viewport.scrollTop += next.top + (before.y - old.top) * ratio - after.y;
+      }
+    });
+    function setScale(next) {
+      const previous = scale;
+      scale = Math.max(1, Math.min(4, next));
+      applyScale();
+      return scale / previous;
+    }
     function applyScale() {
       const svg = visual.querySelector("svg");
       if (!svg) return;
@@ -2472,19 +2521,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       event.preventDefault();
       open(source);
     });
-    $("image-zoom-in").addEventListener("click", () => {
-      scale = Math.min(4, scale * 1.25);
-      applyScale();
-    });
-    $("image-zoom-out").addEventListener("click", () => {
-      scale = Math.max(1, scale / 1.25);
-      applyScale();
-    });
-    $("image-zoom-reset").addEventListener("click", () => {
-      scale = 1;
-      applyScale();
-    });
+    $("image-zoom-in").addEventListener("click", () => setScale(scale * 1.25));
+    $("image-zoom-out").addEventListener("click", () => setScale(scale / 1.25));
+    $("image-zoom-reset").addEventListener("click", () => setScale(1));
     $("image-zoom-close").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", clearTouch);
     dialog.addEventListener("click", (event) => {
       if (event.target === dialog) dialog.close();
     });
@@ -5130,6 +5171,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (resetView) {
         cancelAnimationFrame(cameraAnimation);
         pointer = void 0;
+        clearTouch();
         cameraTransition = false;
         cameraAngle = { ...defaultCamera };
         panX = panY = 0;
@@ -5159,6 +5201,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     function selectView(target) {
       cancelAnimationFrame(cameraAnimation);
       pointer = void 0;
+      clearTouch();
       const start = { ...cameraAngle };
       const desired = cameraViews[target];
       const delta = Math.atan2(Math.sin(desired.azimuth - start.azimuth), Math.cos(desired.azimuth - start.azimuth));
@@ -5213,8 +5256,35 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       applyDrawingTransform();
       paintMeasurements?.();
     }
+    const clearTouch = trackTouchGestures(svg, {
+      start: () => !cameraTransition && !pointer,
+      drag(dx, dy) {
+        if (view === "3d") orbit(dx, dy);
+        else if (zoom > 1) {
+          const matrix = svg.getScreenCTM();
+          if (!matrix) return;
+          const delta = new DOMPoint(dx, dy, 0, 0).matrixTransform(matrix.inverse());
+          pan(delta.x, delta.y);
+        }
+      },
+      pinch(before, after, factor) {
+        const matrix = svg.getScreenCTM();
+        if (!matrix) return;
+        const inverse = matrix.inverse();
+        const a = new DOMPoint(before.x, before.y).matrixTransform(inverse);
+        const b = new DOMPoint(after.x, after.y).matrixTransform(inverse);
+        const next = Math.max(1, Math.min(view === "3d" ? 12 : 4, zoom * factor));
+        const ratio = next / zoom;
+        zoomX = view !== "3d" && next === 1 ? 0 : b.x - (a.x - zoomX - panX) * ratio;
+        zoomY = view !== "3d" && next === 1 ? 0 : b.y - (a.y - zoomY - panY) * ratio;
+        panX = panY = 0;
+        zoom = next;
+        applyZoom();
+        paintMeasurements?.();
+      }
+    });
     svg.addEventListener("pointerdown", (event) => {
-      if (view !== "3d" || cameraTransition || pointer || !event.isPrimary || event.button !== 0 && event.button !== 1) return;
+      if (event.pointerType === "touch" || view !== "3d" || cameraTransition || pointer || !event.isPrimary || event.button !== 0 && event.button !== 1) return;
       if (event.button === 1) event.preventDefault();
       pointer = {
         id: event.pointerId,
