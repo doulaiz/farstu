@@ -3887,6 +3887,7 @@ ${navigationTargets.join("\n")}
       const eyePosition = cameraTarget.map((value, i) => value + camera[i] * cameraDistance);
       const epsilon2 = 1e-6;
       const behindHouse = iso && camera[1] < -epsilon2;
+      const lookingFromBelow = iso && camera[2] < 0;
       const underground = iso && eyePosition[2] < groundLevel;
       const { radius: pierRadius, rows: pierRows, columns: pierColumns } = pierLayout(latest);
       const gradeMargin = Math.min(350, W * 0.2, L * 0.2);
@@ -4161,9 +4162,12 @@ ${navigationTargets.join("\n")}
         }
       }
       function foundation(at, end, slabColor) {
-        if (underground) return;
-        const bottom = groundHidden ? slabBase : groundLevel;
-        face([at(0, bottom), at(end, bottom), at(end, 0), at(0, 0)], slabColor, { class: "face slab-edge" });
+        face([at(0, groundLevel), at(end, groundLevel), at(end, 0), at(0, 0)], slabColor, { class: "face slab-edge" });
+        face(
+          [at(0, slabBase), at(end, slabBase), at(end, groundLevel), at(0, groundLevel)],
+          "#895650",
+          { class: "face slab-edge slab-buried" }
+        );
       }
       function drawEntryStep() {
         if (!iso && view === "right") return;
@@ -4926,7 +4930,7 @@ ${navigationTargets.join("\n")}
           }), colour, "flower-bloom");
         }
       }
-      if (!groundHidden && (!iso || camera[2] >= 0)) {
+      if (!groundHidden && !lookingFromBelow) {
         if (iso || plan) {
           face(grade, "#c5dda6", { class: "ground-plane" });
           face(roofFootprint, "#739c58", { class: "roof-ground-projection" });
@@ -5010,12 +5014,12 @@ ${navigationTargets.join("\n")}
         }
         if (groundHidden && !underground) drawPiers();
         if (iso) {
-          if (!underground) face(slab, "#cbd0cc", { class: "face slab-top" });
+          if (!lookingFromBelow) face(slab, "#cbd0cc", { class: "face slab-top" });
           drawWall(sideSection("right"), L, wallTop, windows.right, "right");
         }
         if (iso || front) {
-          if (!iso || camera[1] >= 0) foundation(frontAt, W, "#aab4aa");
-          else foundation((x, z) => [x, 0, z], W, "#aab4aa");
+          if (!iso || camera[1] >= 0 || lookingFromBelow) foundation(frontAt, W, "#aab4aa");
+          if (iso && (camera[1] < 0 || lookingFromBelow)) foundation((x, z) => [x, 0, z], W, "#aab4aa");
           drawWall(frontSection, W, frontTop, windows.front, "front");
           if (front) {
             const baseline = groundHidden ? pierColumns.length ? footingBase : slabBase : groundLevel;
@@ -5055,6 +5059,7 @@ ${navigationTargets.join("\n")}
             note([0, housePlanRecession, houseWallHeight], "Existing house", -9);
           }
           foundation(sideAt(iso ? camera[0] >= 0 ? W : 0 : side === "right" ? W : 0), L, "#8e9b92");
+          if (lookingFromBelow) foundation(sideAt(camera[0] >= 0 ? 0 : W), L, "#8e9b92");
           drawWall(sideSection(side), L, wallTop, side === "left" ? door : windows.right, side === "left" ? "door" : "right");
         }
         if (sideElevation) drawSideWallBasementJunction(side);

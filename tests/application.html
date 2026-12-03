@@ -1414,8 +1414,9 @@ try {
     assert(!doc.querySelector('.house-facade') && points() !== original,
       'Orbiting behind the house did not hide the wall or move the camera');
     for (let i=0;i<8;i++) key('ArrowUp');
-    assert(!doc.querySelector('.slab-top, .slab-edge, .pier'),
-      'The slab or piers remained visible with the camera underground');
+    assert(!doc.querySelector('.slab-top, .slab-bottom, .pier') &&
+      doc.querySelector('polygon.slab-edge:not(.slab-buried)') && doc.querySelector('polygon.slab-buried'),
+      'The underside view should show the slab rim, not the horizontal faces or piers');
     svg.dispatchEvent(new win.WheelEvent('wheel',{bubbles:true,cancelable:true,altKey:true,deltaY:-300}));
     assert(!svg.querySelector('.drawing-layer').getAttribute('transform').endsWith('scale(1)'),
       'Camera zoom did not change');
@@ -1434,15 +1435,23 @@ try {
     const orbit = key => svg.dispatchEvent(new win.KeyboardEvent('keydown',{
       key,bubbles:true,cancelable:true
     }));
+    edit('slabDepth',60);
     assert(groundVisible(),'Initial 3D view is missing ground or an overlay');
     for (let i=0;i<2;i++) orbit('ArrowUp');
     assert(groundVisible(),'Ground disappeared while still looking down');
     for (let i=0;i<2;i++) {
       orbit('ArrowUp');
       assert(!svg.querySelector(ground.join(', ')),'Ground or an overlay remained visible from below');
+      assert(!svg.querySelector('.slab-top, .slab-bottom') &&
+        svg.querySelector('polygon.slab-buried') && svg.querySelector('polygon.slab-edge:not(.slab-buried)'),
+        'The underside view should keep the exposed and buried slab sides');
     }
     assert(svg.querySelector('.house-facade'),'Orbiting below ground also hid the front of the house');
+    const rim = () => [...svg.querySelectorAll('polygon.slab-edge')]
+      .map(side => [side.getAttribute('points'),side.getAttribute('fill')]);
+    const shown = JSON.stringify(rim());
     field('toggle-ground').click();
+    assert(JSON.stringify(rim()) === shown,'Ground visibility changed the slab rim from below');
     field('toggle-ground').click();
     assert(!svg.querySelector(ground.join(', ')),'Show ground drew the underside of the ground');
     for (let i=0;i<2;i++) orbit('ArrowDown');
@@ -2460,9 +2469,16 @@ try {
     near((slab.bottom-slab.top)/scale,80,'Exposed slab height');
     near((base.bottom-base.top)/scale,Number(field('houseBaseHeight').value),'House base height');
     near(base.bottom,grade,'House base does not start at ground');
+    const buried = box('.slab-buried');
+    near(buried.top,grade,'Buried slab starts at grade');
+    near((buried.bottom-buried.top)/scale,60,'Buried slab height');
+    const colour = node => node.getAttribute('fill').slice(1).match(/../g).map(channel => parseInt(channel,16));
+    const exposedColour = colour(doc.querySelector('polygon.slab-edge:not(.slab-buried)'));
+    const buriedColour = colour(doc.querySelector('polygon.slab-buried'));
+    assert(buriedColour.every((channel,i) => channel < exposedColour[i]) && buriedColour[0] > buriedColour[1] &&
+      buriedColour[0] > buriedColour[2],'The buried slab is not darker and redder than the exposed slab');
     field('toggle-ground').click();
-    const buriedSlab = box('.slab-edge');
-    near((buriedSlab.bottom-buriedSlab.top)/scale,140,'Full slab thickness with ground hidden');
+    assert(JSON.stringify(box('.slab-buried')) === JSON.stringify(buried),'Ground toggle changed the buried slab bounds');
     field('toggle-ground').click();
     field('show-drawings').click();
     assert(doc.querySelector('[data-sheet="A-3"]').textContent.includes('Befintlig mark −0.080 · Ny mark −0.080'),
