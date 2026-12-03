@@ -1371,9 +1371,10 @@
     maximumFractionDigits: places
   });
   var level = (z) => `${z < 0 ? "\u2212" : "+"}${(Math.abs(z) / 1e3).toFixed(3)}`;
-  function createSheet(id, title, scales, site, date) {
+  function createSheet(id, title, site, date) {
     const content = Object.fromEntries(Object.keys(layers).map((key) => [key, []]));
     const clips = [];
+    const navigationTargets = [];
     const add = (layer, shape) => content[layer].push(shape);
     const line = (layer, x1, y1, x2, y2, attrs = "") => add(layer, `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" ${attrs}/>`);
     const rect = (layer, x, y, w, h, attrs = "") => add(layer, `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" ${attrs}/>`);
@@ -1381,9 +1382,9 @@
       const tag = close ? "polygon" : "polyline";
       add(layer, `<${tag} points="${points.map(([x, y]) => `${n(x)},${n(y)}`).join(" ")}" ${attrs}/>`);
     };
-    const text = (layer, x, y, label, { size = 2.8, weight = 400, anchor = "start", rotate = 0 } = {}) => {
+    const text = (layer, x, y, label, { size = 2.8, weight = 400, anchor = "start", rotate = 0, attrs = "" } = {}) => {
       const color = layer === "VERIFICATION_FLAGS" ? "#9e3227" : "#17252e";
-      add(layer, `<text x="${n(x)}" y="${n(y)}" fill="${color}" stroke="none" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}"${rotate ? ` transform="rotate(${rotate} ${n(x)} ${n(y)})"` : ""}>${esc(label)}</text>`);
+      add(layer, `<text x="${n(x)}" y="${n(y)}" fill="${color}" stroke="none" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}"${rotate ? ` transform="rotate(${rotate} ${n(x)} ${n(y)})"` : ""} ${attrs}>${esc(label)}</text>`);
     };
     const note = (x, y, rows, size = 2.8) => rows.forEach((row, i) => text("ANNOTATIONS", x, y + i * 4.7, row, { size }));
     const heading = (x, y, label) => text("ANNOTATIONS", x, y, label, { size: 3.6, weight: 700 });
@@ -1397,12 +1398,6 @@
     const pending = (rows, x = 14, y = 228) => {
       text("VERIFICATION_FLAGS", x, y, "Pending Verification / Komplettering", { weight: 700 });
       note(x, y + 4.5, rows, 2.6);
-    };
-    const scaleBar = (x, y, scale, length) => {
-      const w = length / scale;
-      rect("ANNOTATIONS", x, y, w / 2, 1.5, 'fill="#25343d"');
-      rect("ANNOTATIONS", x + w / 2, y, w / 2, 1.5);
-      text("ANNOTATIONS", x + w + 2, y + 1.6, `${decimal(length / 1e3, length % 1e3 ? 1 : 0)} m`, { size: 2.5 });
     };
     const view = (ox, oy, scale) => {
       const pt = (u, v) => [ox + u / scale, oy - v / scale];
@@ -1444,12 +1439,12 @@
     text(t, 14, 257, `NY FARSTU  \xB7  ${site.address || "Adress ej angiven"}`, { size: 3.5, weight: 700 });
     text(t, 14, 263, `Fastighetsbeteckning: ${site.propertyId || "ej angiven"}`);
     text(t, 14, 270, "M\xE5tt i mm, niv\xE5er i m relativt FG. B\xE4rverk, inf\xE4stning och grundl\xE4ggning verifieras.");
-    text(t, 275, 257, `Skala (A3): ${scales}`, { weight: 700 });
+    text(t, 275, 257, "Skala (A3): se respektive vy", { weight: 700, attrs: 'data-paper-scale=""' });
     text(t, 275, 263, `Datum: ${date}`);
     text(t, 275, 270, `Ritad av: ${site.drawnBy || "Farstu Designer"}`);
     text(t, 392, 266, id, { size: 8, weight: 700, anchor: "middle" });
     text(t, 14, 284, "F\xD6RHANDSKOPIA / EJ BYGGHANDLING", { size: 3.7, weight: 700 });
-    text(t, 406, 284, "ISO A3", { anchor: "end" });
+    text(t, 406, 284, "ISO A3", { anchor: "end", attrs: 'data-paper-format=""' });
     return {
       line,
       rect,
@@ -1459,24 +1454,32 @@
       heading,
       cloud,
       pending,
-      scaleBar,
       view,
-      viewport(label, x, y, w, h, draw) {
+      viewport(label, x, y, w, h, scale, draw) {
         const clipId = `${id}-clip-${clips.length}`;
-        clips.push(`<clipPath id="${clipId}" data-zoom-viewport="" data-zoom-label="${esc(label)}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`);
+        const gap = 7;
+        clips.push(`<clipPath id="${clipId}" data-zoom-viewport="" data-zoom-label="${esc(label)}" data-model-scale="${scale}"><rect x="${x}" y="${y + gap}" width="${w}" height="${h - gap}"/></clipPath>`);
+        navigationTargets.push(`<rect data-navigate="${clipId}" x="${x}" y="${y + gap}" width="${w}" height="${h - gap}" fill="transparent" tabindex="0" role="group" aria-label="${esc(label)}"/>`);
         const starts = Object.entries(content).map(([key, shapes]) => [key, shapes.length]);
         draw();
         for (const [key, start] of starts) {
           const shapes = content[key].splice(start);
           if (shapes.length) add(key, `<g clip-path="url(#${clipId})"><g data-zoom-view="${clipId}">${shapes.join("")}</g></g>`);
         }
+        add("ANNOTATIONS", `<g data-view-scale="${clipId}" transform="translate(${x + 1} ${y + 4.5})">
+        <text data-scale-label="" stroke="none" fill="#17252e" font-size="2.8" font-weight="700"/>
+        <rect data-scale-bar="" x="27" y="-1.6" width="0" height="1.5"/>
+        <rect data-scale-bar="" x="27" y="-1.6" width="0" height="1.5" fill="#25343d"/>
+        <text data-scale-distance="" stroke="none" fill="#17252e" font-size="2.5"/>
+      </g>`);
       },
       hatch: `fill="url(#${id}-hatch)"`,
-      svg: () => `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" role="img" aria-label="${esc(`${id} ${title}`)}" font-family="Arial, sans-serif">
+      svg: () => `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" role="group" aria-label="${esc(`${id} ${title}`)}" font-family="Arial, sans-serif">
 <title>${esc(`${id} ${title}`)}</title>
 <defs><pattern id="${id}-hatch" width="2.5" height="2.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V2.5" stroke="#7b858b" stroke-width=".24"/></pattern>${clips.join("")}</defs>
 <rect width="420" height="297" fill="#fff"/>
 ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer="${key}" ${attrs}>${content[key].join("")}</g>`).join("\n")}
+${navigationTargets.join("\n")}
 </svg>`
     };
   }
@@ -1577,7 +1580,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     };
   }
   function sitePlan(m, site, date) {
-    const s = createSheet("A-1", "Situationsplan", "1:400", site, date);
+    const s = createSheet("A-1", "Situationsplan", site, date);
     const { width: w, length: l, houseA, houseB, face } = m;
     const dir = orientation(site);
     const west = -site[dir.left], east = w + site[dir.right], north = site[dir.rear], south = -l - site[dir.front];
@@ -1597,7 +1600,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       [north === frame.north, frame.west, frame.north, frame.east, frame.north],
       [south === frame.south, frame.west, frame.south, frame.east, frame.south]
     ];
-    s.viewport("Situationsplan", 14, 40, 275, 184, () => {
+    s.viewport("Situationsplan", 14, 40, 275, 184, 400, () => {
       v.rect(existing, houseA, -face, houseB - houseA, site.houseDepth, gray);
       v.rect(structure, 0, -l, w, l, s.hatch);
       for (const [visible, x, y, a, b] of edges) if (visible) v.line(centre, x, y, a, b);
@@ -1607,13 +1610,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (west === frame.west && site[dir.left]) v.horizontal(west, 0, -l * 0.55, 5);
       if (east === frame.east && site[dir.right]) v.horizontal(w, east, -l * 0.55, 5);
     });
-    s.heading(14, 35, "1:400  /  Schematisk tomt");
-    s.scaleBar(14, 41, 400, 1e4);
+    s.heading(14, 35, "Schematisk tomt");
     const rotation = 90 * directions.indexOf(dir.front);
-    const compass = `transform="rotate(${rotation} 275 54)"`;
-    s.text(labels, 275, 41, "N", { weight: 700, anchor: "middle" });
-    s.poly(labels, [[275, 46], [272, 57], [275, 54], [278, 57]], `fill="#25343d" ${compass}`, true);
-    s.line(labels, 275, 53, 275, 62, compass);
+    const compass = `transform="rotate(${rotation} 389 54)"`;
+    s.text(labels, 389, 41, "N", { weight: 700, anchor: "middle" });
+    s.poly(labels, [[389, 46], [386, 57], [389, 54], [392, 57]], `fill="#25343d" ${compass}`, true);
+    s.line(labels, 389, 53, 389, 62, compass);
     s.rect(labels, 295, 35, 109, 93);
     s.heading(300, 43, "Ytor och avst\xE5nd");
     s.note(300, 51, [
@@ -1644,14 +1646,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     return s.svg();
   }
   function floorPlan(m, site, date) {
-    const s = createSheet("A-2", "Planritning & grundplan", "1:100 / 1:50", site, date);
+    const s = createSheet("A-2", "Planritning & grundplan", site, date);
     const { width: w, length: l, wallThickness: t, face, door, windows, tread } = m;
     const v = s.view(105 - w / 200, 104 - l / 200, 100);
     const f = s.view(297 - w / 100, 133 - l / 100, 50);
-    s.heading(14, 35, "01  Planritning  /  1:100");
-    s.heading(181, 35, m.pier.columns.length ? "02  Platta, stomlinjer & plintar  /  1:50" : "02  Platta & stomlinjer  /  1:50");
-    s.scaleBar(14, 41, 100, 2e3);
-    s.scaleBar(181, 41, 50, 2e3);
+    s.heading(14, 35, "01  Planritning");
+    s.heading(181, 35, m.pier.columns.length ? "02  Platta, stomlinjer & plintar" : "02  Platta & stomlinjer");
     const rear = (view, showEntry = false) => {
       const a = Math.max(m.houseA, -500), b = Math.min(m.houseB, w + 500);
       if (b <= a) return;
@@ -1664,7 +1664,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         view.poly(existing, [[e1, -face], [e1, depth - face], [e2, depth - face], [e2, -face]]);
       }
     };
-    s.viewport("Planritning", 14, 46, 161, 110, () => {
+    s.viewport("Planritning", 14, 39, 161, 117, 100, () => {
       v.rect(structure, 0, -l, w, l);
       rear(v, true);
       const [outer, inner] = wallCore(m);
@@ -1716,7 +1716,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       v.label(labels, w * 0.5, -l * 0.51, `Plattarea ${decimal(m.area, 2)} m\xB2`, { anchor: "middle", size: 2.3 });
     });
     const { columns, rows } = m.pier;
-    s.viewport("Grundplan", 181, 46, 222, 158, () => {
+    s.viewport("Grundplan", 181, 39, 222, 165, 50, () => {
       f.rect(structure, 0, -l, w, l);
       rear(f);
       f.line(structure, 0, -face, w, -face, 'stroke-width=".75"');
@@ -1759,7 +1759,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     }
   }
   function elevations(m, site, date) {
-    const s = createSheet("A-3", "Fasadritningar \u2013 ber\xF6rda fasader", "1:100 / 1:20", site, date);
+    const s = createSheet("A-3", "Fasadritningar \u2013 ber\xF6rda fasader", site, date);
     const { width: w, length: l, face, door, windows, ridge } = m;
     const dir = orientation(site);
     const roof = `fill="${roofFill[m.roofFinish] || "#92989c"}"`;
@@ -1767,12 +1767,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     const baseTop = m.houseBaseHeight + m.groundLevel;
     const min = Math.min(m.houseA, -m.doorSideOverhang), max = Math.max(m.houseB, w + m.rightOverhang);
     const front = s.view(203 - (min + max) / 200, 125, 100);
-    const frontMin = Math.min(
-      site.existingGrade,
-      site.newGrade,
-      ...m.pier.columns.length ? [m.frostLevel, m.pierBottom] : []
-    );
-    const cropped = Math.max(ridge, m.roofTop, m.flashing.top, houseTop) > 8100 || frontMin < -2400 || max - min > 33800;
     const frontWindow = (v, op) => {
       v.rect(structure, op.start, op.bottom, op.end - op.start, op.top - op.bottom, glass);
       v.line(structure, (op.start + op.end) / 2, op.bottom, (op.start + op.end) / 2, op.top, 'stroke-width=".19"');
@@ -1780,9 +1774,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     s.heading(14, 35, `01  Fasad mot ${swedishDirection[dir.front]} / front`);
     s.heading(14, 155, `02  Fasad mot ${swedishDirection[dir.left]} / d\xF6rrsida`);
     s.heading(158, 155, `03  Fasad mot ${swedishDirection[dir.right]}`);
-    s.heading(304, 155, "D3  Tak mot befintlig v\xE4gg / 1:20");
-    s.scaleBar(350, 34, 100, 5e3);
-    s.viewport("Fasad / front", 13, 39, 394, 112, () => {
+    s.heading(304, 155, "D3  Tak mot befintlig v\xE4gg");
+    s.viewport("Fasad / front", 13, 39, 394, 100, 100, () => {
       front.rect(existing, m.houseA, baseTop, m.houseB - m.houseA, houseTop - baseTop, 'fill="#f0f0ef"');
       if (m.houseBaseHeight) front.rect(existing, m.houseA, m.groundLevel, m.houseB - m.houseA, m.houseBaseHeight, gray);
       if (ridge > houseTop) {
@@ -1805,8 +1798,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     });
     const e = l + m.frontOverhang;
     const sideHouse = (v, sign) => v.poly(existing, [[0, m.groundLevel], [0, baseTop], [sign * face, baseTop], [sign * face, houseTop]]);
-    const sideRoof = (v, sign) => {
-      v.poly(structure, [[sign * face, m.rear], [sign * e, m.eave], [sign * e, m.roofFront], [sign * face, m.roofTop]], roof, true);
+    const sideRoof = (v, sign, end = e) => {
+      const rise = (e - end) * m.slope;
+      v.poly(structure, [[sign * face, m.rear], [sign * end, m.eave + rise], [sign * end, m.roofFront + rise], [sign * face, m.roofTop]], roof, true);
       v.line(structure, sign * face, m.flashing.bottom, sign * face, m.flashing.top, 'stroke-width=".65"');
     };
     for (const [east, x] of [[false, 83], [true, 228]]) {
@@ -1814,7 +1808,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const v = s.view(x - sign * e / 200, 201, 100);
       const span = (a2, b2) => [Math.min(sign * a2, sign * b2), b2 - a2];
       const a = Math.min(sign * -850, sign * (e + 700)), b = Math.max(sign * -850, sign * (e + 700));
-      s.viewport(east ? "Fasad / right" : "Fasad / door side", east ? 158 : 13, 156.5, 140, 63.5, () => {
+      s.viewport(east ? "Fasad / right" : "Fasad / door side", east ? 158 : 13, 157, 140, 61, 100, () => {
         sideHouse(v, sign);
         piersInElevation(v, m, m.pier.rows.map((y) => sign * y), m.frostLevel);
         const [slabStart, slabWidth] = span(0, l);
@@ -1835,9 +1829,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       });
     }
     const detail = s.view(376 + face / 20, 188 + (m.rear + m.flashing.top) / 40, 20);
-    s.viewport("D3 / right roof-to-wall connection", 303, 156.5, 104, 63.5, () => {
-      sideHouse(detail, -1);
-      sideRoof(detail, -1);
+    s.viewport("D3 / right roof-to-wall connection", 303, 157, 104, 61, 20, () => {
+      detail.line(existing, -face, m.rear - 300, -face, Math.min(houseTop, m.flashing.top + 180));
+      sideRoof(detail, -1, Math.min(e, face + 900));
       const { bottom, apronRun } = m.flashing;
       detail.line(structure, -face, bottom, -face - apronRun, bottom - m.slope * apronRun, 'stroke-width=".7"');
       const mid = (bottom + m.flashing.top) / 2;
@@ -1845,16 +1839,12 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       detail.label(labels, -face + 135, mid - 12, "St\xE5ndskiva", { size: 2.45 });
       detail.label(labels, -face + 135, mid - 100, `${mm(m.flashingHeight)} mm`, { size: 2.45 });
     });
-    s.scaleBar(304, 220, 20, 500);
     s.note(15, 221, [m.pier.columns.length ? "Befintlig marklinje: streckad  \xB7  Ny marklinje: heldragen  \xB7  Plintar under mark: streckade; prickat visar bed\xF6mt tj\xE4ldjup." : "Befintlig marklinje: streckad  \xB7  Ny marklinje: heldragen  \xB7  Inga plintar i modellen."], 2.55);
     s.note(211, 228, [
       `Taklutning ${decimal(m.pitch, Number.isInteger(m.pitch) ? 0 : 2)}\xB0 \xB7 ${m.roofMaterial === "tiles" ? "betongpannor" : isLowPitchMetal(m.roofMaterial, m.pitch) ? "dubbelfalsad bandpl\xE5t" : "bandt\xE4ckt pl\xE5t"}, ${roofColor[m.roofFinish] || "kul\xF6r ej angiven"}.`,
       "St\xE5ende tr\xE4panel, kul\xF6r och s\xE4kerhetsglas verifieras."
     ], 2.6);
     s.cloud(274, 141, 130, "KONTROLLERAS: MARK, HUSNOCK OCH V\xC4DERSTRECK");
-    if (cropped || Math.max(houseTop, m.flashing.top) > 4400 || frontMin < -1850) {
-      s.cloud(14, 141, 111, "H\xD6GA / DJUPA PARTIER KAPAS I RITF\xC4LT");
-    }
     s.pending([
       `Befintlig mark ${level(site.existingGrade)} \xB7 Ny mark ${level(site.newGrade)} \xB7 Befintlig nock ${level(ridge)} (takprofil schematisk).`,
       "Verifiera niv\xE5er, fasadkul\xF6r (NCS) och behov av h\xE4rdat/laminerat s\xE4kerhetsglas."
@@ -1864,11 +1854,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
   var treadSide = ({ start, end }, sign) => Math.min(sign * start, sign * end);
   function sectionDetails(s, m) {
     const a = s.view(229, 106, 20);
-    s.heading(213, 35, "D1  Upplag mot befintlig v\xE4gg  /  1:20");
+    s.heading(213, 35, "D1  Upplag mot befintlig v\xE4gg");
     const run = 610, fall = m.slope * run, { rafters: depth, underlay, covering } = roofAssembly(m);
     const ledgerFall = m.slope * roofLedgerDepth;
     const ledger = roofLedgerSection(m);
-    s.viewport("D1 / wall connection", 213, 40, 54, 75, () => {
+    s.viewport("D1 / wall connection", 213, 40, 54, 75, 20, () => {
       a.rect(existing, -180, -260, 180, 680, gray);
       a.poly(structure, [
         [roofLedgerDepth, -ledgerFall],
@@ -1902,12 +1892,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         "NTR/A vid markkontakt; NTR/AB ovan mark",
         "d\xE4r tr\xE4skydd beh\xF6vs. Fuktskydd projekteras."
       ], 2.6);
-      s.scaleBar(269, 173, 20, 500);
       return;
     }
     const b = s.view(229, 174, 20);
-    s.heading(213, 119, "D2  Platta / plint och princip f\xF6r plintj\xE4rn  /  1:20");
-    s.viewport("D2 / footing", 213, 124, 54, 89, () => {
+    s.heading(213, 119, "D2  Platta / plint och princip f\xF6r plintj\xE4rn");
+    s.viewport("D2 / footing", 213, 124, 54, 89, 20, () => {
       b.rect(structure, -160, -m.slabThickness, 640, m.slabThickness, s.hatch);
       b.rect(structure, (m.studDepth - m.footingDiameter) / 2, -m.slabThickness - 360, m.footingDiameter, 360, gray);
       b.rect(structure, 0, 0, m.studDepth, 180, s.hatch);
@@ -1921,15 +1910,13 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       "NTR/A vid markkontakt; NTR/AB ovan mark",
       "d\xE4r tr\xE4skydd beh\xF6vs. Fuktskydd projekteras."
     ]);
-    s.scaleBar(269, 173, 20, 500);
   }
   function section(m, site, date) {
-    const s = createSheet("A-4", "Sektionsritning & konstruktionsdetaljer", "1:50 / 1:20", site, date);
+    const s = createSheet("A-4", "Sektionsritning & konstruktionsdetaljer", site, date);
     const v = s.view(101 - m.length / 100, 153, 50);
     const e = m.length + m.frontOverhang;
-    s.heading(14, 35, "A\u2013A  Sektion genom farstu och husanslutning  /  1:50");
-    s.scaleBar(14, 41, 50, 2e3);
-    s.viewport("Section A\u2013A", 12, 47, 190, 148, () => {
+    s.heading(14, 35, "A\u2013A  Sektion genom farstu och husanslutning");
+    s.viewport("Section A\u2013A", 12, 40, 190, 155, 50, () => {
       const baseTop = m.houseBaseHeight + m.groundLevel;
       const wallTop = m.houseWallHeight + m.groundLevel;
       if (m.houseBaseHeight > 0) v.rect(existing, -400, m.groundLevel, 400, m.houseBaseHeight, gray);
@@ -1982,9 +1969,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       "Projektera fuktskydd vid tak, f\xF6nster, d\xF6rr och syll samt grundl\xE4ggning, frostskydd och eventuellt r\xE4cke.",
       "Verifiera till\xE4mpliga regler: bl.a. BFS 2024:6 och BFS 2024:8, eller \xE4ldre regler d\xE4r \xF6verg\xE5ngen medger det."
     ]);
-    if (Math.max(m.flashing.top, m.houseWallHeight + m.groundLevel) > 5200 || m.pier.columns.length && Math.min(m.frostLevel, m.pierBottom) < -2050 || m.slope * 610 > 180 || m.flashingHeight + m.rafterDepth * Math.hypot(1, m.slope) > 1150) {
-      s.note(213, 209, ["Geometri utanf\xF6r ritf\xE4lt kapas; angivna skalor bibeh\xE5lls."], 2.55);
-    }
     return s.svg();
   }
   var sheets = [sitePlan, floorPlan, elevations, section];
@@ -1995,9 +1979,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
   }
 
   // js/wheel-zoom.js
-  function wheelZoom(event, scale, maximum = 4) {
+  function wheelZoom(event, scale, maximum = 4, minimum = 1) {
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 240 : 1;
-    return Math.max(1, Math.min(maximum, scale * Math.exp(-event.deltaY * unit * 2e-3)));
+    return Math.max(minimum, Math.min(maximum, scale * Math.exp(-event.deltaY * unit * 2e-3)));
   }
 
   // js/zoom-strokes.js
@@ -2018,16 +2002,44 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
 
   // js/drawings-view.js
   var storageKey2 = "farstu-permit-settings-v1";
+  var papers = { A3: [420, 297], A4: [297, 210] };
+  var ratioFormat = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 2 });
+  var clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  function updateScale(viewport, factor, paperFactor = 1) {
+    const svg = viewport.ownerSVGElement;
+    const legend = svg.querySelector(`[data-view-scale="${viewport.id}"]`);
+    const denominator = Number(viewport.dataset.modelScale) / factor;
+    const ratio = denominator / paperFactor;
+    legend.querySelector("[data-scale-label]").textContent = `1:${ratioFormat.format(ratio)}`;
+    const maxLength = (bounds(viewport).width < 70 ? 12 : 32) * denominator;
+    const step = 10 ** Math.floor(Math.log10(maxLength));
+    const length = step * (maxLength >= 5 * step ? 5 : maxLength >= 2 * step ? 2 : 1);
+    const half = length / denominator / 2;
+    const [left, right] = legend.querySelectorAll("[data-scale-bar]");
+    left.setAttribute("width", half);
+    right.setAttribute("x", 27 + half);
+    right.setAttribute("width", half);
+    const distance = legend.querySelector("[data-scale-distance]");
+    distance.setAttribute("x", 29 + 2 * half);
+    distance.textContent = length >= 1e3 ? `${ratioFormat.format(length / 1e3)} m` : `${length} mm`;
+  }
+  function bounds(viewport) {
+    const rect = viewport.firstElementChild;
+    return {
+      x: rect.x.baseVal.value,
+      y: rect.y.baseVal.value,
+      width: rect.width.baseVal.value,
+      height: rect.height.baseVal.value
+    };
+  }
   function createDrawingsView($) {
     const panel2 = $("drawings-view"), host = $("permit-sheets"), selector = $("permit-sheet");
     const status = $("drawings-status"), print = $("print-permit-sheets"), download = $("download-permit-svgs");
-    const viewportSelector = $("permit-viewport"), zoomLevel = $("permit-zoom-level");
+    const paperSelect = $("permit-paper");
     const dialog = $("permit-dialog"), form = $("permit-form"), fieldset = $("permit-fields");
-    const zoomByViewport = /* @__PURE__ */ new WeakMap();
-    const drawingBoundsByViewport = /* @__PURE__ */ new WeakMap();
-    const selectedBySheet = /* @__PURE__ */ new Map();
+    const layouts = /* @__PURE__ */ new WeakMap();
     let values = {}, model, valid = false, renderedModel, renderedValues, storageStatus = "", exportStatus = "";
-    let compiledSheets = [], gesture;
+    let originalSheets = [], previewSheets, gesture;
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey2));
       if (saved && typeof saved === "object" && !Array.isArray(saved)) values = saved;
@@ -2054,13 +2066,9 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
     });
     function showSelectedSheet() {
       for (const sheet of host.children) sheet.hidden = sheet.dataset.sheet !== selector.value;
-      const viewports = currentViewports();
-      viewportSelector.replaceChildren(...viewports.map((viewport) => new Option(viewport.dataset.zoomLabel, viewport.id)));
-      const selected = selectedBySheet.get(selector.value);
-      if (viewports.some((viewport) => viewport.id === selected)) viewportSelector.value = selected;
-      updateZoomLevel();
     }
     function render() {
+      if (previewSheets) return;
       print.disabled = download.disabled = !valid;
       status.textContent = [
         model ? valid ? "" : "Designer has invalid values. Showing the last valid model; correct the errors to export." : "No valid Designer model is available yet.",
@@ -2068,8 +2076,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         exportStatus
       ].filter(Boolean).join(" ");
       if (!model || model === renderedModel && values === renderedValues) return;
-      compiledSheets = compileDrawings(model, values);
-      const sheets2 = compiledSheets.map(({ id, svg }) => {
+      const sheets2 = compileDrawings(model, values).map(({ id, svg }) => {
         const sheet = document.createElement("div");
         sheet.className = "permit-sheet";
         sheet.dataset.sheet = id;
@@ -2078,83 +2085,57 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       });
       gesture = void 0;
       host.replaceChildren(...sheets2);
+      for (const viewport of host.querySelectorAll("[data-zoom-viewport]")) fitViewport(viewport);
+      originalSheets = sheets2.map((sheet) => {
+        const copy = sheet.cloneNode(true);
+        for (const target of copy.querySelectorAll("[data-navigate]")) target.remove();
+        return copy;
+      });
       renderedModel = model;
       renderedValues = values;
       showSelectedSheet();
     }
-    function currentViewports() {
-      return [...host.querySelector(".permit-sheet:not([hidden])")?.querySelectorAll("[data-zoom-viewport]") || []];
-    }
-    function activeViewport() {
-      return currentViewports().find((viewport) => viewport.id === viewportSelector.value);
-    }
-    function selectViewport(viewport) {
-      viewportSelector.value = viewport.id;
-      selectedBySheet.set(selector.value, viewport.id);
-      updateZoomLevel();
-    }
     function state(viewport) {
-      return zoomByViewport.get(viewport) || { scale: 1, x: 0, y: 0 };
+      return layouts.get(viewport).state;
     }
-    function bounds(viewport) {
-      const rect = viewport.firstElementChild;
-      return {
-        x: rect.x.baseVal.value,
-        y: rect.y.baseVal.value,
-        width: rect.width.baseVal.value,
-        height: rect.height.baseVal.value
+    function fitViewport(viewport) {
+      const box = bounds(viewport);
+      const groups = viewport.ownerSVGElement.querySelectorAll(`[data-zoom-view="${viewport.id}"]`);
+      const boxes = [...groups].map((group) => group.getBBox());
+      const left = Math.min(...boxes.map((b) => b.x)), right = Math.max(...boxes.map((b) => b.x + b.width));
+      const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
+      const scale = 0.9 * Math.min(box.width / (right - left), box.height / (bottom - top));
+      const fit = {
+        scale,
+        x: box.x + (box.width - scale * (left + right)) / 2,
+        y: box.y + (box.height - scale * (top + bottom)) / 2
       };
-    }
-    function updateZoomLevel() {
-      const viewport = activeViewport();
-      zoomLevel.textContent = `${Math.round((viewport ? state(viewport).scale : 1) * 100)}%`;
-    }
-    function drawingBounds(viewport, groups) {
-      let box = drawingBoundsByViewport.get(viewport);
-      if (!box) {
-        const boxes = [...groups].map((group) => group.getBBox());
-        box = {
-          left: Math.min(...boxes.map((b) => b.x)),
-          right: Math.max(...boxes.map((b) => b.x + b.width)),
-          top: Math.min(...boxes.map((b) => b.y)),
-          bottom: Math.max(...boxes.map((b) => b.y + b.height))
-        };
-        drawingBoundsByViewport.set(viewport, box);
-      }
-      return box;
+      viewport.dataset.fittedZoom = scale;
+      layouts.set(viewport, { groups, left, right, top, bottom, fit });
+      for (const group of groups) preserveZoomStrokes(group);
+      transformViewport(viewport, fit);
     }
     function transformViewport(viewport, next) {
-      const box = bounds(viewport), scale = Math.max(1, Math.min(4, next.scale));
-      const groups = viewport.ownerSVGElement.querySelectorAll(`[data-zoom-view="${viewport.id}"]`);
-      let { x, y } = next;
-      if (scale !== 1 || x !== 0 || y !== 0) {
-        const drawing = drawingBounds(viewport, groups);
-        const clamp = (value, start, end) => Math.max(Math.min(start, end), Math.min(Math.max(start, end), value));
-        const inset = 1;
-        x = clamp(x, box.x + inset - scale * drawing.left, box.x + box.width - inset - scale * drawing.right);
-        y = clamp(y, box.y + inset - scale * drawing.top, box.y + box.height - inset - scale * drawing.bottom);
-      }
-      for (const group of groups) {
-        if (scale !== 1) preserveZoomStrokes(group);
+      const box = bounds(viewport), layout = layouts.get(viewport);
+      const { scale } = next;
+      const place = (value, a, b) => clamp(value, Math.min(a, b), Math.max(a, b));
+      const x = place(next.x, box.x + 1 - scale * layout.left, box.x + box.width - 1 - scale * layout.right);
+      const y = place(next.y, box.y + 1 - scale * layout.top, box.y + box.height - 1 - scale * layout.bottom);
+      for (const group of layout.groups) {
+        group.setAttribute("transform", `translate(${x} ${y}) scale(${scale})`);
         group.style.setProperty("--detail-zoom-inverse", 1 / scale);
       }
-      if (scale === 1 && x === 0 && y === 0) {
-        zoomByViewport.delete(viewport);
-        for (const group of groups) group.removeAttribute("transform");
-      } else {
-        zoomByViewport.set(viewport, { scale, x, y });
-        for (const group of groups) group.setAttribute("transform", `translate(${x} ${y}) scale(${scale})`);
-      }
-      if (viewport === activeViewport()) updateZoomLevel();
+      layout.state = { scale, x, y };
+      updateScale(viewport, scale);
+    }
+    function limitZoom(viewport, scale) {
+      const fitted = layouts.get(viewport).fit.scale;
+      return clamp(scale, fitted / 2, fitted * 4);
     }
     function zoomAt(viewport, scale, point) {
       const previous = state(viewport);
-      scale = Math.max(1, Math.min(4, scale));
+      scale = limitZoom(viewport, scale);
       if (scale === previous.scale) return;
-      if (scale === 1) {
-        transformViewport(viewport, { scale: 1, x: 0, y: 0 });
-        return;
-      }
       const ratio = scale / previous.scale;
       transformViewport(viewport, {
         scale,
@@ -2162,15 +2143,11 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         y: point.y - (point.y - previous.y) * ratio
       });
     }
-    function zoomSelected(factor) {
-      const viewport = activeViewport();
-      if (!viewport) return;
+    function zoomSelected(viewport, factor) {
       const box = bounds(viewport);
       zoomAt(viewport, state(viewport).scale * factor, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
     }
-    function panSelected(dx, dy) {
-      const viewport = activeViewport();
-      if (!viewport) return;
+    function panSelected(viewport, dx, dy) {
       const previous = state(viewport), box = bounds(viewport);
       transformViewport(viewport, {
         ...previous,
@@ -2193,26 +2170,20 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       gesture = void 0;
       showSelectedSheet();
     });
-    viewportSelector.addEventListener("change", () => {
-      gesture = void 0;
-      selectedBySheet.set(selector.value, viewportSelector.value);
-      updateZoomLevel();
-    });
-    $("permit-zoom-in").addEventListener("click", () => zoomSelected(1.25));
-    $("permit-zoom-out").addEventListener("click", () => zoomSelected(1 / 1.25));
-    for (const [direction, dx, dy] of [["left", -1, 0], ["right", 1, 0], ["up", 0, -1], ["down", 0, 1]]) {
-      $(`permit-pan-${direction}`).addEventListener("click", () => panSelected(dx, dy));
-    }
     host.addEventListener("keydown", (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target.dataset?.navigate;
+      if (!target) return;
+      const viewport = event.target.ownerSVGElement.getElementById(target);
       const actions = {
-        "+": () => zoomSelected(1.25),
-        "=": () => zoomSelected(1.25),
-        "-": () => zoomSelected(1 / 1.25),
-        ArrowLeft: () => panSelected(-1, 0),
-        ArrowRight: () => panSelected(1, 0),
-        ArrowUp: () => panSelected(0, -1),
-        ArrowDown: () => panSelected(0, 1)
+        "+": () => zoomSelected(viewport, 1.25),
+        "=": () => zoomSelected(viewport, 1.25),
+        "-": () => zoomSelected(viewport, 1 / 1.25),
+        ArrowLeft: () => panSelected(viewport, -1, 0),
+        ArrowRight: () => panSelected(viewport, 1, 0),
+        ArrowUp: () => panSelected(viewport, 0, -1),
+        ArrowDown: () => panSelected(viewport, 0, 1),
+        Home: () => transformViewport(viewport, layouts.get(viewport).fit)
       };
       if (!actions[event.key]) return;
       event.preventDefault();
@@ -2225,8 +2196,8 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       const viewport = point && viewportAt(svg, point);
       if (!viewport) return;
       event.preventDefault();
-      selectViewport(viewport);
-      zoomAt(viewport, wheelZoom(event, state(viewport).scale), point);
+      const fitted = layouts.get(viewport).fit.scale;
+      zoomAt(viewport, wheelZoom(event, state(viewport).scale, fitted * 4, fitted / 2), point);
     }, { passive: false });
     host.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "mouse" && event.button !== 0) return;
@@ -2236,7 +2207,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       if (!viewport || gesture && (gesture.svg !== svg || gesture.viewport !== viewport || gesture.points.size >= 2)) return;
       if (!gesture) gesture = { svg, viewport, points: /* @__PURE__ */ new Map() };
       gesture.points.set(event.pointerId, point);
-      selectViewport(viewport);
       svg.setPointerCapture(event.pointerId);
       event.preventDefault();
     });
@@ -2259,7 +2229,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         const oldDistance = distance(before);
         if (!oldDistance) return;
         const a = centre2(before), b = centre2(after);
-        const scale = Math.max(1, Math.min(4, previous.scale * distance(after) / oldDistance));
+        const scale = limitZoom(gesture.viewport, previous.scale * distance(after) / oldDistance);
         const ratio = scale / previous.scale;
         transformViewport(gesture.viewport, {
           scale,
@@ -2275,13 +2245,6 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         if (!gesture.points.size) gesture = void 0;
       });
     }
-    $("reset-permit-zoom").addEventListener("click", () => {
-      const sheet = host.querySelector(".permit-sheet:not([hidden])");
-      for (const viewport of sheet?.querySelectorAll("[data-zoom-viewport]") || []) {
-        transformViewport(viewport, { scale: 1, x: 0, y: 0 });
-      }
-      updateZoomLevel();
-    });
     $("show-permit-dialog").addEventListener("click", () => {
       const site = permitSettings(values, model?.slabThickness, model?.slabDepth);
       for (const { spec, input } of fields) {
@@ -2306,22 +2269,49 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       render();
     });
     print.addEventListener("click", () => {
-      if (!valid) return;
+      if (!valid || previewSheets) return;
+      const paper = paperSelect.value;
+      const [width, height] = papers[paper];
+      const paperFactor = Math.min(width / papers.A3[0], height / papers.A3[1]);
+      const sheets2 = originalSheets.map((original) => {
+        const sheet = original.cloneNode(true);
+        const svg = sheet.firstElementChild;
+        svg.setAttribute("width", `${width}mm`);
+        svg.setAttribute("height", `${height}mm`);
+        svg.querySelector("[data-paper-scale]").textContent = `Skala (${paper}): se respektive vy`;
+        svg.querySelector("[data-paper-format]").textContent = `ISO ${paper}`;
+        for (const viewport of svg.querySelectorAll("[data-zoom-viewport]")) {
+          updateScale(viewport, Number(viewport.dataset.fittedZoom), paperFactor);
+        }
+        return sheet;
+      });
+      previewSheets = [...host.children];
+      host.replaceChildren(...sheets2);
+      document.body.dataset.permitPaper = paper;
       document.body.classList.add("printing-permit");
       window.print();
     });
-    window.addEventListener("afterprint", () => document.body.classList.remove("printing-permit"));
+    window.addEventListener("afterprint", () => {
+      if (!previewSheets) return;
+      host.replaceChildren(...previewSheets);
+      previewSheets = void 0;
+      delete document.body.dataset.permitPaper;
+      document.body.classList.remove("printing-permit");
+      render();
+    });
     download.addEventListener("click", () => {
       if (!valid) return;
       const urls = [];
       let link;
       try {
-        for (const { id, svg } of compiledSheets) {
+        const serializer = new XMLSerializer();
+        for (const sheet of originalSheets) {
+          const svg = serializer.serializeToString(sheet.firstElementChild);
           const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
           urls.push(url);
           link = document.createElement("a");
           link.href = url;
-          link.download = `farstu-${id}.svg`;
+          link.download = `farstu-${sheet.dataset.sheet}.svg`;
           document.body.append(link);
           link.click();
           link.remove();
@@ -5040,16 +5030,16 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
       } else if (front || plan && !groundHidden) {
         propertyLine([roofLeft - gradeMargin, propertyY, groundLevel], [roofRight + gradeMargin, propertyY, groundLevel]);
       }
-      const bounds = [...shapes.flatMap(([, points]) => points), ...roof];
-      if (iso) bounds.push([0, 0, slabBase], [W, 0, slabBase], [W, L, slabBase], [0, L, slabBase]);
-      if (iso || plan) bounds.push(...grade);
-      else if (front) bounds.push(frontAt(frontGradeLeft, groundLevel), frontAt(frontGradeRight, groundLevel));
-      else bounds.push([0, sideGradeEnd, groundLevel]);
-      if (!plan && pierColumns.length) bounds.push([0, 0, footingBase], [W, L, footingBase], [0, L, footingBase]);
+      const bounds2 = [...shapes.flatMap(([, points]) => points), ...roof];
+      if (iso) bounds2.push([0, 0, slabBase], [W, 0, slabBase], [W, L, slabBase], [0, L, slabBase]);
+      if (iso || plan) bounds2.push(...grade);
+      else if (front) bounds2.push(frontAt(frontGradeLeft, groundLevel), frontAt(frontGradeRight, groundLevel));
+      else bounds2.push([0, sideGradeEnd, groundLevel]);
+      if (!plan && pierColumns.length) bounds2.push([0, 0, footingBase], [W, L, footingBase], [0, L, footingBase]);
       if (doorVisible) {
         for (let i = 0; i <= 24; i++) {
           for (const distance of [0, doorWidth]) for (const depth of [0, doorThickness]) {
-            for (const height of [0, doorHeight]) bounds.push(doorPoint(i * Math.PI / 48, distance, depth, height));
+            for (const height of [0, doorHeight]) bounds2.push(doorPoint(i * Math.PI / 48, distance, depth, height));
           }
         }
       }
@@ -5061,7 +5051,7 @@ ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer=
         [houseB, housePlanRecession, houseWallHeight],
         [0, 0, footingBase],
         [W, L, footingBase]
-      ] : bounds;
+      ] : bounds2;
       const unscaled = fitBounds.map(iso ? defaultRaw : raw);
       const xs = unscaled.map(([x]) => x), ys = unscaled.map(([, y]) => y);
       const minX = Math.min(...xs), maxX = Math.max(...xs);

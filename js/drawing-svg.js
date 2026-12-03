@@ -20,9 +20,10 @@ export const decimal = (value, places = 1) => value.toLocaleString('sv-SE', {
 });
 export const level = z => `${z < 0 ? '−' : '+'}${(Math.abs(z) / 1000).toFixed(3)}`;
 
-export function createSheet(id, title, scales, site, date) {
+export function createSheet(id, title, site, date) {
   const content = Object.fromEntries(Object.keys(layers).map(key => [key, []]));
   const clips = [];
+  const navigationTargets = [];
   const add = (layer, shape) => content[layer].push(shape);
   const line = (layer, x1, y1, x2, y2, attrs = '') =>
     add(layer, `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" ${attrs}/>`);
@@ -32,9 +33,9 @@ export function createSheet(id, title, scales, site, date) {
     const tag = close ? 'polygon' : 'polyline';
     add(layer, `<${tag} points="${points.map(([x, y]) => `${n(x)},${n(y)}`).join(' ')}" ${attrs}/>`);
   };
-  const text = (layer, x, y, label, { size = 2.8, weight = 400, anchor = 'start', rotate = 0 } = {}) => {
+  const text = (layer, x, y, label, { size = 2.8, weight = 400, anchor = 'start', rotate = 0, attrs = '' } = {}) => {
     const color = layer === 'VERIFICATION_FLAGS' ? '#9e3227' : '#17252e';
-    add(layer, `<text x="${n(x)}" y="${n(y)}" fill="${color}" stroke="none" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}"${rotate ? ` transform="rotate(${rotate} ${n(x)} ${n(y)})"` : ''}>${esc(label)}</text>`);
+    add(layer, `<text x="${n(x)}" y="${n(y)}" fill="${color}" stroke="none" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}"${rotate ? ` transform="rotate(${rotate} ${n(x)} ${n(y)})"` : ''} ${attrs}>${esc(label)}</text>`);
   };
   const note = (x, y, rows, size = 2.8) => rows.forEach((row, i) =>
     text('ANNOTATIONS', x, y + i * 4.7, row, { size }));
@@ -49,12 +50,6 @@ export function createSheet(id, title, scales, site, date) {
   const pending = (rows, x = 14, y = 228) => {
     text('VERIFICATION_FLAGS', x, y, 'Pending Verification / Komplettering', { weight: 700 });
     note(x, y + 4.5, rows, 2.6);
-  };
-  const scaleBar = (x, y, scale, length) => {
-    const w = length / scale;
-    rect('ANNOTATIONS', x, y, w / 2, 1.5, 'fill="#25343d"');
-    rect('ANNOTATIONS', x + w / 2, y, w / 2, 1.5);
-    text('ANNOTATIONS', x + w + 2, y + 1.6, `${decimal(length / 1000, length % 1000 ? 1 : 0)} m`, { size: 2.5 });
   };
   // Model coordinates are in mm, with +v up. Only geometry is projected; text stays upright.
   const view = (ox, oy, scale) => {
@@ -98,31 +93,40 @@ export function createSheet(id, title, scales, site, date) {
   text(t, 14, 257, `NY FARSTU  ·  ${site.address || 'Adress ej angiven'}`, { size: 3.5, weight: 700 });
   text(t, 14, 263, `Fastighetsbeteckning: ${site.propertyId || 'ej angiven'}`);
   text(t, 14, 270, 'Mått i mm, nivåer i m relativt FG. Bärverk, infästning och grundläggning verifieras.');
-  text(t, 275, 257, `Skala (A3): ${scales}`, { weight: 700 });
+  text(t, 275, 257, 'Skala (A3): se respektive vy', { weight: 700, attrs: 'data-paper-scale=""' });
   text(t, 275, 263, `Datum: ${date}`);
   text(t, 275, 270, `Ritad av: ${site.drawnBy || 'Farstu Designer'}`);
   text(t, 392, 266, id, { size: 8, weight: 700, anchor: 'middle' });
   text(t, 14, 284, 'FÖRHANDSKOPIA / EJ BYGGHANDLING', { size: 3.7, weight: 700 });
-  text(t, 406, 284, 'ISO A3', { anchor: 'end' });
+  text(t, 406, 284, 'ISO A3', { anchor: 'end', attrs: 'data-paper-format=""' });
 
   return {
-    line, rect, poly, text, note, heading, cloud, pending, scaleBar, view,
-    viewport(label, x, y, w, h, draw) {
+    line, rect, poly, text, note, heading, cloud, pending, view,
+    viewport(label, x, y, w, h, scale, draw) {
       const clipId = `${id}-clip-${clips.length}`;
-      clips.push(`<clipPath id="${clipId}" data-zoom-viewport="" data-zoom-label="${esc(label)}"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`);
+      const gap = 7;
+      clips.push(`<clipPath id="${clipId}" data-zoom-viewport="" data-zoom-label="${esc(label)}" data-model-scale="${scale}"><rect x="${x}" y="${y + gap}" width="${w}" height="${h - gap}"/></clipPath>`);
+      navigationTargets.push(`<rect data-navigate="${clipId}" x="${x}" y="${y + gap}" width="${w}" height="${h - gap}" fill="transparent" tabindex="0" role="group" aria-label="${esc(label)}"/>`);
       const starts = Object.entries(content).map(([key, shapes]) => [key, shapes.length]);
       draw();
       for (const [key, start] of starts) {
         const shapes = content[key].splice(start);
         if (shapes.length) add(key, `<g clip-path="url(#${clipId})"><g data-zoom-view="${clipId}">${shapes.join('')}</g></g>`);
       }
+      add('ANNOTATIONS', `<g data-view-scale="${clipId}" transform="translate(${x + 1} ${y + 4.5})">
+        <text data-scale-label="" stroke="none" fill="#17252e" font-size="2.8" font-weight="700"/>
+        <rect data-scale-bar="" x="27" y="-1.6" width="0" height="1.5"/>
+        <rect data-scale-bar="" x="27" y="-1.6" width="0" height="1.5" fill="#25343d"/>
+        <text data-scale-distance="" stroke="none" fill="#17252e" font-size="2.5"/>
+      </g>`);
     },
     hatch: `fill="url(#${id}-hatch)"`,
-    svg: () => `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" role="img" aria-label="${esc(`${id} ${title}`)}" font-family="Arial, sans-serif">
+    svg: () => `<svg xmlns="http://www.w3.org/2000/svg" width="420mm" height="297mm" viewBox="0 0 420 297" role="group" aria-label="${esc(`${id} ${title}`)}" font-family="Arial, sans-serif">
 <title>${esc(`${id} ${title}`)}</title>
 <defs><pattern id="${id}-hatch" width="2.5" height="2.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V2.5" stroke="#7b858b" stroke-width=".24"/></pattern>${clips.join('')}</defs>
 <rect width="420" height="297" fill="#fff"/>
 ${Object.entries(layers).map(([key, attrs]) => `<g id="${id}-${key}" data-layer="${key}" ${attrs}>${content[key].join('')}</g>`).join('\n')}
+${navigationTargets.join('\n')}
 </svg>`
   };
 }

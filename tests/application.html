@@ -51,6 +51,17 @@ function edit(id, value) {
   field(id).dispatchEvent(new win.Event('input',{bubbles:true}));
   assert(!field('status').textContent,field('status').textContent);
 }
+function permitWheel(svg, x, y, deltaY) {
+  const point = new win.DOMPoint(x,y).matrixTransform(svg.getScreenCTM());
+  const event = new win.WheelEvent('wheel',{bubbles:true,cancelable:true,ctrlKey:true,
+    clientX:point.x,clientY:point.y,deltaY});
+  svg.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+function sheetRatio(svg, viewport) {
+  return Number(svg.querySelector(`[data-view-scale="${viewport.id}"] [data-scale-label]`)
+    .textContent.replace('1:','').replace(',','.'));
+}
 async function focusField(input) {
   while (!document.hasFocus()) {
     results.textContent = 'Waiting for focus: activate this tab to continue the tests.';
@@ -2797,7 +2808,7 @@ try {
       'A storage failure discarded the applied price');
   });
 
-  await check('Drawings stays at A3 and updates scaled geometry when the Designer changes', async () => {
+  await check('A3 preview fills the drawing areas and updates the model and scale', async () => {
     await load(true);
     field('show-drawings').click();
     const sheet = id => doc.querySelector(`[data-sheet="${id}"]`);
@@ -2807,15 +2818,25 @@ try {
       svg.getAttribute('height') === '297mm', 'Sheet is not physical A3');
     assert(!sheet('A-1').hidden && plan.hidden, 'Default sheet selection is wrong');
     change(field('permit-sheet'), 'A-2');
-    const footprints = () => [...sheet('A-2').querySelectorAll('[data-layer="STRUCTURE_NEW"] [data-zoom-view] > rect:not([fill])')];
-    assert(footprints().filter(rect => ['28', '56'].includes(rect.getAttribute('width'))).length === 2,
-      'Slab fails the 1:100 and 1:50 width checks');
+    const verify = length => {
+      const current = sheet('A-2').firstElementChild;
+      const clips = [...current.querySelectorAll('[data-zoom-viewport]')];
+      clips.forEach((clip,i) => {
+        const group = current.querySelector(`[data-layer="STRUCTURE_NEW"] [data-zoom-view="${clip.id}"]`);
+        const footprint = group.firstElementChild, factor = group.transform.baseVal.consolidate().matrix.a;
+        const width = footprint.width.baseVal.value * factor;
+        const height = footprint.height.baseVal.value * factor;
+        assert(i ? width > 90 : width > 45,'Default plan is not materially larger than before');
+        assert(Math.abs(2800/width-sheetRatio(current,clip)) <= .0051 &&
+          Math.abs(length/height-sheetRatio(current,clip)) <= .0051,'Scale label does not match the fitted slab');
+      });
+    };
+    verify(2200);
     field('show-designer').click();
     edit('length', 2300);
     field('show-drawings').click();
     assert(!sheet('A-2').hidden && sheet('A-2').textContent.includes('6,44 m²'), 'Plan did not refresh or preserve selection');
-    assert(footprints().filter(rect => ['23', '46'].includes(rect.getAttribute('height'))).length === 2,
-      'Length update changed the architectural scale');
+    verify(2300);
     win.print = () => assert(doc.body.classList.contains('printing-permit') &&
       doc.querySelectorAll('.permit-sheet svg').length === 4, 'Print mode must include all four sheets');
     field('print-permit-sheets').click();
@@ -2878,7 +2899,7 @@ try {
       sheet('A-4').textContent.includes('SNÖZON 2,5 kN/m²'), 'Site settings did not survive reload');
   });
 
-  await check('A-3 D3 magnifies the right roof-to-wall junction at 1:20 and zooms independently',async () => {
+  await check('A-3 D3 magnifies the right roof-to-wall junction and zooms independently',async () => {
     await load(true);
     field('show-drawings').click();
     change(field('permit-sheet'),'A-3');
@@ -2896,8 +2917,9 @@ try {
         const roof = [...structure.querySelectorAll('polygon')].map(points)
           .find(p => p[0][0] === x && p[3][0] === x &&
             Math.abs(p[3][1]-Number(flashing.getAttribute('y1'))) < .11);
-        const wall = points(group('WALLS_EXISTING',clip).querySelector('polyline'));
-        assert(roof && roof[2][0] < x && roof[2][1] > roof[3][1] && wall.at(-1)[0] === x,
+        const wall = group('WALLS_EXISTING',clip).firstElementChild;
+        const wallX = wall.localName === 'line' ? wall.x2.baseVal.value : points(wall).at(-1)[0];
+        assert(roof && roof[2][0] < x && roof[2][1] > roof[3][1] && wallX === x,
           'Roof must fall left away from the existing wall in the right view');
         return {x,y,roof,bottom:Number(flashing.getAttribute('y1')),height:Number(flashing.getAttribute('y1'))-y};
       };
@@ -2912,12 +2934,12 @@ try {
       near(Number(apron.getAttribute('y2'))-inset.bottom,
         run*Math.tan(Number(field('pitch').value)*Math.PI/180),'Apron follows the roof slope');
       const clip = detail().firstElementChild.getBBox();
-      assert(inset.x > clip.x && inset.x < clip.x+clip.width && inset.y > clip.y &&
-        inset.y+inset.height < clip.y+clip.height,'D3 crops the connection flashing');
-      for (let i=0;i<inset.roof.length;i++) {
-        near(inset.roof[i][0]-inset.x,(overview.roof[i][0]-overview.x)*5,'D3 roof horizontal scale');
-        near(inset.roof[i][1]-inset.y,(overview.roof[i][1]-overview.y)*5,'D3 roof vertical scale');
-      }
+      const matrix = group('STRUCTURE_NEW',detail()).transform.baseVal.consolidate().matrix;
+      const point = new win.DOMPoint(inset.x,inset.y).matrixTransform(matrix);
+      assert(point.x > clip.x && point.x < clip.x+clip.width && point.y > clip.y &&
+        point.y+inset.height*matrix.a < clip.y+clip.height,'D3 crops the connection flashing');
+      const roofSlope = ({roof}) => (roof[2][1]-roof[3][1])/(roof[3][0]-roof[2][0]);
+      near(roofSlope(inset),roofSlope(overview),'D3 roof slope');
     };
     verify(Number(field('flashingHeight').value));
     field('show-designer').click();
@@ -2927,13 +2949,10 @@ try {
     edit('flashingHeight',360);
     field('show-drawings').click();
     verify(360);
-    const selector = field('permit-viewport');
-    assert([...selector.options].filter(option => option.text === 'D3 / right roof-to-wall connection').length === 1,
-      'Expected one roof-to-wall detail in the zoom selector');
-    change(selector,detail().id);
-    field('permit-zoom-in').click();
-    assert(group('STRUCTURE_NEW',detail()).hasAttribute('transform') &&
-      !group('STRUCTURE_NEW',right()).hasAttribute('transform'),'D3 zoom affected the right overview');
+    const fitted = sheetRatio(sheet(),detail()), rightScale = sheetRatio(sheet(),right());
+    assert(fitted < rightScale && permitWheel(sheet(),360,190,-120) &&
+      sheetRatio(sheet(),detail()) < fitted && sheetRatio(sheet(),right()) === rightScale,
+      'D3 scale did not update independently of the right overview');
   });
 
   await check('Site plan projects asymmetric boundaries in all orientations and omits the off-sheet edge',async () => {
@@ -2967,7 +2986,7 @@ try {
       near((vertical[1]-x-w)*400,distances[right],`${front}: right setback`);
       near((y-horizontal[0])*400,distances[rear],`${front}: rear setback`);
       near((horizontal[1]-y-h)*400,distances[front],`${front}: front setback`);
-      assert(svg().querySelector(`polygon[transform="rotate(${angle} 275 54)"]`),`${front}: north arrow is misaligned`);
+      assert(svg().querySelector(`polygon[transform="rotate(${angle} 389 54)"]`),`${front}: north arrow is misaligned`);
     }
     setSite({frontDirection:'south',west:100000});
     const visible = edges();
@@ -3102,8 +3121,9 @@ try {
     const paper = before(site), key = before(legend), frame = before(title), initial = porch.getBoundingClientRect().width;
     const sheetScale = porch.getScreenCTM().a;
     const porchStroke = screenStroke(porch);
-    const x = porch.x.baseVal.value + porch.width.baseVal.value / 2;
-    const y = porch.y.baseVal.value + porch.height.baseVal.value / 2;
+    const vp = site.querySelector('[data-zoom-viewport]');
+    const fittedRatio = sheetRatio(site,vp);
+    const x = 145, y = 110;
     assert(!wheel(site, x, y), 'Unmodified wheel should not be intercepted');
     assert(!wheel(site, x, y, { altKey: true }), 'Alt-wheel should not zoom sheet drawings');
     assert(!wheel(site, 340, 90, { ctrlKey: true }), 'Ctrl-wheel over the legend should not be intercepted');
@@ -3113,18 +3133,20 @@ try {
     assert(before(site) === paper && before(legend) === key && before(title) === frame, 'Zoom changed the page or legend');
     wheel(site, x, y, { ctrlKey: true, deltaY: -3000 });
     near(porch.getScreenCTM().a / sheetScale, 4, 'Sheet wheel zoom cap');
-    field('reset-permit-zoom').click();
-    assert(Math.abs(porch.getBoundingClientRect().width - initial) < .01, 'Reset did not restore the sheet scale');
-    near(screenStroke(porch), porchStroke, 'Reset sheet stroke width');
+    assert(Math.abs(sheetRatio(site,vp) * 4 - fittedRatio) <= .025,'Scale label did not track wheel zoom');
+    wheel(site, x, y, { ctrlKey: true, deltaY: 3000 });
+    near(porch.getScreenCTM().a / sheetScale, .5, 'Sheet can zoom out below fitted scale');
+    near(screenStroke(porch), porchStroke, 'Zoomed out sheet stroke width');
 
     change(field('permit-sheet'), 'A-2');
     const plan = doc.querySelector('[data-sheet="A-2"] svg');
     const [architecture, foundation] = plan.querySelectorAll('[data-layer="STRUCTURE_NEW"] [data-zoom-view]');
     const fixedScale = foundation.getScreenCTM().a;
-    assert(wheel(plan, 105, 104, { ctrlKey: true }) && architecture.getScreenCTM().a > fixedScale * 1.9 &&
+    const planScale = architecture.getScreenCTM().a;
+    assert(wheel(plan, 105, 104, { ctrlKey: true }) && architecture.getScreenCTM().a > planScale * 1.9 &&
       foundation.getScreenCTM().a === fixedScale, 'Zoom should only affect the active subview');
-    assert(wheel(plan, 105, 104, { ctrlKey: true, deltaY: 400 }) && architecture.getScreenCTM().a === fixedScale,
-      'Ctrl-wheel down did not restore the base scale');
+    assert(wheel(plan, 105, 104, { ctrlKey: true, deltaY: 350 }), 'Ctrl-wheel down was not handled');
+    near(architecture.getScreenCTM().a,planScale,'Ctrl-wheel down did not restore the base scale');
   });
 
   await check('A zoomed site plan stays fully visible when it fits inside its drawing area', async () => {
@@ -3136,12 +3158,13 @@ try {
     const edgeX = clip.x.baseVal.value, edgeY = clip.y.baseVal.value;
     const width = clip.width.baseVal.value, height = clip.height.baseVal.value;
     const groups = [...svg.querySelectorAll(`[data-zoom-view="${viewport.id}"]`)];
-    for (let i=0;i<8;i++) field('permit-zoom-in').click();
+    const target = svg.querySelector('[data-navigate]');
+    const key = name => target.dispatchEvent(new win.KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true}));
+    key('-');
     for (let i=0;i<12;i++) {
-      field('permit-pan-up').click();
-      field('permit-pan-left').click();
+      key('ArrowUp');
+      key('ArrowLeft');
     }
-    assert(field('permit-zoom-level').textContent === '400%', 'Site-plan detail zoom was reduced');
     for (const group of groups) {
       const box = group.getBBox();
       const matrix = group.transform.baseVal.consolidate().matrix;
@@ -3153,56 +3176,54 @@ try {
     }
   });
 
-  await check('Drawing preview supports buttons, keyboard, touch pan and pinch without moving the sheet', async () => {
+  await check('Drawing preview supports keyboard and mobile pan and pinch without on-screen controls', async () => {
     await load(true);
     field('show-drawings').click();
     change(field('permit-sheet'), 'A-2');
     const svg = doc.querySelector('[data-sheet="A-2"] svg');
-    const host = field('permit-sheets'), select = field('permit-viewport');
     const [plan,foundation] = svg.querySelectorAll('[data-layer="STRUCTURE_NEW"] [data-zoom-view]');
+    const [planClip,foundationClip] = svg.querySelectorAll('[data-zoom-viewport]');
+    const [planTarget,foundationTarget] = svg.querySelectorAll('[data-navigate]');
     const title = svg.querySelector('[data-layer="TITLE_BLOCK"] > rect');
     const titleBox = title.getBoundingClientRect().toJSON();
-    assert([...select.options].map(option => option.textContent).join(',') === 'Planritning,Grundplan',
-      'Drawing selector does not identify both plan views');
-    const originalScale = plan.getScreenCTM().a;
-    field('permit-zoom-in').click();
-    assert(Math.abs(plan.getScreenCTM().a/originalScale-1.25) < 1e-8 &&
-      foundation.getScreenCTM().a === originalScale && field('permit-zoom-level').textContent === '125%',
-      'Zoom button changed the wrong drawing or level');
-    const initialTransform = plan.getAttribute('transform');
-    field('permit-pan-right').click();
-    assert(plan.getAttribute('transform') !== initialTransform,'Pan button did not move the drawing');
-    const groups = [...svg.querySelectorAll(`[data-zoom-view="${select.value}"]`)];
-    assert(groups.every(group => group.getAttribute('transform') === plan.getAttribute('transform')),
-      'Pan separated drawing layers');
-    const key = name => {
+    assert(!doc.querySelector('#permit-viewport, #permit-zoom-level, #reset-permit-zoom, .permit-pan'),
+      'Preview controls were not removed');
+    const originalScale = plan.getScreenCTM().a, originalFoundation = foundation.getScreenCTM().a;
+    const ratio = sheetRatio(svg,planClip), foundationRatio = sheetRatio(svg,foundationClip);
+    const key = (name,target = planTarget) => {
       const event = new win.KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true});
-      host.dispatchEvent(event);
+      target.dispatchEvent(event);
       return event.defaultPrevented;
     };
-    assert(key('+') && plan.getScreenCTM().a > originalScale*1.5,'Keyboard zoom failed');
+    assert(key('+') && Math.abs(plan.getScreenCTM().a/originalScale-1.25) < 1e-6 &&
+      sheetRatio(svg,planClip) < ratio && foundation.getScreenCTM().a === originalFoundation,'Keyboard zoom affected the wrong drawing or scale');
     const beforeArrow = plan.getAttribute('transform');
     assert(key('ArrowDown') && plan.getAttribute('transform') !== beforeArrow,'Keyboard pan failed');
+    assert([...svg.querySelectorAll(`[data-zoom-view="${planClip.id}"]`)]
+      .every(group => group.getAttribute('transform') === plan.getAttribute('transform')), 'Pan separated drawing layers');
     assert(!key('x'),'Unrelated keyboard input was intercepted');
-    change(select,select.options[1].value);
-    field('permit-zoom-in').click();
-    assert(foundation.getScreenCTM().a > originalScale && plan.getScreenCTM().a > originalScale*1.5,
-      'Drawing selection did not isolate zoom state');
     const pointer = (type,id,x,y) => {
       const point = new win.DOMPoint(x,y).matrixTransform(svg.getScreenCTM());
       svg.dispatchEvent(new win.PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'touch',
         pointerId:id,clientX:point.x,clientY:point.y}));
     };
     svg.setPointerCapture = () => {};
-    const beforePan = foundation.getAttribute('transform');
     pointer('pointerdown',1,260,100);
+    pointer('pointerdown',2,300,100);
+    const beforePinch = foundation.getScreenCTM().a;
+    pointer('pointermove',2,350,100);
+    assert(foundation.getScreenCTM().a > beforePinch && sheetRatio(svg,foundationClip) < foundationRatio,
+      'Spreading two fingers did not enlarge the drawing and update its scale');
+    pointer('pointerup',2,330,100);
+    const beforePan = foundation.getAttribute('transform');
     pointer('pointermove',1,270,105);
     assert(foundation.getAttribute('transform') !== beforePan,'One-finger drag did not pan');
-    pointer('pointerdown',2,310,100);
-    const beforePinch = foundation.getScreenCTM().a;
-    pointer('pointermove',2,330,100);
-    assert(foundation.getScreenCTM().a > beforePinch,'Two-finger pinch did not zoom');
-    pointer('pointerup',2,330,100);
+    const beforeOut = foundation.getScreenCTM().a;
+    pointer('pointerdown',2,350,100);
+    pointer('pointermove',2,295,105);
+    assert(foundation.getScreenCTM().a < beforeOut && sheetRatio(svg,foundationClip) > foundationRatio,
+      'Pinching inward did not zoom out below the fitted view');
+    pointer('pointerup',2,295,105);
     pointer('pointerup',1,270,105);
     pointer('pointerdown',3,270,105);
     pointer('pointermove',3,275,105);
@@ -3212,32 +3233,49 @@ try {
     assert(foundation.getAttribute('transform') === afterCancel,'Cancelled touch continued moving the drawing');
     assert(JSON.stringify(title.getBoundingClientRect().toJSON()) === JSON.stringify(titleBox),
       'Preview navigation moved the title block');
-    for (let i=0;i<20;i++) field('permit-zoom-in').click();
-    assert(field('permit-zoom-level').textContent === '400%','Zoom exceeded its upper limit');
-    field('reset-permit-zoom').click();
-    assert(!plan.hasAttribute('transform') && !foundation.hasAttribute('transform') &&
-      field('permit-zoom-level').textContent === '100%', 'Reset did not restore both views');
-    field('permit-pan-left').click();
-    assert(foundation.hasAttribute('transform'),'Pan at original scale was ignored');
-    field('reset-permit-zoom').click();
+    assert(key('Home') && key('Home',foundationTarget) && sheetRatio(svg,planClip) === ratio &&
+      sheetRatio(svg,foundationClip) === foundationRatio,'Home did not refit both drawings');
   });
 
-  await check('Permit export starts printing and downloads original-scale SVGs only for valid models', async () => {
+  await check('Permit export prints fitted A3 or A4 with accurate scales and downloads fitted SVGs', async () => {
     await load(true);
     field('show-drawings').click();
     const svg = doc.querySelector('[data-sheet="A-1"] svg');
-    field('permit-zoom-in').click();
-    field('permit-pan-right').click();
-    assert(svg.querySelector('[data-zoom-view][transform]'),'Preview was not adjusted before export');
+    const vp = svg.querySelector('[data-zoom-viewport]');
+    const group = svg.querySelector('[data-zoom-view]');
+    const fitted = group.getAttribute('transform');
+    const fittedFactor = group.transform.baseVal.consolidate().matrix.a;
+    permitWheel(svg,140,110,-350);
+    const zoomed = group.getAttribute('transform');
+    assert(zoomed !== fitted,'Preview was not adjusted before export');
     let prints = 0;
     win.print = () => {
       prints++;
       assert(doc.body.classList.contains('printing-permit'),'Print did not activate permit layout');
+      const a4 = field('permit-paper').value === 'A4';
+      const paperFactor = a4 ? 210/297 : 1;
+      const sheets = [...doc.querySelectorAll('.permit-sheet svg')];
+      assert(sheets.length === 4 && sheets.every(sheet => sheet.getAttribute('width') === (a4 ? '297mm' : '420mm') &&
+        sheet.getAttribute('height') === (a4 ? '210mm' : '297mm') &&
+        sheet.querySelector('[data-paper-format]').textContent === `ISO ${a4 ? 'A4' : 'A3'}`),
+        'Print paper dimensions or title block do not match the selected format');
+      const sheet = sheets[0], exactRatio = Number(vp.dataset.modelScale)/fittedFactor/paperFactor;
+      const bar = [...sheet.querySelectorAll('[data-scale-bar]')].reduce((sum,rect) => sum + rect.width.baseVal.value,0);
+      const [amount,unit] = sheet.querySelector('[data-scale-distance]').textContent.split(' ');
+      assert(sheet.querySelector('[data-zoom-view]').getAttribute('transform') === fitted &&
+        Math.abs(sheetRatio(sheet,vp)-exactRatio) <= .0051 &&
+        Math.abs(bar*paperFactor*exactRatio - Number(amount.replace(',','.'))*(unit === 'm' ? 1000 : 1)) < .01,
+        'Print used preview zoom or changed the label without adjusting the physical scale');
     };
-    field('print-permit-sheets').click();
-    assert(prints === 1 && doc.body.classList.contains('printing-permit'),'PDF action did not start a permit print');
-    win.dispatchEvent(new win.Event('afterprint'));
-    assert(!doc.body.classList.contains('printing-permit'),'Print layout remained active after closing Print');
+    for (const paper of ['A3','A4']) {
+      change(field('permit-paper'),paper);
+      field('print-permit-sheets').click();
+      assert(doc.body.dataset.permitPaper === paper,'PDF action did not start with the selected paper');
+      win.dispatchEvent(new win.Event('afterprint'));
+      assert(!doc.body.classList.contains('printing-permit') && svg.isConnected && group.getAttribute('transform') === zoomed,
+        'Closing Print did not restore the zoomed preview');
+    }
+    assert(prints === 2,'One of the PDF actions did not start printing');
     const files = [], links = [], urls = [];
     win.URL.createObjectURL = blob => { files.push(blob); return `blob:sheet-${files.length}`; };
     win.URL.revokeObjectURL = url => urls.push(url);
@@ -3254,7 +3292,9 @@ try {
       assert(sheet.localName === 'svg' && sheet.getAttribute('viewBox') === '0 0 420 297' &&
         sheet.getAttribute('width') === '420mm' && sheet.getAttribute('height') === '297mm' &&
         sheet.querySelector('title').textContent.startsWith(`A-${i+1}`) &&
-        !sheet.querySelector('[data-zoom-view][transform]'), `Sheet ${i+1} is not an original-scale SVG`);
+        sheet.querySelector('[data-paper-format]').textContent === 'ISO A3' &&
+        sheet.querySelector('[data-scale-label]').textContent.startsWith('1:'), `Sheet ${i+1} is not a fitted A3 SVG`);
+      if (i === 0) assert(sheet.querySelector('[data-zoom-view]').getAttribute('transform') === fitted,'SVG exported the preview zoom');
       if (i === 2) assert(sheet.querySelector('[data-zoom-label="D3 / right roof-to-wall connection"]'),
         'The exported elevation sheet omitted the roof-to-wall detail');
     }
@@ -3277,7 +3317,7 @@ try {
     field('download-permit-svgs').click();
     assert(files.length === 4,'Disabled SVG export created files');
     field('print-permit-sheets').click();
-    assert(prints === 1,'Disabled PDF action started a print');
+    assert(prints === 2,'Disabled PDF action started a print');
   });
 
   await check('House window tables configure all nine openings and flag flashing contact', async () => {

@@ -11,11 +11,11 @@ For offline use, extract the [project ZIP](https://github.com/doulaiz/farstu/arc
 1. **Designer:** Set up the existing house and site, then configure the porch. Enter lengths in millimetres and review the design in 3D, elevation or plan. Orbit the 3D view to see how parts fit together; use the layer controls to see behind them.
 2. **Framing:** Check window supports and centre-to-centre spacing. Stud bays outside clear openings and main rafter bays are limited to 600 mm.
 3. **Materials & costs:** Shop from the grouped lumber stock lengths and quantities. Review the linked SEK estimates or enter your own supplier quotes.
-4. **Permit drawings:** Add your project details and preview the Swedish site plan, floor plan, elevations and sections.
+4. **Permit drawings:** Add your project details and preview the Swedish site plan, floor plan, elevations and sections. Drag to pan and pinch or Ctrl + scroll to zoom; each drawing’s scale label and bar update as you zoom.
 
 ## Save and share
 
-- **Drawings:** Save as PDF at **A3 landscape, 100% / actual size**, and check the scale bar. Individual sheets are also available as SVGs.
+- **Drawings:** Choose **A3 or A4** for PDF export. Keep the matching landscape paper size at **100% / actual size** in the print dialog and check the scale bar. PDF and A3 SVG export use the fitted sheets, not the current preview zoom.
 - **Settings and quotes:** Saved in your browser. **Export settings** downloads a record, not a restorable backup.
 
 ## Before you build or submit drawings

@@ -57,7 +57,7 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
 .image-zoom-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
 .image-zoom-toolbar h2 { font-size:21px; }
 .image-zoom-controls { display:flex; align-items:center; gap:6px; }
-.image-zoom-controls output, .permit-navigation output { min-width:4em; text-align:center; font-variant-numeric:tabular-nums; }
+.image-zoom-controls output { min-width:4em; text-align:center; font-variant-numeric:tabular-nums; }
 .image-zoom-viewport {
   display:flex;
   width:100%;
@@ -71,12 +71,12 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
 .image-zoom-visual.construction-frame { width:max-content; max-width:none; margin:auto; padding:16px; }
 .permit-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
 .permit-toolbar h2 { margin:0 auto 0 0; }
-.permit-navigation { margin:12px 0; }
-.permit-navigation select { min-height:34px; }
-.permit-pan { display:inline-flex; gap:4px; }
 .permit-export { margin-top:14px; }
 #permit-sheets { background:#e9edeb; }
-.permit-sheet svg { width:100%; height:auto; min-height:0; touch-action:none; }
+.permit-sheet svg { display:block; width:100%; height:auto; min-height:0; touch-action:none; }
+.permit-sheet [data-navigate] { cursor:grab; }
+.permit-sheet [data-navigate]:active { cursor:grabbing; }
+.permit-sheet [data-navigate]:focus-visible { outline:none; stroke:var(--focus-ring); stroke-width:.6; }
 #permit-dialog {
   width:min(680px, calc(100% - 28px));
   max-height:calc(100% - 28px);
@@ -92,10 +92,9 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
 .permit-fields label { display:grid; gap:4px; align-content:start; }
 .permit-fields input { min-width:0; }
 
-@page permit { size:A3 landscape; margin:0; }
+@page permit-a3 { size:A3 landscape; margin:0; }
+@page permit-a4 { size:A4 landscape; margin:0; }
 @media print {
-  .permit-sheet [data-zoom-view] { transform:none; }
-  [data-zoom-stroke] { stroke-width:var(--original-stroke-width) !important; }
   body.printing-permit { margin:0; background:#fff; }
   .printing-permit .shell { max-width:none; margin:0; padding:0; }
   .printing-permit .shell > :not(#drawings-view),
@@ -104,7 +103,7 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
     display:block; padding:0; margin:0; border:0; border-radius:0; overflow:visible;
   }
   .printing-permit .permit-sheet {
-    page:permit;
+    page:permit-a3;
     display:block !important;
     break-after:page;
     break-inside:avoid;
@@ -113,4 +112,6 @@ main.drawings:not([hidden]), .construction:not([hidden]) { display:block; paddin
   }
   .printing-permit .permit-sheet:last-child { break-after:auto; }
   .printing-permit .permit-sheet svg { width:420mm; height:297mm; }
+  .printing-permit[data-permit-paper="A4"] .permit-sheet { page:permit-a4; }
+  .printing-permit[data-permit-paper="A4"] .permit-sheet svg { width:297mm; height:210mm; }
 }

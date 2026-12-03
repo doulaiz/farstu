@@ -4,17 +4,43 @@ import { wheelZoom } from './wheel-zoom.js';
 import { preserveZoomStrokes } from './zoom-strokes.js';
 
 const storageKey = 'farstu-permit-settings-v1';
+const papers = { A3: [420, 297], A4: [297, 210] };
+const ratioFormat = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 });
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+function updateScale(viewport, factor, paperFactor = 1) {
+  const svg = viewport.ownerSVGElement;
+  const legend = svg.querySelector(`[data-view-scale="${viewport.id}"]`);
+  const denominator = Number(viewport.dataset.modelScale) / factor;
+  const ratio = denominator / paperFactor;
+  legend.querySelector('[data-scale-label]').textContent = `1:${ratioFormat.format(ratio)}`;
+  const maxLength = (bounds(viewport).width < 70 ? 12 : 32) * denominator;
+  const step = 10 ** Math.floor(Math.log10(maxLength));
+  const length = step * (maxLength >= 5 * step ? 5 : maxLength >= 2 * step ? 2 : 1);
+  const half = length / denominator / 2;
+  const [left, right] = legend.querySelectorAll('[data-scale-bar]');
+  left.setAttribute('width', half);
+  right.setAttribute('x', 27 + half);
+  right.setAttribute('width', half);
+  const distance = legend.querySelector('[data-scale-distance]');
+  distance.setAttribute('x', 29 + 2 * half);
+  distance.textContent = length >= 1000 ? `${ratioFormat.format(length / 1000)} m` : `${length} mm`;
+}
+
+function bounds(viewport) {
+  const rect = viewport.firstElementChild;
+  return { x: rect.x.baseVal.value, y: rect.y.baseVal.value,
+    width: rect.width.baseVal.value, height: rect.height.baseVal.value };
+}
 
 export function createDrawingsView($) {
   const panel = $('drawings-view'), host = $('permit-sheets'), selector = $('permit-sheet');
   const status = $('drawings-status'), print = $('print-permit-sheets'), download = $('download-permit-svgs');
-  const viewportSelector = $('permit-viewport'), zoomLevel = $('permit-zoom-level');
+  const paperSelect = $('permit-paper');
   const dialog = $('permit-dialog'), form = $('permit-form'), fieldset = $('permit-fields');
-  const zoomByViewport = new WeakMap();
-  const drawingBoundsByViewport = new WeakMap();
-  const selectedBySheet = new Map();
+  const layouts = new WeakMap();
   let values = {}, model, valid = false, renderedModel, renderedValues, storageStatus = '', exportStatus = '';
-  let compiledSheets = [], gesture;
+  let originalSheets = [], previewSheets, gesture;
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (saved && typeof saved === 'object' && !Array.isArray(saved)) values = saved;
@@ -42,15 +68,10 @@ export function createDrawingsView($) {
 
   function showSelectedSheet() {
     for (const sheet of host.children) sheet.hidden = sheet.dataset.sheet !== selector.value;
-    const viewports = currentViewports();
-    viewportSelector.replaceChildren(...viewports.map(viewport =>
-      new Option(viewport.dataset.zoomLabel, viewport.id)));
-    const selected = selectedBySheet.get(selector.value);
-    if (viewports.some(viewport => viewport.id === selected)) viewportSelector.value = selected;
-    updateZoomLevel();
   }
 
   function render() {
+    if (previewSheets) return;
     print.disabled = download.disabled = !valid;
     status.textContent = [
       model ? valid ? '' : 'Designer has invalid values. Showing the last valid model; correct the errors to export.'
@@ -58,8 +79,7 @@ export function createDrawingsView($) {
       storageStatus, exportStatus
     ].filter(Boolean).join(' ');
     if (!model || (model === renderedModel && values === renderedValues)) return;
-    compiledSheets = compileDrawings(model, values);
-    const sheets = compiledSheets.map(({ id, svg }) => {
+    const sheets = compileDrawings(model, values).map(({ id, svg }) => {
       const sheet = document.createElement('div');
       sheet.className = 'permit-sheet';
       sheet.dataset.sheet = id;
@@ -68,92 +88,65 @@ export function createDrawingsView($) {
     });
     gesture = undefined;
     host.replaceChildren(...sheets);
+    for (const viewport of host.querySelectorAll('[data-zoom-viewport]')) fitViewport(viewport);
+    originalSheets = sheets.map(sheet => {
+      const copy = sheet.cloneNode(true);
+      for (const target of copy.querySelectorAll('[data-navigate]')) target.remove();
+      return copy;
+    });
     renderedModel = model;
     renderedValues = values;
     showSelectedSheet();
   }
 
-  function currentViewports() {
-    return [...(host.querySelector('.permit-sheet:not([hidden])')?.querySelectorAll('[data-zoom-viewport]') || [])];
-  }
-  function activeViewport() {
-    return currentViewports().find(viewport => viewport.id === viewportSelector.value);
-  }
-  function selectViewport(viewport) {
-    viewportSelector.value = viewport.id;
-    selectedBySheet.set(selector.value, viewport.id);
-    updateZoomLevel();
-  }
   function state(viewport) {
-    return zoomByViewport.get(viewport) || { scale: 1, x: 0, y: 0 };
+    return layouts.get(viewport).state;
   }
-  function bounds(viewport) {
-    const rect = viewport.firstElementChild;
-    return { x: rect.x.baseVal.value, y: rect.y.baseVal.value,
-      width: rect.width.baseVal.value, height: rect.height.baseVal.value };
-  }
-  function updateZoomLevel() {
-    const viewport = activeViewport();
-    zoomLevel.textContent = `${Math.round((viewport ? state(viewport).scale : 1) * 100)}%`;
-  }
-  function drawingBounds(viewport, groups) {
-    let box = drawingBoundsByViewport.get(viewport);
-    if (!box) {
-      const boxes = [...groups].map(group => group.getBBox());
-      box = {
-        left: Math.min(...boxes.map(b => b.x)), right: Math.max(...boxes.map(b => b.x + b.width)),
-        top: Math.min(...boxes.map(b => b.y)), bottom: Math.max(...boxes.map(b => b.y + b.height))
-      };
-      drawingBoundsByViewport.set(viewport, box);
-    }
-    return box;
+  function fitViewport(viewport) {
+    const box = bounds(viewport);
+    const groups = viewport.ownerSVGElement.querySelectorAll(`[data-zoom-view="${viewport.id}"]`);
+    const boxes = [...groups].map(group => group.getBBox());
+    const left = Math.min(...boxes.map(b => b.x)), right = Math.max(...boxes.map(b => b.x + b.width));
+    const top = Math.min(...boxes.map(b => b.y)), bottom = Math.max(...boxes.map(b => b.y + b.height));
+    const scale = .9 * Math.min(box.width / (right - left), box.height / (bottom - top));
+    const fit = { scale, x: box.x + (box.width - scale * (left + right)) / 2,
+      y: box.y + (box.height - scale * (top + bottom)) / 2 };
+    viewport.dataset.fittedZoom = scale;
+    layouts.set(viewport, { groups, left, right, top, bottom, fit });
+    for (const group of groups) preserveZoomStrokes(group);
+    transformViewport(viewport, fit);
   }
   function transformViewport(viewport, next) {
-    const box = bounds(viewport), scale = Math.max(1, Math.min(4, next.scale));
-    const groups = viewport.ownerSVGElement.querySelectorAll(`[data-zoom-view="${viewport.id}"]`);
-    let { x, y } = next;
-    if (scale !== 1 || x !== 0 || y !== 0) {
-      const drawing = drawingBounds(viewport, groups);
-      // Keep a fitting drawing fully visible; let an oversized drawing pan to either edge.
-      const clamp = (value, start, end) => Math.max(Math.min(start, end), Math.min(Math.max(start, end), value));
-      const inset = 1;
-      x = clamp(x, box.x + inset - scale * drawing.left, box.x + box.width - inset - scale * drawing.right);
-      y = clamp(y, box.y + inset - scale * drawing.top, box.y + box.height - inset - scale * drawing.bottom);
-    }
-    for (const group of groups) {
-      if (scale !== 1) preserveZoomStrokes(group);
+    const box = bounds(viewport), layout = layouts.get(viewport);
+    const { scale } = next;
+    // Keep a fitting drawing visible; allow an oversized one to pan to either edge.
+    const place = (value, a, b) => clamp(value, Math.min(a,b), Math.max(a,b));
+    const x = place(next.x, box.x + 1 - scale * layout.left, box.x + box.width - 1 - scale * layout.right);
+    const y = place(next.y, box.y + 1 - scale * layout.top, box.y + box.height - 1 - scale * layout.bottom);
+    for (const group of layout.groups) {
+      group.setAttribute('transform', `translate(${x} ${y}) scale(${scale})`);
       group.style.setProperty('--detail-zoom-inverse',1/scale);
     }
-    if (scale === 1 && x === 0 && y === 0) {
-      zoomByViewport.delete(viewport);
-      for (const group of groups) group.removeAttribute('transform');
-    } else {
-      zoomByViewport.set(viewport, { scale, x, y });
-      for (const group of groups) group.setAttribute('transform', `translate(${x} ${y}) scale(${scale})`);
-    }
-    if (viewport === activeViewport()) updateZoomLevel();
+    layout.state = { scale, x, y };
+    updateScale(viewport, scale);
+  }
+  function limitZoom(viewport, scale) {
+    const fitted = layouts.get(viewport).fit.scale;
+    return clamp(scale, fitted / 2, fitted * 4);
   }
   function zoomAt(viewport, scale, point) {
     const previous = state(viewport);
-    scale = Math.max(1, Math.min(4, scale));
+    scale = limitZoom(viewport, scale);
     if (scale === previous.scale) return;
-    if (scale === 1) {
-      transformViewport(viewport, { scale: 1, x: 0, y: 0 });
-      return;
-    }
     const ratio = scale / previous.scale;
     transformViewport(viewport, { scale, x: point.x - (point.x - previous.x) * ratio,
       y: point.y - (point.y - previous.y) * ratio });
   }
-  function zoomSelected(factor) {
-    const viewport = activeViewport();
-    if (!viewport) return;
+  function zoomSelected(viewport, factor) {
     const box = bounds(viewport);
     zoomAt(viewport, state(viewport).scale * factor, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
   }
-  function panSelected(dx, dy) {
-    const viewport = activeViewport();
-    if (!viewport) return;
+  function panSelected(viewport, dx, dy) {
     const previous = state(viewport), box = bounds(viewport);
     transformViewport(viewport, { ...previous, x: previous.x + dx * box.width * .05,
       y: previous.y + dy * box.height * .05 });
@@ -175,22 +168,16 @@ export function createDrawingsView($) {
     gesture = undefined;
     showSelectedSheet();
   });
-  viewportSelector.addEventListener('change', () => {
-    gesture = undefined;
-    selectedBySheet.set(selector.value, viewportSelector.value);
-    updateZoomLevel();
-  });
-  $('permit-zoom-in').addEventListener('click', () => zoomSelected(1.25));
-  $('permit-zoom-out').addEventListener('click', () => zoomSelected(1 / 1.25));
-  for (const [direction, dx, dy] of [['left',-1,0],['right',1,0],['up',0,-1],['down',0,1]]) {
-    $(`permit-pan-${direction}`).addEventListener('click', () => panSelected(dx, dy));
-  }
   host.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target.dataset?.navigate;
+    if (!target) return;
+    const viewport = event.target.ownerSVGElement.getElementById(target);
     const actions = {
-      '+': () => zoomSelected(1.25), '=': () => zoomSelected(1.25), '-': () => zoomSelected(1 / 1.25),
-      ArrowLeft: () => panSelected(-1, 0), ArrowRight: () => panSelected(1, 0),
-      ArrowUp: () => panSelected(0, -1), ArrowDown: () => panSelected(0, 1)
+      '+': () => zoomSelected(viewport, 1.25), '=': () => zoomSelected(viewport, 1.25), '-': () => zoomSelected(viewport, 1 / 1.25),
+      ArrowLeft: () => panSelected(viewport, -1, 0), ArrowRight: () => panSelected(viewport, 1, 0),
+      ArrowUp: () => panSelected(viewport, 0, -1), ArrowDown: () => panSelected(viewport, 0, 1),
+      Home: () => transformViewport(viewport, layouts.get(viewport).fit)
     };
     if (!actions[event.key]) return;
     event.preventDefault();
@@ -203,8 +190,8 @@ export function createDrawingsView($) {
     const viewport = point && viewportAt(svg, point);
     if (!viewport) return;
     event.preventDefault();
-    selectViewport(viewport);
-    zoomAt(viewport, wheelZoom(event, state(viewport).scale), point);
+    const fitted = layouts.get(viewport).fit.scale;
+    zoomAt(viewport, wheelZoom(event, state(viewport).scale, fitted * 4, fitted / 2), point);
   }, { passive: false });
   host.addEventListener('pointerdown', event => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -214,7 +201,6 @@ export function createDrawingsView($) {
     if (!viewport || (gesture && (gesture.svg !== svg || gesture.viewport !== viewport || gesture.points.size >= 2))) return;
     if (!gesture) gesture = { svg, viewport, points: new Map() };
     gesture.points.set(event.pointerId, point);
-    selectViewport(viewport);
     svg.setPointerCapture(event.pointerId);
     event.preventDefault();
   });
@@ -234,7 +220,7 @@ export function createDrawingsView($) {
       const oldDistance = distance(before);
       if (!oldDistance) return;
       const a = centre(before), b = centre(after);
-      const scale = Math.max(1, Math.min(4, previous.scale * distance(after) / oldDistance));
+      const scale = limitZoom(gesture.viewport, previous.scale * distance(after) / oldDistance);
       const ratio = scale / previous.scale;
       transformViewport(gesture.viewport, { scale, x: b.x - (a.x - previous.x) * ratio,
         y: b.y - (a.y - previous.y) * ratio });
@@ -247,13 +233,6 @@ export function createDrawingsView($) {
       if (!gesture.points.size) gesture = undefined;
     });
   }
-  $('reset-permit-zoom').addEventListener('click', () => {
-    const sheet = host.querySelector('.permit-sheet:not([hidden])');
-    for (const viewport of sheet?.querySelectorAll('[data-zoom-viewport]') || []) {
-      transformViewport(viewport, { scale: 1, x: 0, y: 0 });
-    }
-    updateZoomLevel();
-  });
   $('show-permit-dialog').addEventListener('click', () => {
     const site = permitSettings(values, model?.slabThickness, model?.slabDepth);
     for (const { spec, input } of fields) {
@@ -279,22 +258,49 @@ export function createDrawingsView($) {
     render();
   });
   print.addEventListener('click', () => {
-    if (!valid) return;
+    if (!valid || previewSheets) return;
+    const paper = paperSelect.value;
+    const [width, height] = papers[paper];
+    const paperFactor = Math.min(width / papers.A3[0], height / papers.A3[1]);
+    const sheets = originalSheets.map(original => {
+      const sheet = original.cloneNode(true);
+      const svg = sheet.firstElementChild;
+      svg.setAttribute('width', `${width}mm`);
+      svg.setAttribute('height', `${height}mm`);
+      svg.querySelector('[data-paper-scale]').textContent = `Skala (${paper}): se respektive vy`;
+      svg.querySelector('[data-paper-format]').textContent = `ISO ${paper}`;
+      for (const viewport of svg.querySelectorAll('[data-zoom-viewport]')) {
+        updateScale(viewport, Number(viewport.dataset.fittedZoom), paperFactor);
+      }
+      return sheet;
+    });
+    previewSheets = [...host.children];
+    host.replaceChildren(...sheets);
+    document.body.dataset.permitPaper = paper;
     document.body.classList.add('printing-permit');
     window.print();
   });
-  window.addEventListener('afterprint', () => document.body.classList.remove('printing-permit'));
+  window.addEventListener('afterprint', () => {
+    if (!previewSheets) return;
+    host.replaceChildren(...previewSheets);
+    previewSheets = undefined;
+    delete document.body.dataset.permitPaper;
+    document.body.classList.remove('printing-permit');
+    render();
+  });
   download.addEventListener('click', () => {
     if (!valid) return;
     const urls = [];
     let link;
     try {
-      for (const { id, svg } of compiledSheets) {
+      const serializer = new XMLSerializer();
+      for (const sheet of originalSheets) {
+        const svg = serializer.serializeToString(sheet.firstElementChild);
         const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
         urls.push(url);
         link = document.createElement('a');
         link.href = url;
-        link.download = `farstu-${id}.svg`;
+        link.download = `farstu-${sheet.dataset.sheet}.svg`;
         document.body.append(link);
         link.click();
         link.remove();

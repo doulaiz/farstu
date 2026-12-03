@@ -37,7 +37,7 @@ function drawingModel(m, site) {
 }
 
 export function sitePlan(m, site, date) {
-  const s = createSheet('A-1', 'Situationsplan', '1:400', site, date);
+  const s = createSheet('A-1', 'Situationsplan', site, date);
   const { width: w, length: l, houseA, houseB, face } = m;
   const dir = orientation(site);
   // Keep the house above the porch in local plan coordinates; the north arrow rotates.
@@ -58,7 +58,7 @@ export function sitePlan(m, site, date) {
     [north === frame.north, frame.west, frame.north, frame.east, frame.north],
     [south === frame.south, frame.west, frame.south, frame.east, frame.south]
   ];
-  s.viewport('Situationsplan', 14, 40, 275, 184, () => {
+  s.viewport('Situationsplan', 14, 40, 275, 184, 400, () => {
     v.rect(existing, houseA, -face, houseB - houseA, site.houseDepth, gray);
     v.rect(structure, 0, -l, w, l, s.hatch);
     for (const [visible, x, y, a, b] of edges) if (visible) v.line(centre, x, y, a, b);
@@ -68,13 +68,12 @@ export function sitePlan(m, site, date) {
     if (west === frame.west && site[dir.left]) v.horizontal(west, 0, -l * .55, 5);
     if (east === frame.east && site[dir.right]) v.horizontal(w, east, -l * .55, 5);
   });
-  s.heading(14, 35, '1:400  /  Schematisk tomt');
-  s.scaleBar(14, 41, 400, 10000);
+  s.heading(14, 35, 'Schematisk tomt');
   const rotation = 90 * directions.indexOf(dir.front);
-  const compass = `transform="rotate(${rotation} 275 54)"`;
-  s.text(labels, 275, 41, 'N', { weight: 700, anchor: 'middle' });
-  s.poly(labels, [[275, 46], [272, 57], [275, 54], [278, 57]], `fill="#25343d" ${compass}`, true);
-  s.line(labels, 275, 53, 275, 62, compass);
+  const compass = `transform="rotate(${rotation} 389 54)"`;
+  s.text(labels, 389, 41, 'N', { weight: 700, anchor: 'middle' });
+  s.poly(labels, [[389, 46], [386, 57], [389, 54], [392, 57]], `fill="#25343d" ${compass}`, true);
+  s.line(labels, 389, 53, 389, 62, compass);
   s.rect(labels, 295, 35, 109, 93);
   s.heading(300, 43, 'Ytor och avstånd');
   s.note(300, 51, [
@@ -106,14 +105,12 @@ export function sitePlan(m, site, date) {
 }
 
 export function floorPlan(m, site, date) {
-  const s = createSheet('A-2', 'Planritning & grundplan', '1:100 / 1:50', site, date);
+  const s = createSheet('A-2', 'Planritning & grundplan', site, date);
   const { width: w, length: l, wallThickness: t, face, door, windows, tread } = m;
   const v = s.view(105 - w / 200, 104 - l / 200, 100);
   const f = s.view(297 - w / 100, 133 - l / 100, 50);
-  s.heading(14, 35, '01  Planritning  /  1:100');
-  s.heading(181, 35, m.pier.columns.length ? '02  Platta, stomlinjer & plintar  /  1:50' : '02  Platta & stomlinjer  /  1:50');
-  s.scaleBar(14, 41, 100, 2000);
-  s.scaleBar(181, 41, 50, 2000);
+  s.heading(14, 35, '01  Planritning');
+  s.heading(181, 35, m.pier.columns.length ? '02  Platta, stomlinjer & plintar' : '02  Platta & stomlinjer');
   const rear = (view, showEntry = false) => {
     const a = Math.max(m.houseA, -500), b = Math.min(m.houseB, w + 500);
     if (b <= a) return;
@@ -126,7 +123,7 @@ export function floorPlan(m, site, date) {
       view.poly(existing, [[e1, -face], [e1, depth - face], [e2, depth - face], [e2, -face]]);
     }
   };
-  s.viewport('Planritning', 14, 46, 161, 110, () => {
+  s.viewport('Planritning', 14, 39, 161, 117, 100, () => {
     v.rect(structure, 0, -l, w, l);
     rear(v, true);
     const [outer,inner] = wallCore(m);
@@ -164,7 +161,7 @@ export function floorPlan(m, site, date) {
   });
 
   const { columns, rows } = m.pier;
-  s.viewport('Grundplan', 181, 46, 222, 158, () => {
+  s.viewport('Grundplan', 181, 39, 222, 165, 50, () => {
     f.rect(structure, 0, -l, w, l);
     rear(f);
     f.line(structure, 0, -face, w, -face, 'stroke-width=".75"');
@@ -213,7 +210,7 @@ function piersInElevation(v, m, positions, bottom) {
 }
 
 export function elevations(m, site, date) {
-  const s = createSheet('A-3', 'Fasadritningar – berörda fasader', '1:100 / 1:20', site, date);
+  const s = createSheet('A-3', 'Fasadritningar – berörda fasader', site, date);
   const { width: w, length: l, face, door, windows, ridge } = m;
   const dir = orientation(site);
   const roof = `fill="${roofFill[m.roofFinish] || '#92989c'}"`;
@@ -221,10 +218,6 @@ export function elevations(m, site, date) {
   const baseTop = m.houseBaseHeight + m.groundLevel;
   const min = Math.min(m.houseA, -m.doorSideOverhang), max = Math.max(m.houseB, w + m.rightOverhang);
   const front = s.view(203 - (min + max) / 200, 125, 100);
-  const frontMin = Math.min(site.existingGrade, site.newGrade,
-    ...(m.pier.columns.length ? [m.frostLevel, m.pierBottom] : []));
-  const cropped = Math.max(ridge, m.roofTop, m.flashing.top, houseTop) > 8100 || frontMin < -2400 ||
-    max - min > 33800;
   const frontWindow = (v, op) => {
     v.rect(structure, op.start, op.bottom, op.end - op.start, op.top - op.bottom, glass);
     v.line(structure, (op.start + op.end) / 2, op.bottom, (op.start + op.end) / 2, op.top, 'stroke-width=".19"');
@@ -232,9 +225,8 @@ export function elevations(m, site, date) {
   s.heading(14, 35, `01  Fasad mot ${swedishDirection[dir.front]} / front`);
   s.heading(14, 155, `02  Fasad mot ${swedishDirection[dir.left]} / dörrsida`);
   s.heading(158, 155, `03  Fasad mot ${swedishDirection[dir.right]}`);
-  s.heading(304, 155, 'D3  Tak mot befintlig vägg / 1:20');
-  s.scaleBar(350, 34, 100, 5000);
-  s.viewport('Fasad / front', 13, 39, 394, 112, () => {
+  s.heading(304, 155, 'D3  Tak mot befintlig vägg');
+  s.viewport('Fasad / front', 13, 39, 394, 100, 100, () => {
     front.rect(existing, m.houseA, baseTop, m.houseB - m.houseA, houseTop - baseTop, 'fill="#f0f0ef"');
     if (m.houseBaseHeight) front.rect(existing, m.houseA, m.groundLevel, m.houseB - m.houseA, m.houseBaseHeight, gray);
     if (ridge > houseTop) {
@@ -258,8 +250,9 @@ export function elevations(m, site, date) {
   const e = l + m.frontOverhang;
   const sideHouse = (v, sign) =>
     v.poly(existing, [[0, m.groundLevel], [0, baseTop], [sign * face, baseTop], [sign * face, houseTop]]);
-  const sideRoof = (v, sign) => {
-    v.poly(structure, [[sign * face, m.rear], [sign * e, m.eave], [sign * e, m.roofFront], [sign * face, m.roofTop]], roof, true);
+  const sideRoof = (v, sign, end = e) => {
+    const rise = (e - end) * m.slope;
+    v.poly(structure, [[sign * face, m.rear], [sign * end, m.eave + rise], [sign * end, m.roofFront + rise], [sign * face, m.roofTop]], roof, true);
     v.line(structure, sign * face, m.flashing.bottom, sign * face, m.flashing.top, 'stroke-width=".65"');
   };
   for (const [east, x] of [[false, 83], [true, 228]]) {
@@ -267,7 +260,7 @@ export function elevations(m, site, date) {
     const v = s.view(x - sign * e / 200, 201, 100);
     const span = (a, b) => [Math.min(sign * a, sign * b), b - a];
     const a = Math.min(sign * -850, sign * (e + 700)), b = Math.max(sign * -850, sign * (e + 700));
-    s.viewport(east ? 'Fasad / right' : 'Fasad / door side', east ? 158 : 13, 156.5, 140, 63.5, () => {
+    s.viewport(east ? 'Fasad / right' : 'Fasad / door side', east ? 158 : 13, 157, 140, 61, 100, () => {
       sideHouse(v, sign);
       piersInElevation(v, m, m.pier.rows.map(y => sign * y), m.frostLevel);
       const [slabStart, slabWidth] = span(0, l);
@@ -288,9 +281,9 @@ export function elevations(m, site, date) {
     });
   }
   const detail = s.view(376 + face / 20, 188 + (m.rear + m.flashing.top) / 40, 20);
-  s.viewport('D3 / right roof-to-wall connection', 303, 156.5, 104, 63.5, () => {
-    sideHouse(detail, -1);
-    sideRoof(detail, -1);
+  s.viewport('D3 / right roof-to-wall connection', 303, 157, 104, 61, 20, () => {
+    detail.line(existing, -face, m.rear - 300, -face, Math.min(houseTop, m.flashing.top + 180));
+    sideRoof(detail, -1, Math.min(e, face + 900));
     const { bottom, apronRun } = m.flashing;
     detail.line(structure, -face, bottom, -face - apronRun, bottom - m.slope * apronRun, 'stroke-width=".7"');
     const mid = (bottom + m.flashing.top) / 2;
@@ -298,7 +291,6 @@ export function elevations(m, site, date) {
     detail.label(labels, -face + 135, mid - 12, 'Ståndskiva', { size: 2.45 });
     detail.label(labels, -face + 135, mid - 100, `${mm(m.flashingHeight)} mm`, { size: 2.45 });
   });
-  s.scaleBar(304, 220, 20, 500);
   s.note(15, 221, [m.pier.columns.length
     ? 'Befintlig marklinje: streckad  ·  Ny marklinje: heldragen  ·  Plintar under mark: streckade; prickat visar bedömt tjäldjup.'
     : 'Befintlig marklinje: streckad  ·  Ny marklinje: heldragen  ·  Inga plintar i modellen.'], 2.55);
@@ -308,9 +300,6 @@ export function elevations(m, site, date) {
     'Stående träpanel, kulör och säkerhetsglas verifieras.'
   ], 2.6);
   s.cloud(274, 141, 130, 'KONTROLLERAS: MARK, HUSNOCK OCH VÄDERSTRECK');
-  if (cropped || Math.max(houseTop, m.flashing.top) > 4400 || frontMin < -1850) {
-    s.cloud(14, 141, 111, 'HÖGA / DJUPA PARTIER KAPAS I RITFÄLT');
-  }
   s.pending([
     `Befintlig mark ${level(site.existingGrade)} · Ny mark ${level(site.newGrade)} · Befintlig nock ${level(ridge)} (takprofil schematisk).`,
     'Verifiera nivåer, fasadkulör (NCS) och behov av härdat/laminerat säkerhetsglas.'
@@ -322,11 +311,11 @@ const treadSide = ({ start, end }, sign) => Math.min(sign * start, sign * end);
 
 function sectionDetails(s, m) {
   const a = s.view(229, 106, 20);
-  s.heading(213, 35, 'D1  Upplag mot befintlig vägg  /  1:20');
+  s.heading(213, 35, 'D1  Upplag mot befintlig vägg');
   const run = 610, fall = m.slope * run, {rafters:depth,underlay,covering} = roofAssembly(m);
   const ledgerFall = m.slope*roofLedgerDepth;
   const ledger = roofLedgerSection(m);
-  s.viewport('D1 / wall connection', 213, 40, 54, 75, () => {
+  s.viewport('D1 / wall connection', 213, 40, 54, 75, 20, () => {
     a.rect(existing, -180, -260, 180, 680, gray);
     a.poly(structure, [[roofLedgerDepth, -ledgerFall], [run, -fall], [run, depth-fall],
       [roofLedgerDepth, depth-ledgerFall]], s.hatch, true);
@@ -353,12 +342,11 @@ function sectionDetails(s, m) {
       'NTR/A vid markkontakt; NTR/AB ovan mark',
       'där träskydd behövs. Fuktskydd projekteras.'
     ], 2.6);
-    s.scaleBar(269, 173, 20, 500);
     return;
   }
   const b = s.view(229, 174, 20);
-  s.heading(213, 119, 'D2  Platta / plint och princip för plintjärn  /  1:20');
-  s.viewport('D2 / footing', 213, 124, 54, 89, () => {
+  s.heading(213, 119, 'D2  Platta / plint och princip för plintjärn');
+  s.viewport('D2 / footing', 213, 124, 54, 89, 20, () => {
     b.rect(structure, -160, -m.slabThickness, 640, m.slabThickness, s.hatch);
     b.rect(structure, (m.studDepth - m.footingDiameter) / 2, -m.slabThickness - 360, m.footingDiameter, 360, gray);
     b.rect(structure, 0, 0, m.studDepth, 180, s.hatch);
@@ -372,16 +360,14 @@ function sectionDetails(s, m) {
     'NTR/A vid markkontakt; NTR/AB ovan mark',
     'där träskydd behövs. Fuktskydd projekteras.'
   ]);
-  s.scaleBar(269, 173, 20, 500);
 }
 
 export function section(m, site, date) {
-  const s = createSheet('A-4', 'Sektionsritning & konstruktionsdetaljer', '1:50 / 1:20', site, date);
+  const s = createSheet('A-4', 'Sektionsritning & konstruktionsdetaljer', site, date);
   const v = s.view(101 - m.length / 100, 153, 50);
   const e = m.length + m.frontOverhang;
-  s.heading(14, 35, 'A–A  Sektion genom farstu och husanslutning  /  1:50');
-  s.scaleBar(14, 41, 50, 2000);
-  s.viewport('Section A–A', 12, 47, 190, 148, () => {
+  s.heading(14, 35, 'A–A  Sektion genom farstu och husanslutning');
+  s.viewport('Section A–A', 12, 40, 190, 155, 50, () => {
     const baseTop = m.houseBaseHeight + m.groundLevel;
     const wallTop = m.houseWallHeight + m.groundLevel;
     if (m.houseBaseHeight > 0) v.rect(existing, -400, m.groundLevel, 400, m.houseBaseHeight, gray);
@@ -431,11 +417,6 @@ export function section(m, site, date) {
     'Projektera fuktskydd vid tak, fönster, dörr och syll samt grundläggning, frostskydd och eventuellt räcke.',
     'Verifiera tillämpliga regler: bl.a. BFS 2024:6 och BFS 2024:8, eller äldre regler där övergången medger det.'
   ]);
-  if (Math.max(m.flashing.top, m.houseWallHeight + m.groundLevel) > 5200 ||
-      (m.pier.columns.length && Math.min(m.frostLevel, m.pierBottom) < -2050) ||
-      m.slope * 610 > 180 || m.flashingHeight + m.rafterDepth * Math.hypot(1, m.slope) > 1150) {
-    s.note(213, 209, ['Geometri utanför ritfält kapas; angivna skalor bibehålls.'], 2.55);
-  }
   return s.svg();
 }
 
