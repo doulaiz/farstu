@@ -67,7 +67,9 @@ export function createControls($) {
     return [key,{ input:layerOption(layerOptions,key,label,colour,'wallLayer'),members }];
   }));
   const roofInputs = Object.fromEntries([
-    ['covering','Roof covering & edge details','#a9573f'],
+    ['covering','Roof covering','#a9573f'],
+    ['sideEdge','Side roof edges','#a3a8a9'],
+    ['frontEdge','Front roof edge','#555b5c'],
     ['battens','Tile battens & counter-battens','#ba8f61'],
     ['underlay','Roof underlay','#57575a'],
     ['deck','Roof decking','#d5aa76'],

@@ -686,7 +686,9 @@
       return [key, { input: layerOption(layerOptions, key, label, colour, "wallLayer"), members }];
     }));
     const roofInputs = Object.fromEntries([
-      ["covering", "Roof covering & edge details", "#a9573f"],
+      ["covering", "Roof covering", "#a9573f"],
+      ["sideEdge", "Side roof edges", "#a3a8a9"],
+      ["frontEdge", "Front roof edge", "#555b5c"],
       ["battens", "Tile battens & counter-battens", "#ba8f61"],
       ["underlay", "Roof underlay", "#57575a"],
       ["deck", "Roof decking", "#d5aa76"],
@@ -3745,7 +3747,11 @@ ${navigationTargets.join("\n")}
       for (const key of Object.keys(wallVisibility)) {
         if (typeof savedLayers[key] !== "boolean") return false;
       }
-      if (saved2.roofDisplay === "custom" && !Object.keys(roofInputs).every((key) => typeof saved2.roofLayers?.[key] === "boolean")) return false;
+      const savedRoofLayers = { ...saved2.roofLayers };
+      if (!Object.hasOwn(savedRoofLayers, "sideEdge") && !Object.hasOwn(savedRoofLayers, "frontEdge")) {
+        savedRoofLayers.sideEdge = savedRoofLayers.frontEdge = savedRoofLayers.covering;
+      }
+      if (saved2.roofDisplay === "custom" && !Object.keys(roofInputs).every((key) => typeof savedRoofLayers[key] === "boolean")) return false;
       if (!hasOption(footingLayout, saved2.footingLayout) || !(saved2.roofDisplay === "custom" || roofPresets.some((b) => b.dataset.roofPreset === saved2.roofDisplay)) || !hasOption(roofMaterial, savedRoofMaterial) || !hasOption(roofFinish, savedRoofFinish) || !hasOption(doorHanding, saved2.doorHanding) || !["3d", "front", "left", "right", "plan"].includes(saved2.view) || typeof saved2.groundHidden !== "boolean" || saved2.houseHidden !== void 0 && typeof saved2.houseHidden !== "boolean") return false;
       if (saved2.windowMuntins !== void 0 && !Object.entries(windowMuntins).every(([key, input]) => hasOption(input, saved2.windowMuntins?.[key]))) return false;
       if (saved2.houseWindowPresence !== void 0 && !Object.keys(houseWindowPresence).every((key) => typeof saved2.houseWindowPresence?.[key] === "boolean")) return false;
@@ -3770,7 +3776,7 @@ ${navigationTargets.join("\n")}
       footingLayout.value = saved2.footingLayout;
       applyRoofPreset(saved2.roofDisplay);
       if (saved2.roofDisplay === "custom") {
-        for (const [key, input] of Object.entries(roofInputs)) input.checked = saved2.roofLayers[key];
+        for (const [key, input] of Object.entries(roofInputs)) input.checked = savedRoofLayers[key];
       }
       roofMaterial.value = savedRoofMaterial;
       roofFinish.value = savedRoofFinish;
@@ -4211,6 +4217,8 @@ ${navigationTargets.join("\n")}
       } = latest;
       const visible = (key) => wallVisibility[key];
       const roofTiles = roofInputs.covering.checked;
+      const roofSideEdge = roofInputs.sideEdge.checked;
+      const roofFrontEdge = roofInputs.frontEdge.checked;
       const roofFraming = roofInputs.framing.checked;
       roofInputs.battens.disabled = material !== "tiles";
       const roofPaint = {
@@ -4805,55 +4813,57 @@ ${navigationTargets.join("\n")}
           }
         }
       }
-      function drawRoofEdgeDetails() {
-        const start = roofLeft, end = roofRight;
-        const metal = "#555b5c";
-        const vergeMetal = "#a3a8a9";
-        const [inboard, edge] = eaveProfile.apron;
+      function drawEaveFascia() {
         const [back, outer2, bottom, heel] = eaveProfile.board;
         timberPrism(
-          [eavePoint(start, back), eavePoint(end, back), eavePoint(end, outer2), eavePoint(start, outer2)],
-          [eavePoint(start, heel), eavePoint(end, heel), eavePoint(end, bottom), eavePoint(start, bottom)],
+          [eavePoint(roofLeft, back), eavePoint(roofRight, back), eavePoint(roofRight, outer2), eavePoint(roofLeft, outer2)],
+          [eavePoint(roofLeft, heel), eavePoint(roofRight, heel), eavePoint(roofRight, bottom), eavePoint(roofLeft, bottom)],
           "roof-eave-fascia",
           trimColour.value,
           {},
           [trimColour.value, trimColour.value]
         );
-        drawBargeboards(false);
+      }
+      function drawEaveFlashing() {
+        const start = roofLeft, end = roofRight;
+        const metal = "#555b5c";
+        const [inboard, edge] = eaveProfile.apron;
         const flashingStrip = (a, b, cls) => face(
           [eavePoint(start, a), eavePoint(end, a), eavePoint(end, b), eavePoint(start, b)],
           metal,
           { class: cls }
         );
         if (eaveProfile.yepStrip) {
-          const [inner, outer3] = eaveProfile.yepStrip;
+          const [inner, outer2] = eaveProfile.yepStrip;
           face(
-            [eavePoint(start, inner), eavePoint(end, inner), eavePoint(end, outer3), eavePoint(start, outer3)],
+            [eavePoint(start, inner), eavePoint(end, inner), eavePoint(end, outer2), eavePoint(start, outer2)],
             "#666957",
             { class: "face roof-eave-yep-strip" }
           );
         }
         flashingStrip(inboard, edge, "face roof-eave-flashing");
         flashingStrip(edge, eaveProfile.drip, "face roof-eave-flashing roof-eave-drip");
+      }
+      function drawVergeFlashing() {
+        const vergeMetal = "#a3a8a9";
         const { thickness } = bargeboard;
         const tiles = material === "tiles";
         const top = tiles ? tileRise + 14 : 18;
-        for (const [edge2, direction] of [[start, 1], [end, -1]]) {
-          const at = (x, y, z) => roofAt(edge2 + direction * x, y, z);
+        for (const [edge, direction] of [[roofLeft, 1], [roofRight, -1]]) {
+          const at = (x, y, z) => roofAt(edge + direction * x, y, z);
           const panel2 = (a, b, colour, kind) => face([
             at(a[0], housePlanRecession, a[1]),
             at(a[0], eaveY, a[1]),
             at(b[0], eaveY, b[1]),
             at(b[0], housePlanRecession, b[1])
           ], colour, { class: `face ${kind}` });
-          const wood = trimColour.value, outer3 = -2 * thickness - 8;
+          const wood = trimColour.value, outer2 = -2 * thickness - 8;
           const wing = tiles ? 100 : 55;
           if (tiles) panel2([-2 * thickness, top - 2], [wing, top - 8], wood, "roof-verge-cap");
-          panel2([outer3, top + 2], [wing, top - 4], vergeMetal, "roof-verge-flashing");
-          panel2([outer3, top + 2], [outer3, top - 24], vergeMetal, "roof-verge-flashing");
+          panel2([outer2, top + 2], [wing, top - 4], vergeMetal, "roof-verge-flashing");
+          panel2([outer2, top + 2], [outer2, top - 24], vergeMetal, "roof-verge-flashing");
           panel2([wing, top - 4], [wing + 15, tiles ? tileRise + 2 : 8], vergeMetal, "roof-verge-flashing");
         }
-        drawStandingFlashing();
       }
       function drawPiers() {
         const pier = (points) => face(points, footingColor, { class: "face pier" });
@@ -4918,41 +4928,65 @@ ${navigationTargets.join("\n")}
           }
         }
       }
+      const entryOpening = { start: entryLeft, end: entryRight, bottom: 0, top: entryHead };
+      const windowsAt = (windows2, z) => windows2.map((w) => ({ start: w.left, end: w.right, bottom: z + w.sill, top: z + w.head }));
+      function houseSurface(at, bottom, top, colour, cls, holes, { left = houseA, right = houseB, ghost = false } = {}) {
+        if (left >= right || bottom >= top) return;
+        const rectangle = (a, b, low, high) => {
+          if (a >= b) return;
+          const points = [at(a, low), at(b, low), at(b, high), at(a, high)];
+          face(points, colour, { class: cls, ...iso && { style: "stroke:none" }, ...ghost && { opacity: 0.5 } });
+          if (!iso || ghost) return;
+          for (const [i, edge] of [low === bottom, b === right, high === top, a === left].entries()) {
+            if (edge) line(points[i], points[(i + 1) % 4], "face");
+          }
+        };
+        if (!iso) {
+          rectangle(left, right, bottom, top);
+          return;
+        }
+        const openings = [...holes].sort((a, b) => a.start - b.start);
+        const levels = [.../* @__PURE__ */ new Set([top, bottom, ...openings.flatMap((op) => [op.top, op.bottom]).filter((z) => bottom < z && z < top)])].sort((a, b) => b - a);
+        for (let i = 1; i < levels.length; i++) {
+          const low = levels[i], high = levels[i - 1];
+          let start = left;
+          for (const op of openings) {
+            if (op.top <= low || op.bottom >= high) continue;
+            rectangle(start, Math.min(right, op.start), low, high);
+            start = Math.max(start, op.end);
+          }
+          rectangle(start, right, low, high);
+        }
+      }
+      function drawRearHouseWall() {
+        const bounds3 = { left: Math.max(0, houseA), right: Math.min(W, houseB), ghost: true };
+        const top = Math.min(R, houseWallHeight);
+        const cls = "face house-wall-cutaway";
+        houseSurface(
+          houseBaseAt,
+          0,
+          Math.min(houseBaseTop, top),
+          houseBaseColor,
+          cls,
+          [...windowsAt(basementOpenings, groundLevel), entryOpening],
+          bounds3
+        );
+        houseSurface(
+          houseAt,
+          Math.max(0, houseBaseTop),
+          top,
+          houseColor,
+          cls,
+          [...windowsAt(houseOpenings, 0), entryOpening],
+          bounds3
+        );
+      }
       function drawHouseFacade() {
         const section2 = (u, d, z) => [u, housePlanRecession - d, z];
         const baseSection = (u, d, z) => [u, -d, z];
         const facade = { start: houseA, end: houseB, top: () => houseWallHeight };
-        const entryOpening = { start: entryLeft, end: entryRight, bottom: 0, top: entryHead };
-        const windowsAt = (windows2, z) => windows2.map((w) => ({ start: w.left, end: w.right, bottom: z + w.sill, top: z + w.head }));
         const upperHoles = windowsAt(houseOpenings, 0);
         if (iso) upperHoles.push(entryOpening);
-        function houseSurface(at, bottom, top, colour, cls, holes) {
-          const rectangle = (a, b, low, high) => {
-            if (a >= b) return;
-            const points = [at(a, low), at(b, low), at(b, high), at(a, high)];
-            face(points, colour, { class: cls, ...iso && { style: "stroke:none" } });
-            if (!iso) return;
-            for (const [i, edge] of [low === bottom, b === houseB, high === top, a === houseA].entries()) {
-              if (edge) line(points[i], points[(i + 1) % 4], "face");
-            }
-          };
-          if (!iso) {
-            rectangle(houseA, houseB, bottom, top);
-            return;
-          }
-          const openings = [...holes].sort((a, b) => a.start - b.start);
-          const levels = [.../* @__PURE__ */ new Set([top, bottom, ...openings.flatMap((op) => [op.top, op.bottom]).filter((z) => bottom < z && z < top)])].sort((a, b) => b - a);
-          for (let i = 1; i < levels.length; i++) {
-            const low = levels[i], high = levels[i - 1];
-            let start = houseA;
-            for (const op of openings) {
-              if (op.top <= low || op.bottom >= high) continue;
-              rectangle(start, Math.min(houseB, op.start), low, high);
-              start = Math.max(start, op.end);
-            }
-            rectangle(start, houseB, low, high);
-          }
-        }
         function houseWindowFace(points, colour, attrs) {
           if (!iso || points.every((p) => p[0] <= entryLeft) || points.every((p) => p[0] >= entryRight) || points.every((p) => p[2] <= 0) || points.every((p) => p[2] >= entryHead)) {
             face(points, colour, attrs);
@@ -5443,7 +5477,8 @@ ${navigationTargets.join("\n")}
       } else {
         if (!houseHidden) {
           if (iso) drawHouseEntry();
-          if (iso && !behindHouse || front) drawHouseFacade();
+          if (behindHouse) drawRearHouseWall();
+          else if (iso || front) drawHouseFacade();
         }
         if (groundHidden && !underground) drawPiers();
         if (iso) {
@@ -5499,14 +5534,18 @@ ${navigationTargets.join("\n")}
         drawEntryStep();
         if (doorVisible) shapes.push(["door-leaf", []]);
         drawRoofAssembly();
+        if (roofFrontEdge) drawRafterTails();
+        if (roofSideEdge && !iso) drawBargeboards(true);
         if (roofTiles) {
-          drawRafterTails();
-          if (!iso) drawBargeboards(true);
           if (iso || front) face(roof, roofPaint, { class: "face roof-covering" });
           drawRoofCovering();
-          drawRoofEdgeDetails();
         }
-        if (roofTiles) {
+        if (roofFrontEdge) drawEaveFascia();
+        if (roofSideEdge) drawBargeboards(false);
+        if (roofFrontEdge) drawEaveFlashing();
+        if (roofSideEdge) drawVergeFlashing();
+        if (roofTiles) drawStandingFlashing();
+        if (roofFrontEdge) {
           drawDownspout();
           drawGutter();
         }

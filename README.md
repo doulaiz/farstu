@@ -14,6 +14,8 @@ For offline use, extract the [project ZIP](https://github.com/doulaiz/farstu/arc
 4. **Permit drawings:** Add your project details and preview the Swedish site plan, floor plan, elevations and sections. Drag to pan and pinch or Ctrl + scroll to zoom; each drawing’s scale label and bar update as you zoom.
 
 Under **View options → Individual wall layers**, toggle cladding baseboards, coverboards and battens separately. **Battens** controls both horizontal nailers and vertical counter-battens.
+Under **Individual roof & ceiling layers**, toggle the roof covering (including the flashing at the house), side roof edges (bargeboards and verge flashing), and front roof edge (fascia, eave flashing and drainage) separately.
+From behind in **3D**, only the section of the existing wall between the porch sides is shown, at 50% opacity. **Hide house** also hides this section.
 
 ## Save and share
 

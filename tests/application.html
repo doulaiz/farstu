@@ -1451,8 +1451,8 @@ try {
     field('toggle-ground').click();
     assert(doc.querySelector('.pier'),'Visible footings are missing');
     for (let i=0;i<15;i++) key('ArrowRight');
-    assert(!doc.querySelector('.house-facade') && points() !== original,
-      'Orbiting behind the house did not hide the wall or move the camera');
+    assert(!doc.querySelector('.house-facade') && doc.querySelector('.house-wall-cutaway') && points() !== original,
+      'Orbiting behind the house did not replace the full facade with the cutaway or move the camera');
     for (let i=0;i<8;i++) key('ArrowUp');
     assert(!doc.querySelector('.slab-top, .slab-bottom, .pier') &&
       doc.querySelector('polygon.slab-edge:not(.slab-buried)') && doc.querySelector('polygon.slab-buried'),
@@ -1498,7 +1498,7 @@ try {
     assert(groundVisible(),'Ground or an overlay did not return above ground');
   });
 
-  await check('The existing foyer stays visible behind the hidden facade',async () => {
+  await check('Rear orbit shows a translucent porch-width cutaway and keeps the existing foyer visible',async () => {
     await load(true);
     const svg = field('drawing');
     const downspout = () => doc.querySelectorAll('.downspout, .downspout-outline').length;
@@ -1515,11 +1515,15 @@ try {
       change(field('roof-material'),material);
       for (const [outward,back,count] of [['ArrowRight','ArrowLeft',6],['ArrowLeft','ArrowRight',16]]) {
         orbit(outward,count-1);
-        assert([...house,...foyer].every(selector => svg.querySelector(selector)) && downspout() >= 8,
+        assert([...house,...foyer].every(selector => svg.querySelector(selector)) && downspout() >= 8 &&
+          !svg.querySelector('.house-wall-cutaway'),
           'House details or downspout disappeared before the camera passed the facade');
         orbit(outward,1);
         assert(!svg.querySelector(house.join(', ')) && downspout() === 0 &&
           svg.querySelector('.eave-gutter'),'House or downspout remained visible from behind, or gutter disappeared');
+        const cutaway = [...svg.querySelectorAll('polygon.house-wall-cutaway')];
+        assert(cutaway.length && cutaway.every(face => Number(win.getComputedStyle(face).opacity) === .5),
+          'Rear cutaway should render at 50% opacity');
         assert(foyer.every(selector => svg.querySelector(`polygon${selector}`)),'Missing rear foyer geometry');
         for (const roof of svg.querySelectorAll('polygon.roof-covering')) {
           for (const selector of foyer) for (const face of svg.querySelectorAll(`polygon${selector}`)) {
@@ -1528,10 +1532,21 @@ try {
           }
         }
         orbit(back,count);
-        assert(svg.querySelector('.house-facade') && downspout() >= 8,
+        assert(svg.querySelector('.house-facade') && !svg.querySelector('.house-wall-cutaway') && downspout() >= 8,
           'House or downspout did not return after orbiting outside');
       }
     }
+    edit('houseBaseRecession',0);
+    orbit('ArrowRight',15);
+    const xs = selector => [...svg.querySelectorAll(selector)].flatMap(face =>
+      face.getAttribute('points').trim().split(/\s+/).map(point => Number(point.split(',')[0])));
+    const rear = xs('polygon.slab-edge:not(.slab-buried)').sort((a,b) => a-b);
+    const wall = xs('polygon.house-wall-cutaway');
+    assert(wall.length && Math.min(...wall) >= rear[0]-.01 && Math.max(...wall) <= rear.at(-1)+.01,
+      'Rear cutaway extends past the porch sides');
+    field('toggle-house').click();
+    assert(!svg.querySelector('.house-wall-cutaway'),'Hide house left the rear cutaway visible');
+    field('toggle-house').click();
     for (const view of ['front','left','right']) {
       doc.querySelector(`[data-view="${view}"]`).click();
       assert([1,2,3,4].every(i=>svg.querySelector(`.downspout[data-pipe-segment="${i}"]`)),
@@ -1630,6 +1645,42 @@ try {
     section.click();
     assert(!menu.open && section.parentElement.open && activePreset() === roofPreset('none'),
       'Sidebar activation must immediately close View options without changing the preset or swallowing the click');
+  });
+
+  await check('Roof covering and both edge controls render and restore independently', async () => {
+    await load(true);
+    const option = key => doc.querySelector(`[data-roof-layer="${key}"]`);
+    const layers = {
+      covering:['.roof-covering','.roof-standing-seam','.roof-standing-flashing'],
+      sideEdge:['.roof-bargeboard-panel','.roof-verge-flashing'],
+      frontEdge:['.roof-eave-fascia','.roof-eave-flashing','.eave-gutter','.downspout']
+    };
+    const checkLayers = hidden => {
+      for (const [key,selectors] of Object.entries(layers)) {
+        assert(option(key).checked === !hidden.includes(key),`Incorrect ${key} toggle`);
+        for (const selector of selectors) {
+          assert(Boolean(field('drawing').querySelector(selector)) === !hidden.includes(key),
+            `Incorrect ${selector} visibility`);
+        }
+      }
+    };
+    for (const key of ['sideEdge','frontEdge','covering']) {
+      option(key).click();
+      checkLayers([key]);
+      if (key !== 'covering') option(key).click();
+    }
+    await load();
+    checkLayers(['covering']);
+    const saved = JSON.parse(localStorage.getItem(settingsKey));
+    delete saved.roofLayers.sideEdge;
+    delete saved.roofLayers.frontEdge;
+    localStorage.setItem(settingsKey,JSON.stringify(saved));
+    await load();
+    checkLayers(['covering','sideEdge','frontEdge']);
+    roofPreset('tiles').click();
+    checkLayers([]);
+    roofPreset('rafters').click();
+    checkLayers(['covering','sideEdge','frontEdge']);
   });
 
   await check('Wall presets isolate framing without changing roof visibility or material quantities',async () => {
