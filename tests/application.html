@@ -85,7 +85,7 @@ function permitWheel(svg, x, y, deltaY) {
 }
 function sheetRatio(svg, viewport) {
   return Number(svg.querySelector(`[data-view-scale="${viewport.id}"] [data-scale-label]`)
-    .textContent.replace('1:','').replace(',','.'));
+    .textContent.replace('1:','').replace(/\s/g,'').replace(',','.'));
 }
 async function focusField(input) {
   while (!document.hasFocus()) {
@@ -3062,8 +3062,8 @@ try {
         const width = footprint.width.baseVal.value * factor;
         const height = footprint.height.baseVal.value * factor;
         assert(i ? width > 90 : width > 45,'Default plan is not materially larger than before');
-        assert(Math.abs(2800/width-sheetRatio(current,clip)) <= .0051 &&
-          Math.abs(length/height-sheetRatio(current,clip)) <= .0051,'Scale label does not match the fitted slab');
+        assert(sheetRatio(current,clip) === Math.round(2800/width) &&
+          sheetRatio(current,clip) === Math.round(length/height),'Scale label does not match the rounded fitted slab scale');
       });
     };
     verify(2200);
@@ -3357,7 +3357,6 @@ try {
     const sheetScale = porch.getScreenCTM().a;
     const porchStroke = screenStroke(porch);
     const vp = site.querySelector('[data-zoom-viewport]');
-    const fittedRatio = sheetRatio(site,vp);
     const x = 145, y = 110;
     assert(!wheel(site, x, y), 'Unmodified wheel should not be intercepted');
     assert(!wheel(site, x, y, { altKey: true }), 'Alt-wheel should not zoom sheet drawings');
@@ -3368,7 +3367,9 @@ try {
     assert(before(site) === paper && before(legend) === key && before(title) === frame, 'Zoom changed the page or legend');
     wheel(site, x, y, { ctrlKey: true, deltaY: -3000 });
     near(porch.getScreenCTM().a / sheetScale, 4, 'Sheet wheel zoom cap');
-    assert(Math.abs(sheetRatio(site,vp) * 4 - fittedRatio) <= .025,'Scale label did not track wheel zoom');
+    const zoomFactor = porch.closest('[data-zoom-view]').transform.baseVal.consolidate().matrix.a;
+    assert(sheetRatio(site,vp) === Math.round(Number(vp.dataset.modelScale)/zoomFactor),
+      'Scale label did not track wheel zoom to the nearest integer');
     wheel(site, x, y, { ctrlKey: true, deltaY: 3000 });
     near(porch.getScreenCTM().a / sheetScale, .5, 'Sheet can zoom out below fitted scale');
     near(screenStroke(porch), porchStroke, 'Zoomed out sheet stroke width');
@@ -3498,9 +3499,9 @@ try {
       const bar = [...sheet.querySelectorAll('[data-scale-bar]')].reduce((sum,rect) => sum + rect.width.baseVal.value,0);
       const [amount,unit] = sheet.querySelector('[data-scale-distance]').textContent.split(' ');
       assert(sheet.querySelector('[data-zoom-view]').getAttribute('transform') === fitted &&
-        Math.abs(sheetRatio(sheet,vp)-exactRatio) <= .0051 &&
+        sheetRatio(sheet,vp) === Math.round(exactRatio) &&
         Math.abs(bar*paperFactor*exactRatio - Number(amount.replace(',','.'))*(unit === 'm' ? 1000 : 1)) < .01,
-        'Print used preview zoom or changed the label without adjusting the physical scale');
+        'Print did not use the fitted zoom, rounded scale label, and exact scale bar');
     };
     for (const paper of ['A3','A4']) {
       change(field('permit-paper'),paper);
@@ -3529,7 +3530,9 @@ try {
         sheet.querySelector('title').textContent.startsWith(`A-${i+1}`) &&
         sheet.querySelector('[data-paper-format]').textContent === 'ISO A3' &&
         sheet.querySelector('[data-scale-label]').textContent.startsWith('1:'), `Sheet ${i+1} is not a fitted A3 SVG`);
-      if (i === 0) assert(sheet.querySelector('[data-zoom-view]').getAttribute('transform') === fitted,'SVG exported the preview zoom');
+      if (i === 0) assert(sheet.querySelector('[data-zoom-view]').getAttribute('transform') === fitted &&
+        sheetRatio(sheet,vp) === Math.round(Number(vp.dataset.modelScale)/fittedFactor),
+        'SVG did not export the fitted zoom and rounded scale label');
       if (i === 2) assert(sheet.querySelector('[data-zoom-label="D3 / right roof-to-wall connection"]'),
         'The exported elevation sheet omitted the roof-to-wall detail');
     }

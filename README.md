@@ -15,7 +15,7 @@ For offline use, extract the [project ZIP](https://github.com/doulaiz/farstu/arc
 
 ## Save and share
 
-- **Drawings:** Choose **A3 or A4** for PDF export. Keep the matching landscape paper size at **100% / actual size** in the print dialog and check the scale bar. PDF and A3 SVG export use the fitted sheets, not the current preview zoom.
+- **Drawings:** Choose **A3 or A4** for PDF export. Keep the matching landscape paper size at **100% / actual size** in the print dialog and check the scale bar. Scale labels are rounded to the nearest whole number; the scale bars use the exact drawing scale. PDF and A3 SVG export use the fitted sheets, not the current preview zoom.
 - **Settings and quotes:** Saved in your browser. **Export settings** downloads a record, not a restorable backup.
 
 ## Before you build or submit drawings

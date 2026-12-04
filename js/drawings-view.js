@@ -11,7 +11,7 @@ function updateScale(viewport, factor, paperFactor = 1) {
   const svg = viewport.ownerSVGElement;
   const legend = svg.querySelector(`[data-view-scale="${viewport.id}"]`);
   const denominator = Number(viewport.dataset.modelScale) / factor;
-  const ratio = denominator / paperFactor;
+  const ratio = Math.round(denominator / paperFactor);
   legend.querySelector('[data-scale-label]').textContent = `1:${ratioFormat.format(ratio)}`;
   const maxLength = (bounds(viewport).width < 70 ? 12 : 32) * denominator;
   const step = 10 ** Math.floor(Math.log10(maxLength));
