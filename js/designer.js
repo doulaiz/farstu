@@ -170,6 +170,7 @@ export function initDesigner() {
   let addedHouseWindows = false;
   let migratedWindowClearances = false;
   let addedSlabDepth = false;
+  let reducedDefaultDrip = false;
   let roundedMillimetres = false;
   function restoreSettings(saved) {
     if (!saved || saved.version !== 1 || !saved.fields ||
@@ -247,9 +248,22 @@ export function initDesigner() {
       savedFields.houseEntryOffset = String(Math.round(Math.max(left,Math.min(right,centre))));
     }
     if (savedFields.propertyLineDistance === undefined) savedFields.propertyLineDistance = savedFields.hedgeDistance;
-    if (savedFields.slabDepth === undefined) {
-      savedFields.slabDepth = fields.slabDepth.dataset.initial;
-      addedSlabDepth = true;
+    if (savedFields.slabHeight === undefined) {
+      const {slabThickness, slabDepth = fields.slabDepth.dataset.initial} = savedFields;
+      if ([slabThickness,slabDepth].some(value =>
+        typeof value !== 'string' || value.trim() === '' || !Number.isFinite(Number(value)))) return false;
+      const thickness = Number(slabThickness), depth = Number(slabDepth);
+      if (thickness < 80 || thickness > 400 || depth < 1 || Math.round(depth) >= Math.round(thickness)) return false;
+      savedFields.slabHeight = String(Math.round(thickness)-Math.round(depth));
+      addedSlabDepth = savedFields.slabDepth === undefined;
+      savedFields.slabDepth = String(Math.round(depth));
+      if (thickness !== Math.round(thickness) || depth !== Math.round(depth)) roundedMillimetres = true;
+    }
+    if (savedFields.drip === undefined) {
+      const defaultDrip = Number(fields.drip.dataset.initial);
+      const drip = Math.min(defaultDrip,Math.round(Number(savedFields.slabHeight)));
+      savedFields.drip = String(drip);
+      reducedDefaultDrip = drip < defaultDrip;
     }
     for (const side of windowSides) {
       if (savedFields[side+'Left'] !== undefined) continue;
@@ -467,7 +481,12 @@ export function initDesigner() {
     return true;
   }
 
+  function syncSlabHeightMin() {
+    fields.slabHeight.min = fields.drip.validity.valid ? fields.drip.value : '0';
+  }
+
   function update(adjustRightOverhang = false) {
+    syncSlabHeightMin();
     tileLayoutGuidance.textContent = '';
     roofLayoutGuidance.textContent = '';
     tileLayoutGuidance.hidden = roofMaterial.value !== 'tiles';
@@ -496,7 +515,9 @@ export function initDesigner() {
         (input.tagName === 'SELECT' && ![...input.options].some(option => option.value === input.value))) {
         const label = input.getAttribute('aria-label');
         const bound = numericLimitMessage(input,key === 'pitch' ? '°' : 'mm');
-        flag(input.tagName === 'SELECT' ? `Choose a listed standard size for ${label}.`
+        flag(key === 'slabHeight' && input.validity.rangeUnderflow
+          ? `Slab height must be at least the drip (${mm(Number(input.min))}).`
+          : input.tagName === 'SELECT' ? `Choose a listed standard size for ${label}.`
           : bound ? `${label}: ${bound}`
           : input.validity.stepMismatch
           ? `${label} must be in increments of ${input.step} mm.`
@@ -524,10 +545,6 @@ export function initDesigner() {
     if (sideSpan <= 0 || frontSpan <= 0) flag('The wall thickness leaves no clear interior span.', 'studDepth', 'width', 'length');
     if (v.houseBaseHeight + 1 > v.houseWallHeight) {
       flag('The concrete base must end below the top of the existing house wall.', 'houseBaseHeight', 'houseWallHeight');
-    }
-    if (v.slabDepth >= v.slabThickness) {
-      flag('Slab bottom depth must be less than the slab thickness so that the slab remains above ground.',
-        'slabDepth','slabThickness');
     }
     const noPiers = footingColumns === 0 && footingRows === 0;
     if (!noPiers && (![2,3].includes(footingColumns) || ![2,3].includes(footingRows))) {
@@ -611,13 +628,13 @@ export function initDesigner() {
       const left = key === 'houseLeft' ? origin
         : windowReference+(key === 'houseRight' ? v.houseWindowGap : v[key+'Offset']);
       const right = left+v[key + 'Width'];
-      const sill = v[key + 'Sill']-v.slabThickness+v.slabDepth;
+      const sill = v[key + 'Sill']-v.slabHeight;
       const head = sill+v[key + 'Height'];
       if (left < houseA || right > houseB) {
         flag(`${houseWindows[key].label} extends beyond the sides of the house wall.`,
           'houseWallLeft','houseWallWidth',key+'Width',key === 'houseRight' ? 'houseWindowGap' : key+'Offset');
       }
-      if (head > v.houseWallHeight-v.slabThickness+v.slabDepth) {
+      if (head > v.houseWallHeight-v.slabHeight) {
         flag(`${houseWindows[key].label} extends above the house wall.`, 'houseWallHeight', key + 'Height', key + 'Sill');
       }
       return { key, left, right, sill, head };
@@ -673,12 +690,12 @@ export function initDesigner() {
       roofMaterial:roofMaterial.value, roofFinish:roofFinish.value };
     $('pier-legend').hidden = noPiers;
     const flashing = standingFlashing(latest);
-    const top = v.houseWallHeight-v.slabThickness+v.slabDepth;
+    const top = v.houseWallHeight-v.slabHeight;
     const ledger = roofLedgerSection(latest);
     const ledgerLeft = -v.doorSideOverhang, ledgerRight = ledgerLeft+v.roofWidth;
     const backingIssues = [];
     if (ledgerLeft < houseA || ledgerRight > houseB || rear+ledger.top > top ||
-        (planRecession > 0 && rear+ledger.bottom < v.houseBaseHeight-v.slabThickness+v.slabDepth)) {
+        (planRecession > 0 && rear+ledger.bottom < v.houseBaseHeight-v.slabHeight)) {
       backingIssues.push('part of the ledger lies outside the modeled façade backing');
     }
     const intersectsLedger = (left,right,sill,head) =>
@@ -745,7 +762,7 @@ export function initDesigner() {
     $('rise').textContent = mm(slope * (v.length-planRecession));
     const footingSummary = noPiers ? 'No piers; foundation design must be verified.'
       : `${footingColumns * footingRows} piers (${footingColumns} × ${footingRows}): ${mm(v.footingDiameter)} diameter by ${mm(v.footingDepth)} deep below the slab.`;
-    $('assembly').textContent = `Slab: ${mm(v.slabThickness)} thick, bottom ${mm(v.slabDepth)} below ground. Walls: ${mm(v.wallThickness)} thick. ${footingSummary}`;
+    $('assembly').textContent = `Slab: ${mm(v.slabHeight)} above ground, ${mm(v.slabDepth)} below (${mm(v.slabHeight+v.slabDepth)} total). Walls: ${mm(v.wallThickness)} thick. ${footingSummary}`;
     render();
     return true;
   }
@@ -754,7 +771,7 @@ export function initDesigner() {
     if (!latest) return;
     const { width: W, length: L, frontWallHeight: H, rear: R, eave: E, frontOverhang: F,
       roofWidth, doorSideOverhang, rightOverhang,
-      slabThickness, slabDepth, wallThickness: T, footingColumns, footingRows, footingDiameter, footingDepth, cladding,
+      slabHeight, slabDepth, drip, wallThickness: T, footingColumns, footingRows, footingDiameter, footingDepth, cladding,
       windows, houseOpenings, basementOpenings, houseA, houseB, houseWallHeight: houseHeightAboveGround,
       houseBaseHeight, houseBaseRecession, slabOriginOffset,
       houseCoverBoardWidth,
@@ -808,7 +825,7 @@ export function initDesigner() {
     const dimension = (a, b, gap, text) => dims.push({ a, b, gap, text });
     const ground = (x,y) => [x,y,0];
     const roofLeft = -doorSideOverhang, roofRight = roofLeft+roofWidth;
-    const groundLevel = -slabThickness+slabDepth;
+    const groundLevel = -slabHeight;
     const houseWallHeight = houseHeightAboveGround+groundLevel;
     const housePlanRecession = roofRearOffset(latest);
     const houseAt = (x,z) => [x,housePlanRecession,z];
@@ -828,7 +845,7 @@ export function initDesigner() {
     const slab = [ground(0,0), ground(W,0), ground(W,L), ground(0,L)];
     const frontAt = (x,z) => [x,L,z];
     const sideAt = (x) => (y,z) => [x,y,z];
-    const slabBase = -slabThickness;
+    const slabBase = groundLevel-slabDepth;
     const roofFootprint = roof.map(([x,y]) => [x,y,groundLevel]);
     const houseBaseTop = groundLevel + houseBaseHeight;
     const baseBoardFace = housePlanRecession-houseBoardThickness;
@@ -1044,7 +1061,7 @@ export function initDesigner() {
       }
     }
 
-    function wallStrip(at, start, end, top, base, openings, wall) {
+    function wallStrip(at, start, end, top, base, openings, wall, returnAt) {
       return function strip(a, b, low, high, fill, kind, opacity = 1, layer) {
         a = Math.max(start,a);
         b = Math.min(end,b);
@@ -1079,6 +1096,9 @@ export function initDesigner() {
             face([at(x,bottom),at(clippedY,bottom),...upper.reverse().map(u => at(u,Math.min(ceiling,top(u))))],
               fill,{class:`cladding-facet ${kind}`,'fill-opacity':opacity,
                 ...(layer && {'data-layer':layer}),...(wall && {'data-wall':wall})});
+            if (returnAt && ceiling === 0 && kind === `cladding-${layer}`) {
+              face([at(x,0),at(y,0),returnAt(y,0),returnAt(x,0)],fill,{class:'cladding-facet','data-layer':layer});
+            }
           }
         }
       };
@@ -1115,13 +1135,15 @@ export function initDesigner() {
     }
 
     function foundation(at, end, slabColor) {
-      face([at(0,groundLevel),at(end,groundLevel),at(end,0),at(0,0)], slabColor, {class:'face slab-edge'});
+      if (slabHeight > 0) {
+        face([at(0,groundLevel),at(end,groundLevel),at(end,0),at(0,0)], slabColor, {class:'face slab-edge'});
+      }
       face([at(0,slabBase),at(end,slabBase),at(end,groundLevel),at(0,groundLevel)],
         '#895650',{class:'face slab-edge slab-buried'});
     }
 
     function drawEntryStep() {
-      if (!iso && view === 'right') return;
+      if (slabHeight === 0 || (!iso && view === 'right')) return;
       const a = Math.max(0,door.start-100), b = Math.min(L,door.end+100);
       const tread = groundLevel/2, outer = -300;
       const top = [[outer,a,tread],[outer,b,tread],[0,b,tread],[0,a,tread]];
@@ -1545,13 +1567,19 @@ export function initDesigner() {
         }
         const cladding = key === 'cover' || key === 'base';
         const end = isSide && !cladding ? length-depth : length;
-        const strip = wallStrip(at,0,end,top,0,[op],name);
-        const low = cladding ? Math.max(0,groundLevel+200) : 0;
+        const low = cladding ? -drip : 0;
+        const opening = cladding && name === 'door' ? {...op,bottom:low} : op;
+        const strip = wallStrip(at,0,end,top,0,[opening],name);
+        // The drip skirt projects outside the slab rim, while the siding above keeps its wall-layer depth.
+        const dripStrip = cladding && drip > 0
+          ? wallStrip((u,z) => section(u,depth-bands.base[1],z),0,end,top,low,[opening],name,iso ? at : undefined)
+          : null;
         const high = top(0);
-        const paint = (a,b,l,h,fill = wallColour[key],part = 'wall-layer',alpha = 1) =>
+        const paint = (a,b,l,h,fill = wallColour[key],part = 'wall-layer',alpha = 1) => {
+          if (l < 0) dripStrip?.(a,b,l,Math.min(0,h),fill,part,alpha,key);
           strip(a,b,l,h,fill,part,alpha,key);
+        };
         if (cladding || key === 'counter') {
-          if (key === 'base') paint(0,end,0,low,'#abb0a0','cladding-plinth');
           for (const [a,b] of cladding ? boards[key] : counterBattenSpans(end)) {
             paint(a,b,low,high,wallColour[key],`cladding-${key}`);
             if (!cladding) continue;
@@ -1916,8 +1944,9 @@ export function initDesigner() {
         case 'slab': return [
           m('width','Slab width',[0,L,0],[W,L,0],iso||front||plan, W,[0,16]),
           m('length','Slab length',[0,0,0],[0,L,0],!front,L,plan?[-15,0]:[0,28]),
-          m('slabThickness','Slab thickness',[0,L,slabBase],[0,L,0],!plan,slabThickness,[-16,0]),
-          m('slabDepth','Slab bottom depth',[0,L,slabBase],[0,L,groundLevel],!plan,slabDepth,[16,0])
+          m('slabHeight','Slab height',[0,L,groundLevel],[0,L,0],!plan,slabHeight,[-16,0]),
+          m('slabDepth','Slab depth',[0,L,groundLevel],[0,L,slabBase],!plan,slabDepth,[16,0]),
+          m('drip','Drip',[W,L,0],[W,L,-drip],!plan,drip,[16,0])
         ];
         case 'footings': return !pierColumns.length ? [] : [
           m('footingDiameter','Pier diameter',front||plan ? [x-pierRadius,y,slabBase] : [x,y-pierRadius,slabBase],
@@ -2337,6 +2366,7 @@ export function initDesigner() {
     if (target === doorHanding && doorOpen) setDoor(false,false);
     if (target === fields.studWidth || target === fields.rafterWidth) syncTimberSizes();
     if (target === fields.width) fitRightOverhang();
+    if (target === fields.drip) syncSlabHeightMin();
     if (parameterTimer === undefined) parameterTimer = setTimeout(flushParameterUpdate,500);
     if (fields[target.id] === target) showMeasurements(target.id,false);
   }
@@ -2657,7 +2687,7 @@ export function initDesigner() {
       storageStatus.textContent = 'Saved settings are incompatible; defaults were loaded.';
       update();
     }
-  } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || cappedRafterSpacing || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth)) {
+  } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || cappedRafterSpacing || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth || reducedDefaultDrip)) {
     const notices = [];
     if (adjustedStockSizes.length) notices.push(`Saved dimensions adjusted to listed stock sizes: ${adjustedStockSizes.map(key => `${key} = ${fields[key].value} mm`).join(', ')}. Review these changes before ordering.`);
     if (adjustedRoofSettings) notices.push('Saved roof settings were migrated to separate side overhangs or adjusted to the selected roof covering.');
@@ -2666,7 +2696,8 @@ export function initDesigner() {
     if (migratedHouseReference) notices.push('Saved house and slab positions were converted to the left-window origin.');
     if (addedHouseWindows) notices.push('Four additional house and basement windows were added with assumed measurements. Review their sizes and positions.');
     if (migratedWindowClearances) notices.push('Porch windows now use left and bottom clearances; former centred positions were rounded to whole millimetres.');
-    if (addedSlabDepth) notices.push('Slab bottom depth was set to 1 mm below ground; review the ground level.');
+    if (addedSlabDepth) notices.push('Slab depth was set to 1 mm below ground; review the ground level.');
+    if (reducedDefaultDrip) notices.push(`Drip was set to ${mm(Number(fields.drip.value))} to preserve your saved slab height.`);
     if (roundedMillimetres) notices.push('Saved dimensions were rounded to whole millimetres. Review the updated layout.');
     storageStatus.textContent = [...notices,storageStatus.textContent].filter(Boolean).join(' ');
   }

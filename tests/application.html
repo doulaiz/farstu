@@ -317,7 +317,7 @@ try {
 
     const slope = .25;
     const model = {
-      width:2800,length:2200,wallThickness:145,slabThickness:140,footingColumns:3,footingRows:2,
+      width:2800,length:2200,wallThickness:145,slabHeight:139,slabDepth:1,drip:60,footingColumns:3,footingRows:2,
       footingDiameter:251,footingDepth:400,frontWallHeight:2350,rear:2350+slope*2200,slope,
       windows:{front:{start:900,end:1800,bottom:900,top:1900},right:{start:500,end:1400,bottom:900,top:1900}},
       offset:550,doorWidth:1000,doorHeight:2100,studWidth:45,studDepth:95,studSpacing:600,
@@ -951,7 +951,7 @@ try {
     const top = bottom+number('flashingHeight');
     const warning = () => field('flashing-warning').textContent;
     assert(!warning(),'Default upper window unexpectedly touches the flashing');
-    const gap = Math.floor(top+number('slabThickness')-number('slabDepth')+66*Math.tan(14*Math.PI/180)+9);
+    const gap = Math.floor(top+number('slabHeight')+66*Math.tan(14*Math.PI/180)+9);
     edit('houseUpperSill',gap+1);
     assert(!warning(),'A gap above the window sill was treated as contact');
     edit('houseUpperSill',gap);
@@ -983,17 +983,17 @@ try {
     near((slab.left-flashing.left)/scale,number('doorSideOverhang'),'Flashing position');
     near((flashing.bottom-flashing.top)/scale,number('flashingHeight'),'Flashing height');
     near((slab.top-flashing.bottom)/scale,bottom,'Flashing base height');
-    edit('houseUpperSill',Math.floor(bottom+number('slabThickness')-number('slabDepth')));
+    edit('houseUpperSill',Math.floor(bottom+number('slabHeight')));
     const contactOffset = number('slabOriginOffset')-number('doorSideOverhang')-103-number('houseUpperWidth')-number('houseLeftWidth');
     edit('houseUpperOffset',contactOffset-1);
     assert(!warning(),'A horizontal gap beside the window was treated as contact');
     edit('houseUpperOffset',contactOffset);
     assert(warning().includes('upper window'),'Flashing touching the projecting window sill was not reported');
-    edit('houseUpperSill',Math.floor(bottom+number('slabThickness')-number('slabDepth'))-number('houseUpperHeight')-200);
+    edit('houseUpperSill',Math.floor(bottom+number('slabHeight'))-number('houseUpperHeight')-200);
     assert(!warning(),'A window entirely below the flashing was treated as contact');
-    edit('houseUpperSill',Math.floor(bottom+number('slabThickness')-number('slabDepth'))-number('houseUpperHeight')-107-4);
+    edit('houseUpperSill',Math.floor(bottom+number('slabHeight'))-number('houseUpperHeight')-107-4);
     assert(warning(),'Contact with the sloping apron at the window head was not reported');
-    edit('houseUpperSill',Math.floor(bottom+number('slabThickness')-number('slabDepth')));
+    edit('houseUpperSill',Math.floor(bottom+number('slabHeight')));
     for (const view of ['3d','front','left','right','plan']) {
       doc.querySelector(`[data-view="${view}"]`).click();
       if (view === 'plan') {
@@ -1087,12 +1087,12 @@ try {
     near(moved.rightFromLeftCentre,initial.rightFromLeftCentre,'Moving the slab moved a house window');
     near(moved.firstCoverFromWall,initial.firstCoverFromWall,'Moving the slab shifted the house cladding');
     edit('width',2850);
-    edit('slabThickness',200);
+    edit('slabHeight',199);
     const resized = houseGeometry();
     near(resized.slabFromLeftCentre,moved.slabFromLeftCentre,'Resizing the slab moved its left edge');
     near(resized.wallFromLeftCentre,initial.wallFromLeftCentre,'Resizing the slab moved the house wall');
-    near(resized.leftHeight,initial.leftHeight,'Slab thickness moved a house window above ground');
-    near(resized.wallHeight,initial.wallHeight,'Slab thickness changed house height above ground');
+    near(resized.leftHeight,initial.leftHeight,'Slab height moved a house window above ground');
+    near(resized.wallHeight,initial.wallHeight,'Slab height changed house height above ground');
     edit('houseWindowGap',6988);
     const spaced = houseGeometry();
     near(spaced.rightFromLeftCentre,initial.rightFromLeftCentre-200,'Window clear gap was not applied');
@@ -1212,7 +1212,7 @@ try {
       near((floor[2][0]-floor[1][0])/scale,-.866*depth,'Entry depth projection');
       near((floor[2][1]-floor[1][1])/scale,-.33*depth,'Entry depth slope');
       const head = Math.min(Number(field('doorHeight').value),
-        Number(field('houseWallHeight').value)-Number(field('slabThickness').value)+Number(field('slabDepth').value));
+        Number(field('houseWallHeight').value)-Number(field('slabHeight').value));
       const recession = Number(field('houseBaseHeight').value) > 0 ? Number(field('houseBaseRecession').value) : 0;
       const checkCut = (selector, dy) => {
         for (const node of doc.querySelectorAll(selector)) {
@@ -2062,7 +2062,7 @@ try {
       edit('houseWallWidth',wallWidth);
       edit('houseBaseBoardWidth',baseWidth);
       edit('houseCoverBoardWidth',coverWidth);
-      const overlap = coverWidth === 30 ? 10 : 20;
+      const overlap = 10;
       const {base,cover} = elevationBoards('house',wallWidth);
       checkBoards({base,cover},wallWidth,baseWidth,coverWidth,overlap);
       const gaps = ['front','left','right'].map(name => {
@@ -2127,7 +2127,7 @@ try {
     const coverRows = () => claddingRows().filter(row => row.cells[0].textContent.startsWith('22 × 70'));
     assert(coverRows().some(row => hasRipWidth(row,30)),
       'Porch takeoff did not use the 30 mm cover boards');
-    assert(field('cladding-warning').textContent.includes('below 20 mm'),'Narrow cover did not report reduced overlap');
+    assert(!field('cladding-warning').textContent,'Narrow cover meeting the 10 mm target should not warn');
     const cuts = () => claddingRows().map(row => row.textContent).join('\n');
     const before = cuts();
     field('show-designer').click();
@@ -2138,6 +2138,16 @@ try {
     edit('houseBaseBoardWidth',195);
     edit('frontLeft',0);
     edit('width',2000);
+    edit('width',1630);
+    near(checkBoards(elevationBoards('front',1630),1630,195,30,10),10,'Gap at exactly 10 mm overlap per side');
+    assert(!field('cladding-warning').textContent.includes('porch front'),
+      'Exactly 10 mm of overlap should not warn for the front wall');
+    edit('width',1631);
+    near(checkBoards(elevationBoards('front',1631),1631,195,30,9.9),10+1/7,
+      'Gap with overlap just below 10 mm per side');
+    assert(field('cladding-warning').textContent.includes('below 10 mm') &&
+      field('cladding-warning').textContent.includes('porch front'),
+      'Overlap just below 10 mm should warn for the front wall');
     edit('width',1534);
     const tightGap = checkBoards(elevationBoards('front',1534),1534,195,30,.1);
     assert(tightGap > 10 && field('cladding-warning').textContent.includes('porch front'),
@@ -2313,6 +2323,8 @@ try {
       houseLeftSill:'1250',houseRightSill:'1250',houseUpperSill:'3350',houseWallHeight:'4400'
     });
     delete saved.windowReference;
+    delete saved.fields.slabHeight;
+    delete saved.fields.drip;
     Object.assign(saved.fields,{houseExtraLeftOffset:'2700',houseExtraRightOffset:'6800',
       houseBasementExtraLeftOffset:'2700',houseBasementExtraRightOffset:'6800'});
     for (const key of ['slabOriginOffset','houseWindowGap','houseWallLeft']) delete saved.fields[key];
@@ -2361,7 +2373,7 @@ try {
       if (input.id === 'pitch') continue;
       assert(Number.isInteger(Number(input.value)) && Number(input.step) >= 1,`Fractional field ${input.id}`);
     }
-    edit('slabThickness',141);
+    edit('slabHeight',140);
     doc.querySelector('[data-view="left"]').click();
     assert(!field('drawing').textContent.includes('14.25'),'Side view still displays the pitch label');
     for (const view of ['3d','front','left','right','plan']) {
@@ -2572,10 +2584,14 @@ try {
     verify(0,0,251,400);
   });
 
-  await check('Slab burial depth changes ground level without changing thickness',async () => {
+  await check('Slab height and depth independently position the slab around grade',async () => {
     await load(true);
-    assert(field('slabDepth').value === '1','New slab depth is not a positive millimetre');
-    edit('slabDepth',60);
+    assert(field('slabHeight').value === '139' && field('slabDepth').value === '1',
+      'Default slab dimensions did not preserve the 140 mm slab');
+    assert(field('drip').value === '60' && field('slabHeight').min === '60',
+      'Default drip did not set the slab height minimum');
+    edit('slabHeight',80);
+    edit('slabDepth',100);
     doc.querySelector('[data-view="front"]').click();
     const box = selector => {
       const node = doc.querySelector(selector);
@@ -2589,11 +2605,13 @@ try {
     const grade = Number(doc.querySelector('.ground-line').getAttribute('y1'));
     near((grade-slab.top)/scale,80,'Ground distance below slab top');
     near((slab.bottom-slab.top)/scale,80,'Exposed slab height');
+    near((box('.cladding-base[data-wall="front"]').bottom-slab.top)/scale,60,
+      'Porch cladding does not extend by the drip distance below the slab top');
     near((base.bottom-base.top)/scale,Number(field('houseBaseHeight').value),'House base height');
     near(base.bottom,grade,'House base does not start at ground');
     const buried = box('.slab-buried');
     near(buried.top,grade,'Buried slab starts at grade');
-    near((buried.bottom-buried.top)/scale,60,'Buried slab height');
+    near((buried.bottom-buried.top)/scale,100,'Buried slab depth');
     const colour = node => node.getAttribute('fill').slice(1).match(/../g).map(channel => parseInt(channel,16));
     const exposedColour = colour(doc.querySelector('polygon.slab-edge:not(.slab-buried)'));
     const buriedColour = colour(doc.querySelector('polygon.slab-buried'));
@@ -2604,16 +2622,16 @@ try {
     field('toggle-ground').click();
     field('show-drawings').click();
     assert(doc.querySelector('[data-sheet="A-3"]').textContent.includes('Befintlig mark −0.080 · Ny mark −0.080'),
-      'Default drawing ground levels do not follow the slab depth');
+      'Default drawing ground levels do not follow the slab height');
     field('show-permit-dialog').click();
     const form = field('permit-form');
     assert(form.elements.existingGrade.placeholder === '-80' && form.elements.newGrade.placeholder === '-80',
-      'Default permit ground levels do not follow the slab depth');
+      'Default permit ground levels do not follow the slab height');
     form.elements.existingGrade.value = '-200';
     form.elements.newGrade.value = '-250';
     form.requestSubmit();
     field('show-designer').click();
-    edit('slabDepth',100);
+    edit('slabDepth',120);
     doc.querySelector('[data-view="3d"]').click();
     const snapshot = () => ['.house-facade','.house-entry-floor','.slab-top']
       .map(selector => doc.querySelector(selector).getAttribute('points'));
@@ -2628,25 +2646,57 @@ try {
     field('cancel-permit').click();
     field('show-designer').click();
     await load();
-    assert(field('slabDepth').value === '100','Slab depth did not survive reload');
-    for (const invalid of ['0','140','141','1.5']) {
-      field('slabDepth').value = invalid;
-      field('slabDepth').dispatchEvent(new win.Event('input',{bubbles:true}));
-      assert(field('status').textContent && field('slabDepth').getAttribute('aria-invalid') === 'true',
-        `Invalid slab depth ${invalid} was accepted`);
-      assert(JSON.parse(localStorage.getItem(settingsKey)).fields.slabDepth === '100','Invalid depth was saved');
+    assert(field('slabHeight').value === '80' && field('slabDepth').value === '120',
+      'Slab dimensions did not survive reload');
+    for (const [key,invalid,previous] of [
+      ['slabDepth','0','120'],['slabDepth','1.5','120'],['slabHeight','59','80'],['slabHeight','60.5','80'],
+      ['drip','-1','60'],['drip','60.5','60']
+    ]) {
+      field(key).value = invalid;
+      field(key).dispatchEvent(new win.Event('input',{bubbles:true}));
+      assert(field('status').textContent && field(key).getAttribute('aria-invalid') === 'true',
+        `Invalid ${key} ${invalid} was accepted`);
+      assert(JSON.parse(localStorage.getItem(settingsKey)).fields[key] === previous,`Invalid ${key} was saved`);
+      edit(key,previous);
     }
-    edit('slabDepth',139);
-    field('slabThickness').value = '80';
-    field('slabThickness').dispatchEvent(new win.Event('input',{bubbles:true}));
-    assert(field('status').textContent.includes('Slab bottom depth must be less'),
-      'A slab thinner than its burial depth was accepted');
-    edit('slabThickness',140);
+    field('drip').value = '90';
+    field('drip').dispatchEvent(new win.Event('input',{bubbles:true}));
+    assert(field('slabHeight').min === '90' && field('status').textContent.includes('at least the drip') &&
+      JSON.parse(localStorage.getItem(settingsKey)).fields.drip === '60',
+      'A drip greater than the slab height did not invalidate the design');
+    edit('slabHeight',90);
+    doc.querySelector('[data-view="front"]').click();
+    near(box('.cladding-base[data-wall="front"]').bottom,
+      Number(doc.querySelector('.ground-line').getAttribute('y1')),'At minimum height, porch cladding does not touch grade');
+    field('show-drawings').click();
+    const foundation = doc.querySelector('[data-sheet="A-2"]').textContent;
+    assert(foundation.includes('Platta 210 mm') && foundation.includes('Trappsteg'),
+      'The drip changed the slab thickness or removed the step');
+    await load();
+    assert(field('drip').value === '90' && field('slabHeight').min === '90','Drip and its minimum did not survive reload');
     const saved = JSON.parse(localStorage.getItem(settingsKey));
+    const lowSlab = {...saved,fields:{...saved.fields,slabHeight:'40'}};
+    delete lowSlab.fields.drip;
+    localStorage.setItem(settingsKey,JSON.stringify(lowSlab));
+    await load();
+    assert(field('slabHeight').value === '40' && field('drip').value === '40' &&
+      field('storage-status').textContent.includes('preserve your saved slab height'),
+      'A low saved slab did not receive a disclosed compatible drip');
+    delete saved.fields.slabHeight;
+    delete saved.fields.drip;
+    saved.fields.slabThickness = '160';
+    saved.fields.slabDepth = '45';
+    localStorage.setItem(settingsKey,JSON.stringify(saved));
+    await load();
+    assert(field('slabHeight').value === '115' && field('slabDepth').value === '45',
+      'Legacy thickness and depth did not preserve the slab geometry');
+    assert(!('slabThickness' in JSON.parse(localStorage.getItem(settingsKey)).fields),
+      'Migrated settings still save the old slab thickness field');
     delete saved.fields.slabDepth;
     localStorage.setItem(settingsKey,JSON.stringify(saved));
     await load();
-    assert(field('slabDepth').value === '1' && field('storage-status').textContent.includes('Slab bottom depth'),
+    assert(field('slabHeight').value === '159' && field('slabDepth').value === '1' &&
+      field('storage-status').textContent.includes('Slab depth'),
       'Older settings did not receive a disclosed slab depth');
   });
 
@@ -3090,11 +3140,11 @@ try {
       near(Number(roof.getAttribute('x')), Number(wall.getAttribute('x')), 'Roof left edge');
       near(Number(roof.getAttribute('width')), Number(wall.getAttribute('width')), 'Roof width');
       near(Number(roof.getAttribute('y')) + Number(roof.getAttribute('height')), Number(wall.getAttribute('y')), 'Roof eaves');
-      const ground = -Number(field('slabThickness').value) + Number(field('slabDepth').value);
+      const ground = -Number(field('slabHeight').value);
       near(Number(roof.getAttribute('height')), (grade + ridge - ground - Number(field('houseWallHeight').value)) / 100,
         'Roof height at 1:100');
     };
-    verify(6500, -Number(field('slabThickness').value) + Number(field('slabDepth').value));
+    verify(6500, -Number(field('slabHeight').value));
     field('show-permit-dialog').click();
     const form = field('permit-form');
     form.elements.ridge.value = '7500';
@@ -3236,7 +3286,7 @@ try {
     await load(true);
     edit('footing-layout','2x2');
     edit('footingDepth',600);
-    const pierBottom = -Number(field('slabThickness').value)-600;
+    const pierBottom = -Number(field('slabHeight').value)-Number(field('slabDepth').value)-600;
     field('show-drawings').click();
     change(field('permit-sheet'),'A-4');
     const section = () => doc.querySelector('[data-sheet="A-4"] svg');

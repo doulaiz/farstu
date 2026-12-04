@@ -139,7 +139,7 @@ try {
   for (const remainder of [0,1,25,26,49]) {
     const slope = .25;
     const model = {
-      width:2800+remainder, length:2200+remainder, wallThickness:170, slabThickness:140,
+      width:2800+remainder, length:2200+remainder, wallThickness:170, slabHeight:139, slabDepth:1, drip:60,
       footingColumns:3, footingRows:2, footingDiameter:251, footingDepth:400,
       frontWallHeight:2350, slope, rear:2350+slope*(2200+remainder),
       windows:{front:{start:950.5,end:1850.5,bottom:900,top:1900},right:{start:550.25,end:1450.25,bottom:900,top:1900}},
@@ -645,13 +645,13 @@ try {
           const slope = Math.tan(pitch*Math.PI/180);
           const depth = (Number(field('rafterDepth').value)+23+3+(field('roof-material').value === 'tiles' ? 50 : 0))*
             Math.hypot(1,slope);
-          const slabThickness = Number(field('slabThickness').value);
+          const slabHeight = Number(field('slabHeight').value);
           const rearHeight = Number(field('frontWallHeight').value)+slope*(1800-recession);
           const eaveHeight = Number(field('frontWallHeight').value)-slope*overhang;
           for (let i=0;i<4;i++) {
             close(covering[i][0],footprint[i][0]);
             close(covering[i][1],footprint[i][1]-
-              ((i<2 ? rearHeight : eaveHeight)+depth+slabThickness-Number(field('slabDepth').value))*scale);
+              ((i<2 ? rearHeight : eaveHeight)+depth+slabHeight)*scale);
           }
         }
         const rgb = element => frame.contentWindow.getComputedStyle(element).fill.match(/\d+/g).map(Number);

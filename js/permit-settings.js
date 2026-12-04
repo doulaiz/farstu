@@ -14,7 +14,7 @@ export const permitFields = [
   { key: 'snow', label: 'Ground snow load (kN/m²; default Göteborg)', initial: 1.5, min: 0, max: 15, step: 0.1, unit: 'kN/m²' }
 ];
 
-export function permitSettings(values = {}, slabThickness = 140, slabDepth = 0) {
+export function permitSettings(values = {}, slabHeight = 139) {
   const defaults = [];
   const settings = {};
   for (const { key, initial, min, max, maxLength, options } of permitFields) {
@@ -27,7 +27,7 @@ export function permitSettings(values = {}, slabThickness = 140, slabDepth = 0) 
     } else if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max) {
       settings[key] = value;
     } else {
-      settings[key] = key === 'existingGrade' || key === 'newGrade' ? -slabThickness+slabDepth : initial;
+      settings[key] = key === 'existingGrade' || key === 'newGrade' ? -slabHeight : initial;
       defaults.push(key);
     }
   }

@@ -344,7 +344,7 @@
   var houseFacadeOffset = ({ houseBaseHeight, houseBaseRecession }) => houseBaseHeight > 0 ? houseBaseRecession : 0;
   var sideFrameStart = (model) => Math.max(0, houseFacadeOffset(model) - houseBoardThickness);
   var sideFrameEnd = (model) => model.length - wallCore(model)[1];
-  var recommendedCladdingOverlap = 20;
+  var recommendedCladdingOverlap = 10;
   function claddingLayout(width, baseWidth, coverWidth) {
     const run = width - baseWidth;
     const preferredOverlap = Math.min(recommendedCladdingOverlap, coverWidth / 3);
@@ -743,8 +743,9 @@
     addFields("slab", [
       ["width", "Slab width", 2800, 1200, "mm", 6e3, 1],
       ["length", "Slab length", 2200, 1200, "mm", 6e3, 1],
-      ["slabThickness", "Slab thickness", 140, 80, "mm", 400, 1],
-      ["slabDepth", "Slab bottom depth below ground", 1, 1, "mm", 399, 1]
+      ["slabHeight", "Slab height", 139, 0, "mm", 399, 1],
+      ["slabDepth", "Slab depth", 1, 1, "mm", 399, 1],
+      ["drip", "Drip", 60, 0, "mm", 399, 1]
     ]);
     addFields("footings", [
       stockSize("footingDiameter", "Pier diameter", 251, [150, 190, 251, 302, 403]),
@@ -961,8 +962,7 @@
       doorHeight,
       rafterWidth,
       rafterDepth,
-      slabThickness,
-      slabDepth = 0,
+      drip,
       houseBaseBoardWidth,
       houseCoverBoardWidth
     } = model;
@@ -988,7 +988,6 @@
         const cut = kind === "stud" ? Math.max(height(a), height(b)) : high(a) === top(a) && high(b) === top(b) && kind === "wall-plate" ? Math.hypot(b - a, top(b) - top(a)) : b - a;
         add(roles[kind], "frame", studWidth, studDepth, cut);
       }
-      const drip = Math.max(0, 200 - slabThickness + slabDepth);
       const cladding = claddingLayout(face, houseBaseBoardWidth, houseCoverBoardWidth);
       if (!cladding) throw new Error(`Cladding boards do not fit the ${key} wall.`);
       for (const [layer, role, stockWidth, depth] of [
@@ -996,14 +995,14 @@
         ["cover", "Cover cladding boards", houseCoverBoardWidth, 22],
         ["counter", "Vertical counter-battens", 48, 25]
       ]) {
-        const base = layer === "counter" ? 0 : drip;
         const spans = layer === "counter" ? counterBattenSpans(face) : cladding[layer];
+        const base = layer === "counter" ? 0 : -drip;
         for (const [a, b] of spans) {
           const head = top(Math.max(0, a));
           const put = (cut) => add(role, layer === "counter" ? "batten" : "panel", stockWidth, depth, cut);
           if (a >= op.start && b <= op.end) {
-            put(Math.min(head, op.bottom) - base);
-            put(head - Math.max(base, op.top));
+            if (key !== "door") put(Math.min(head, op.bottom) - base);
+            put(head - op.top);
           } else put(head - base);
         }
       }
@@ -1736,7 +1735,7 @@ ${navigationTargets.join("\n")}
     { key: "frost", label: "Frost depth (mm below new grade)", initial: 1100, min: 0, max: 4e3 },
     { key: "snow", label: "Ground snow load (kN/m\xB2; default G\xF6teborg)", initial: 1.5, min: 0, max: 15, step: 0.1, unit: "kN/m\xB2" }
   ];
-  function permitSettings(values = {}, slabThickness = 140, slabDepth = 0) {
+  function permitSettings(values = {}, slabHeight = 139) {
     const defaults = [];
     const settings = {};
     for (const { key, initial, min, max, maxLength, options } of permitFields) {
@@ -1749,7 +1748,7 @@ ${navigationTargets.join("\n")}
       } else if (typeof value === "number" && Number.isFinite(value) && value >= min && value <= max) {
         settings[key] = value;
       } else {
-        settings[key] = key === "existingGrade" || key === "newGrade" ? -slabThickness + slabDepth : initial;
+        settings[key] = key === "existingGrade" || key === "newGrade" ? -slabHeight : initial;
         defaults.push(key);
       }
     }
@@ -1793,7 +1792,8 @@ ${navigationTargets.join("\n")}
     const face = houseFacadeOffset(m), flashing = standingFlashing(m);
     const door = { start: face + m.offset, end: face + m.offset + m.doorWidth, bottom: 0, top: m.doorHeight };
     const entry = m.houseEntryOffset - m.slabOriginOffset;
-    const groundLevel = -m.slabThickness + (m.slabDepth ?? 0);
+    const groundLevel = -m.slabHeight;
+    const slabThickness = m.slabHeight + m.slabDepth;
     return {
       ...m,
       face,
@@ -1801,14 +1801,15 @@ ${navigationTargets.join("\n")}
       door,
       entry,
       groundLevel,
+      slabThickness,
       roofTop: flashing.bottom - 2,
       roofFront: flashing.bottom - 2 - m.slope * (m.length + m.frontOverhang - face),
       area: m.width * m.length / 1e6,
       pier: pierLayout(m),
-      pierBottom: -m.slabThickness - m.footingDepth,
+      pierBottom: -slabThickness - m.footingDepth,
       frostLevel: site.newGrade - site.frost,
       ridge: site.existingGrade + site.ridge,
-      tread: { x: -300, start: Math.max(0, door.start - 100), end: Math.min(m.length, door.end + 100), z: groundLevel / 2 }
+      tread: m.slabHeight > 0 ? { x: -300, start: Math.max(0, door.start - 100), end: Math.min(m.length, door.end + 100), z: groundLevel / 2 } : null
     };
   }
   function sitePlan(m, site, date) {
@@ -1934,7 +1935,7 @@ ${navigationTargets.join("\n")}
       }
       const rtl = m.doorHanding === "rtl";
       const hinge = -(rtl ? door.end : door.start), direction = rtl ? 1 : -1;
-      v.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
+      if (tread) v.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
       v.line(structure, 0, hinge, -m.doorWidth, hinge);
       v.poly(structure, Array.from({ length: 25 }, (_, i) => {
         const angle = i * Math.PI / 48;
@@ -1960,20 +1961,23 @@ ${navigationTargets.join("\n")}
       }
       for (let i = 1; i < columns.length; i++) f.horizontal(columns[i - 1], columns[i], -l, 9);
       for (let i = 1; i < rows.length; i++) f.vertical(-rows[i - 1], -rows[i], w, 10);
-      f.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
-      f.label(labels, tread.x - 150, -(tread.start + tread.end) / 2, "Trappsteg", { anchor: "end", size: 2.6 });
+      if (tread) {
+        f.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
+        f.label(labels, tread.x - 150, -(tread.start + tread.end) / 2, "Trappsteg", { anchor: "end", size: 2.6 });
+      }
     });
     s.note(14, 160, ["Gr\xE5 v\xE4gg: befintlig byggnad (utsnitt).", "Streckad kontur: takutspr\xE5ng. A\u2013A: sektion.", "Fyllda markeringar: modellens v\xE4ggreglar."]);
-    const outsideRise = tread.z - site.newGrade;
-    s.note(181, 207, [
-      `Platta ${mm(m.slabThickness)} mm \xB7 ${columns.length ? `${columns.length} \xD7 ${rows.length} plintar \xD8${mm(m.footingDiameter)}` : "inga plintar i modellen"} \xB7 modellens entr\xE9steg, stegdjup 300 mm.`,
-      `Stegh\xF6jd: ${mm(outsideRise)} mm (mark till steg) / ${mm(-tread.z)} mm (steg till FG).`
-    ], 2.6);
+    const foundationNotes = [
+      `Platta ${mm(m.slabThickness)} mm \xB7 ${columns.length ? `${columns.length} \xD7 ${rows.length} plintar \xD8${mm(m.footingDiameter)}` : "inga plintar i modellen"}${tread ? " \xB7 modellens entr\xE9steg, stegdjup 300 mm" : ""}.`
+    ];
+    const outsideRise = tread ? tread.z - site.newGrade : null;
+    if (tread) foundationNotes.push(`Stegh\xF6jd: ${mm(outsideRise)} mm (mark till steg) / ${mm(-tread.z)} mm (steg till FG).`);
+    s.note(181, 207, foundationNotes, 2.6);
     s.cloud(14, 185, 143, "OBS: VERIFIERA SP\xC4NNVIDDER, B\xC4RLINA OCH INF\xC4STNING");
     s.pending([
       columns.length ? "Modellen har betongplatta p\xE5 plintar; golvbj\xE4lkar (riktning/c/c) \xE4r inte modellerade eller f\xF6reskrivna." : "Inga plintar i modellen; grundl\xE4ggning projekteras. Golvbj\xE4lkar \xE4r inte modellerade eller f\xF6reskrivna.",
       columns.length ? "Takets bakre upplag (b\xE4rlina eller balk), plattans armering, sp\xE4nnvidder och plintreaktioner dimensioneras separat." : "Takets bakre upplag, plattans armering, sp\xE4nnvidder och grundl\xE4ggning dimensioneras separat.",
-      `${outsideRise <= 0 ? "Ny mark ligger i eller \xF6ver modellsteget. " : ""}Kontrollera trappans geometri, tillg\xE4nglighet, niv\xE5skillnader och fasts\xE4ttning p\xE5 plats.`
+      outsideRise === null ? "Kontrollera entr\xE9ns tillg\xE4nglighet och niv\xE5skillnader p\xE5 plats." : `${outsideRise <= 0 ? "Ny mark ligger i eller \xF6ver modellsteget. " : ""}Kontrollera trappans geometri, tillg\xE4nglighet, niv\xE5skillnader och fasts\xE4ttning p\xE5 plats.`
     ]);
     return s.svg();
   }
@@ -2022,7 +2026,7 @@ ${navigationTargets.join("\n")}
       }
       piersInElevation(front, m, m.pier.columns, m.frostLevel);
       front.rect(structure, 0, -m.slabThickness, w, m.slabThickness, gray);
-      front.rect(structure, 0, 0, w, m.frontWallHeight, 'fill="#f8f6ec"');
+      front.rect(structure, 0, -m.drip, w, m.frontWallHeight + m.drip, 'fill="#f8f6ec"');
       front.rect(structure, -m.doorSideOverhang, m.eave, m.roofWidth, m.roofTop - m.eave, roof);
       frontWindow(front, windows.front);
       groundLines(front, site, min - 700, max + 700);
@@ -2046,7 +2050,10 @@ ${navigationTargets.join("\n")}
         piersInElevation(v, m, m.pier.rows.map((y) => sign * y), m.frostLevel);
         const [slabStart, slabWidth] = span(0, l);
         v.rect(structure, slabStart, -m.slabThickness, slabWidth, m.slabThickness, gray);
-        v.poly(structure, [[sign * face, 0], [sign * l, 0], [sign * l, m.frontWallHeight], [sign * face, m.rear]], 'fill="#f8f6ec"', true);
+        const bottom = [[face, -m.drip]];
+        if (!east && m.drip > 0) bottom.push([door.start, -m.drip], [door.start, 0], [door.end, 0], [door.end, -m.drip]);
+        bottom.push([l, -m.drip], [l, m.frontWallHeight], [face, m.rear]);
+        v.poly(structure, bottom.map(([y, z]) => [sign * y, z]), 'fill="#f8f6ec"', true);
         sideRoof(v, sign);
         if (east) v.label(labels, -face + 340, m.flashing.top, "D3", { weight: 700 });
         const op = east ? windows.right : door;
@@ -2055,7 +2062,7 @@ ${navigationTargets.join("\n")}
         else {
           v.rect(structure, start, 0, width, op.top, 'fill="#e1e4dc"');
           if (m.doorWindow !== "none") v.rect(structure, start + width * 0.23, op.top * 0.49, width * 0.54, op.top * 0.39, glass);
-          v.rect(structure, treadSide(m.tread, sign), m.groundLevel, m.tread.end - m.tread.start, m.tread.z - m.groundLevel, gray);
+          if (m.tread) v.rect(structure, treadSide(m.tread, sign), m.groundLevel, m.tread.end - m.tread.start, m.tread.z - m.groundLevel, gray);
         }
         groundLines(v, site, a, b);
         v.vertical(0, m.roofFront, sign * e, east ? -5 : 6, `Takfot ${level(m.roofFront)}`);
@@ -2206,7 +2213,7 @@ ${navigationTargets.join("\n")}
   }
   var sheets = [sitePlan, floorPlan, elevations, section];
   function compileDrawings(model, values = {}, date = (/* @__PURE__ */ new Date()).toLocaleDateString("sv-SE")) {
-    const site = permitSettings(values, model.slabThickness, model.slabDepth);
+    const site = permitSettings(values, model.slabHeight);
     const drawing = drawingModel(model, site);
     return sheets.map((generate, i) => ({ id: `A-${i + 1}`, svg: generate(drawing, site, date) }));
   }
@@ -2478,7 +2485,7 @@ ${navigationTargets.join("\n")}
       });
     }
     $("show-permit-dialog").addEventListener("click", () => {
-      const site = permitSettings(values, model?.slabThickness, model?.slabDepth);
+      const site = permitSettings(values, model?.slabHeight);
       for (const { spec, input } of fields) {
         const assumed = site.defaults.includes(spec.key);
         input.value = assumed ? "" : site[spec.key];
@@ -3326,6 +3333,7 @@ ${navigationTargets.join("\n")}
     let addedHouseWindows = false;
     let migratedWindowClearances = false;
     let addedSlabDepth = false;
+    let reducedDefaultDrip = false;
     let roundedMillimetres = false;
     function restoreSettings(saved2) {
       if (!saved2 || saved2.version !== 1 || !saved2.fields || !saved2.layers) return false;
@@ -3396,9 +3404,21 @@ ${navigationTargets.join("\n")}
         savedFields.houseEntryOffset = String(Math.round(Math.max(left, Math.min(right, centre2))));
       }
       if (savedFields.propertyLineDistance === void 0) savedFields.propertyLineDistance = savedFields.hedgeDistance;
-      if (savedFields.slabDepth === void 0) {
-        savedFields.slabDepth = fields.slabDepth.dataset.initial;
-        addedSlabDepth = true;
+      if (savedFields.slabHeight === void 0) {
+        const { slabThickness, slabDepth = fields.slabDepth.dataset.initial } = savedFields;
+        if ([slabThickness, slabDepth].some((value) => typeof value !== "string" || value.trim() === "" || !Number.isFinite(Number(value)))) return false;
+        const thickness = Number(slabThickness), depth = Number(slabDepth);
+        if (thickness < 80 || thickness > 400 || depth < 1 || Math.round(depth) >= Math.round(thickness)) return false;
+        savedFields.slabHeight = String(Math.round(thickness) - Math.round(depth));
+        addedSlabDepth = savedFields.slabDepth === void 0;
+        savedFields.slabDepth = String(Math.round(depth));
+        if (thickness !== Math.round(thickness) || depth !== Math.round(depth)) roundedMillimetres = true;
+      }
+      if (savedFields.drip === void 0) {
+        const defaultDrip = Number(fields.drip.dataset.initial);
+        const drip = Math.min(defaultDrip, Math.round(Number(savedFields.slabHeight)));
+        savedFields.drip = String(drip);
+        reducedDefaultDrip = drip < defaultDrip;
       }
       for (const side of windowSides) {
         if (savedFields[side + "Left"] !== void 0) continue;
@@ -3595,7 +3615,11 @@ ${navigationTargets.join("\n")}
       numericFeedback.refresh(form);
       return true;
     }
+    function syncSlabHeightMin() {
+      fields.slabHeight.min = fields.drip.validity.valid ? fields.drip.value : "0";
+    }
     function update(adjustRightOverhang = false) {
+      syncSlabHeightMin();
       tileLayoutGuidance.textContent = "";
       roofLayoutGuidance.textContent = "";
       tileLayoutGuidance.hidden = roofMaterial.value !== "tiles";
@@ -3622,7 +3646,7 @@ ${navigationTargets.join("\n")}
         if (!input.validity.valid || !Number.isFinite(v[key]) || input.tagName === "SELECT" && ![...input.options].some((option) => option.value === input.value)) {
           const label = input.getAttribute("aria-label");
           const bound = numericLimitMessage(input, key === "pitch" ? "\xB0" : "mm");
-          flag(input.tagName === "SELECT" ? `Choose a listed standard size for ${label}.` : bound ? `${label}: ${bound}` : input.validity.stepMismatch ? `${label} must be in increments of ${input.step} mm.` : `${label} must be between ${input.min} and ${input.max}.`, key);
+          flag(key === "slabHeight" && input.validity.rangeUnderflow ? `Slab height must be at least the drip (${mm3(Number(input.min))}).` : input.tagName === "SELECT" ? `Choose a listed standard size for ${label}.` : bound ? `${label}: ${bound}` : input.validity.stepMismatch ? `${label} must be in increments of ${input.step} mm.` : `${label} must be between ${input.min} and ${input.max}.`, key);
           v[key] = NaN;
         }
       }
@@ -3649,13 +3673,6 @@ ${navigationTargets.join("\n")}
       if (sideSpan <= 0 || frontSpan <= 0) flag("The wall thickness leaves no clear interior span.", "studDepth", "width", "length");
       if (v.houseBaseHeight + 1 > v.houseWallHeight) {
         flag("The concrete base must end below the top of the existing house wall.", "houseBaseHeight", "houseWallHeight");
-      }
-      if (v.slabDepth >= v.slabThickness) {
-        flag(
-          "Slab bottom depth must be less than the slab thickness so that the slab remains above ground.",
-          "slabDepth",
-          "slabThickness"
-        );
       }
       const noPiers = footingColumns === 0 && footingRows === 0;
       if (!noPiers && (![2, 3].includes(footingColumns) || ![2, 3].includes(footingRows))) {
@@ -3756,7 +3773,7 @@ ${navigationTargets.join("\n")}
       const houseOpenings = Object.keys(houseWindows).filter((key) => houseWindowPresence[key].checked).map((key) => {
         const left = key === "houseLeft" ? origin : windowReference + (key === "houseRight" ? v.houseWindowGap : v[key + "Offset"]);
         const right = left + v[key + "Width"];
-        const sill = v[key + "Sill"] - v.slabThickness + v.slabDepth;
+        const sill = v[key + "Sill"] - v.slabHeight;
         const head = sill + v[key + "Height"];
         if (left < houseA || right > houseB) {
           flag(
@@ -3767,7 +3784,7 @@ ${navigationTargets.join("\n")}
             key === "houseRight" ? "houseWindowGap" : key + "Offset"
           );
         }
-        if (head > v.houseWallHeight - v.slabThickness + v.slabDepth) {
+        if (head > v.houseWallHeight - v.slabHeight) {
           flag(`${houseWindows[key].label} extends above the house wall.`, "houseWallHeight", key + "Height", key + "Sill");
         }
         return { key, left, right, sill, head };
@@ -3831,11 +3848,11 @@ ${navigationTargets.join("\n")}
       };
       $("pier-legend").hidden = noPiers;
       const flashing = standingFlashing(latest);
-      const top = v.houseWallHeight - v.slabThickness + v.slabDepth;
+      const top = v.houseWallHeight - v.slabHeight;
       const ledger = roofLedgerSection(latest);
       const ledgerLeft = -v.doorSideOverhang, ledgerRight = ledgerLeft + v.roofWidth;
       const backingIssues = [];
-      if (ledgerLeft < houseA || ledgerRight > houseB || rear + ledger.top > top || planRecession > 0 && rear + ledger.bottom < v.houseBaseHeight - v.slabThickness + v.slabDepth) {
+      if (ledgerLeft < houseA || ledgerRight > houseB || rear + ledger.top > top || planRecession > 0 && rear + ledger.bottom < v.houseBaseHeight - v.slabHeight) {
         backingIssues.push("part of the ledger lies outside the modeled fa\xE7ade backing");
       }
       const intersectsLedger = (left, right, sill, head) => left < ledgerRight && right > ledgerLeft && sill < rear + ledger.top && head > rear + ledger.bottom;
@@ -3900,7 +3917,7 @@ ${navigationTargets.join("\n")}
       $("rear").textContent = mm3(rear);
       $("rise").textContent = mm3(slope * (v.length - planRecession));
       const footingSummary = noPiers ? "No piers; foundation design must be verified." : `${footingColumns * footingRows} piers (${footingColumns} \xD7 ${footingRows}): ${mm3(v.footingDiameter)} diameter by ${mm3(v.footingDepth)} deep below the slab.`;
-      $("assembly").textContent = `Slab: ${mm3(v.slabThickness)} thick, bottom ${mm3(v.slabDepth)} below ground. Walls: ${mm3(v.wallThickness)} thick. ${footingSummary}`;
+      $("assembly").textContent = `Slab: ${mm3(v.slabHeight)} above ground, ${mm3(v.slabDepth)} below (${mm3(v.slabHeight + v.slabDepth)} total). Walls: ${mm3(v.wallThickness)} thick. ${footingSummary}`;
       render();
       return true;
     }
@@ -3916,8 +3933,9 @@ ${navigationTargets.join("\n")}
         roofWidth,
         doorSideOverhang,
         rightOverhang,
-        slabThickness,
+        slabHeight,
         slabDepth,
+        drip,
         wallThickness: T,
         footingColumns,
         footingRows,
@@ -3998,7 +4016,7 @@ ${navigationTargets.join("\n")}
       const dimension2 = (a, b, gap, text) => dims.push({ a, b, gap, text });
       const ground = (x, y) => [x, y, 0];
       const roofLeft = -doorSideOverhang, roofRight = roofLeft + roofWidth;
-      const groundLevel = -slabThickness + slabDepth;
+      const groundLevel = -slabHeight;
       const houseWallHeight = houseHeightAboveGround + groundLevel;
       const housePlanRecession = houseFacadeOffset(latest);
       const houseAt = (x, z) => [x, housePlanRecession, z];
@@ -4022,7 +4040,7 @@ ${navigationTargets.join("\n")}
       const slab = [ground(0, 0), ground(W, 0), ground(W, L), ground(0, L)];
       const frontAt = (x, z) => [x, L, z];
       const sideAt = (x) => (y, z) => [x, y, z];
-      const slabBase = -slabThickness;
+      const slabBase = groundLevel - slabDepth;
       const roofFootprint = roof.map(([x, y]) => [x, y, groundLevel]);
       const houseBaseTop = groundLevel + houseBaseHeight;
       const baseBoardFace = housePlanRecession - houseBoardThickness;
@@ -4242,7 +4260,7 @@ ${navigationTargets.join("\n")}
           }
         }
       }
-      function wallStrip(at, start, end, top, base, openings, wall) {
+      function wallStrip(at, start, end, top, base, openings, wall, returnAt) {
         return function strip(a, b, low, high, fill, kind, opacity = 1, layer2) {
           a = Math.max(start, a);
           b = Math.min(end, b);
@@ -4274,6 +4292,9 @@ ${navigationTargets.join("\n")}
                   ...wall && { "data-wall": wall }
                 }
               );
+              if (returnAt && ceiling === 0 && kind === `cladding-${layer2}`) {
+                face([at(x, 0), at(y, 0), returnAt(y, 0), returnAt(x, 0)], fill, { class: "cladding-facet", "data-layer": layer2 });
+              }
             };
             const x = cuts[i - 1], y = cuts[i];
             if (y <= x) continue;
@@ -4315,7 +4336,9 @@ ${navigationTargets.join("\n")}
         }
       }
       function foundation(at, end, slabColor) {
-        face([at(0, groundLevel), at(end, groundLevel), at(end, 0), at(0, 0)], slabColor, { class: "face slab-edge" });
+        if (slabHeight > 0) {
+          face([at(0, groundLevel), at(end, groundLevel), at(end, 0), at(0, 0)], slabColor, { class: "face slab-edge" });
+        }
         face(
           [at(0, slabBase), at(end, slabBase), at(end, groundLevel), at(0, groundLevel)],
           "#895650",
@@ -4323,7 +4346,7 @@ ${navigationTargets.join("\n")}
         );
       }
       function drawEntryStep() {
-        if (!iso && view === "right") return;
+        if (slabHeight === 0 || !iso && view === "right") return;
         const a = Math.max(0, door.start - 100), b = Math.min(L, door.end + 100);
         const tread = groundLevel / 2, outer2 = -300;
         const top = [[outer2, a, tread], [outer2, b, tread], [0, b, tread], [0, a, tread]];
@@ -4850,12 +4873,16 @@ ${navigationTargets.join("\n")}
           }
           const cladding2 = key === "cover" || key === "base";
           const end = isSide && !cladding2 ? length - depth : length;
-          const strip = wallStrip(at2, 0, end, top, 0, [op], name);
-          const low = cladding2 ? Math.max(0, groundLevel + 200) : 0;
+          const low = cladding2 ? -drip : 0;
+          const opening = cladding2 && name === "door" ? { ...op, bottom: low } : op;
+          const strip = wallStrip(at2, 0, end, top, 0, [opening], name);
+          const dripStrip = cladding2 && drip > 0 ? wallStrip((u, z) => section2(u, depth - bands.base[1], z), 0, end, top, low, [opening], name, iso ? at2 : void 0) : null;
           const high = top(0);
-          const paint = (a, b, l, h, fill = wallColour[key], part = "wall-layer", alpha = 1) => strip(a, b, l, h, fill, part, alpha, key);
+          const paint = (a, b, l, h, fill = wallColour[key], part = "wall-layer", alpha = 1) => {
+            if (l < 0) dripStrip?.(a, b, l, Math.min(0, h), fill, part, alpha, key);
+            strip(a, b, l, h, fill, part, alpha, key);
+          };
           if (cladding2 || key === "counter") {
-            if (key === "base") paint(0, end, 0, low, "#abb0a0", "cladding-plinth");
             for (const [a, b] of cladding2 ? boards[key] : counterBattenSpans(end)) {
               paint(a, b, low, high, wallColour[key], `cladding-${key}`);
               if (!cladding2) continue;
@@ -5302,8 +5329,9 @@ ${navigationTargets.join("\n")}
             return [
               m("width", "Slab width", [0, L, 0], [W, L, 0], iso || front || plan, W, [0, 16]),
               m("length", "Slab length", [0, 0, 0], [0, L, 0], !front, L, plan ? [-15, 0] : [0, 28]),
-              m("slabThickness", "Slab thickness", [0, L, slabBase], [0, L, 0], !plan, slabThickness, [-16, 0]),
-              m("slabDepth", "Slab bottom depth", [0, L, slabBase], [0, L, groundLevel], !plan, slabDepth, [16, 0])
+              m("slabHeight", "Slab height", [0, L, groundLevel], [0, L, 0], !plan, slabHeight, [-16, 0]),
+              m("slabDepth", "Slab depth", [0, L, groundLevel], [0, L, slabBase], !plan, slabDepth, [16, 0]),
+              m("drip", "Drip", [W, L, 0], [W, L, -drip], !plan, drip, [16, 0])
             ];
           case "footings":
             return !pierColumns.length ? [] : [
@@ -5855,6 +5883,7 @@ ${navigationTargets.join("\n")}
       if (target === doorHanding && doorOpen) setDoor(false, false);
       if (target === fields.studWidth || target === fields.rafterWidth) syncTimberSizes();
       if (target === fields.width) fitRightOverhang();
+      if (target === fields.drip) syncSlabHeightMin();
       if (parameterTimer === void 0) parameterTimer = setTimeout(flushParameterUpdate, 500);
       if (fields[target.id] === target) showMeasurements(target.id, false);
     }
@@ -6173,7 +6202,7 @@ ${navigationTargets.join("\n")}
         storageStatus.textContent = "Saved settings are incompatible; defaults were loaded.";
         update();
       }
-    } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || cappedRafterSpacing || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth)) {
+    } else if (valid && restored && (adjustedStockSizes.length || adjustedRoofSettings || cappedRafterSpacing || adjustedTrims || migratedHouseReference || roundedMillimetres || addedHouseWindows || migratedWindowClearances || addedSlabDepth || reducedDefaultDrip)) {
       const notices = [];
       if (adjustedStockSizes.length) notices.push(`Saved dimensions adjusted to listed stock sizes: ${adjustedStockSizes.map((key) => `${key} = ${fields[key].value} mm`).join(", ")}. Review these changes before ordering.`);
       if (adjustedRoofSettings) notices.push("Saved roof settings were migrated to separate side overhangs or adjusted to the selected roof covering.");
@@ -6182,7 +6211,8 @@ ${navigationTargets.join("\n")}
       if (migratedHouseReference) notices.push("Saved house and slab positions were converted to the left-window origin.");
       if (addedHouseWindows) notices.push("Four additional house and basement windows were added with assumed measurements. Review their sizes and positions.");
       if (migratedWindowClearances) notices.push("Porch windows now use left and bottom clearances; former centred positions were rounded to whole millimetres.");
-      if (addedSlabDepth) notices.push("Slab bottom depth was set to 1 mm below ground; review the ground level.");
+      if (addedSlabDepth) notices.push("Slab depth was set to 1 mm below ground; review the ground level.");
+      if (reducedDefaultDrip) notices.push(`Drip was set to ${mm3(Number(fields.drip.value))} to preserve your saved slab height.`);
       if (roundedMillimetres) notices.push("Saved dimensions were rounded to whole millimetres. Review the updated layout.");
       storageStatus.textContent = [...notices, storageStatus.textContent].filter(Boolean).join(" ");
     }

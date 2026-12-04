@@ -24,15 +24,18 @@ function drawingModel(m, site) {
   const face = roofRearOffset(m), flashing = standingFlashing(m);
   const door = { start: face + m.offset, end: face + m.offset + m.doorWidth, bottom: 0, top: m.doorHeight };
   const entry = m.houseEntryOffset - m.slabOriginOffset;
-  const groundLevel = -m.slabThickness + (m.slabDepth ?? 0);
+  const groundLevel = -m.slabHeight;
+  const slabThickness = m.slabHeight + m.slabDepth;
   return {
-    ...m, face, flashing, door, entry, groundLevel, roofTop: flashing.bottom - 2,
+    ...m, face, flashing, door, entry, groundLevel, slabThickness, roofTop: flashing.bottom - 2,
     roofFront: flashing.bottom - 2 - m.slope * (m.length + m.frontOverhang - face),
     area: m.width * m.length / 1e6,
-    pier: pierLayout(m), pierBottom: -m.slabThickness - m.footingDepth,
+    pier: pierLayout(m), pierBottom: -slabThickness - m.footingDepth,
     frostLevel: site.newGrade - site.frost,
     ridge: site.existingGrade + site.ridge,
-    tread: { x: -300, start: Math.max(0, door.start - 100), end: Math.min(m.length, door.end + 100), z: groundLevel / 2 }
+    tread: m.slabHeight > 0
+      ? { x: -300, start: Math.max(0, door.start - 100), end: Math.min(m.length, door.end + 100), z: groundLevel / 2 }
+      : null
   };
 }
 
@@ -146,7 +149,7 @@ export function floorPlan(m, site, date) {
     }
     const rtl = m.doorHanding === 'rtl';
     const hinge = -(rtl ? door.end : door.start), direction = rtl ? 1 : -1;
-    v.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
+    if (tread) v.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
     v.line(structure, 0, hinge, -m.doorWidth, hinge);
     v.poly(structure, Array.from({ length: 25 }, (_, i) => {
       const angle = i * Math.PI / 48;
@@ -173,22 +176,26 @@ export function floorPlan(m, site, date) {
     }
     for (let i = 1; i < columns.length; i++) f.horizontal(columns[i - 1], columns[i], -l, 9);
     for (let i = 1; i < rows.length; i++) f.vertical(-rows[i - 1], -rows[i], w, 10);
-    f.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
-    f.label(labels, tread.x - 150, -(tread.start + tread.end) / 2, 'Trappsteg', { anchor: 'end', size: 2.6 });
+    if (tread) {
+      f.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
+      f.label(labels, tread.x - 150, -(tread.start + tread.end) / 2, 'Trappsteg', { anchor: 'end', size: 2.6 });
+    }
   });
   s.note(14, 160, ['Grå vägg: befintlig byggnad (utsnitt).', 'Streckad kontur: takutsprång. A–A: sektion.', 'Fyllda markeringar: modellens väggreglar.']);
-  const outsideRise = tread.z - site.newGrade;
-  s.note(181, 207, [
-    `Platta ${mm(m.slabThickness)} mm · ${columns.length ? `${columns.length} × ${rows.length} plintar Ø${mm(m.footingDiameter)}` : 'inga plintar i modellen'} · modellens entrésteg, stegdjup 300 mm.`,
-    `Steghöjd: ${mm(outsideRise)} mm (mark till steg) / ${mm(-tread.z)} mm (steg till FG).`
-  ], 2.6);
+  const foundationNotes = [
+    `Platta ${mm(m.slabThickness)} mm · ${columns.length ? `${columns.length} × ${rows.length} plintar Ø${mm(m.footingDiameter)}` : 'inga plintar i modellen'}${tread ? ' · modellens entrésteg, stegdjup 300 mm' : ''}.`
+  ];
+  const outsideRise = tread ? tread.z - site.newGrade : null;
+  if (tread) foundationNotes.push(`Steghöjd: ${mm(outsideRise)} mm (mark till steg) / ${mm(-tread.z)} mm (steg till FG).`);
+  s.note(181, 207, foundationNotes, 2.6);
   s.cloud(14, 185, 143, 'OBS: VERIFIERA SPÄNNVIDDER, BÄRLINA OCH INFÄSTNING');
   s.pending([
     columns.length ? 'Modellen har betongplatta på plintar; golvbjälkar (riktning/c/c) är inte modellerade eller föreskrivna.'
       : 'Inga plintar i modellen; grundläggning projekteras. Golvbjälkar är inte modellerade eller föreskrivna.',
     columns.length ? 'Takets bakre upplag (bärlina eller balk), plattans armering, spännvidder och plintreaktioner dimensioneras separat.'
       : 'Takets bakre upplag, plattans armering, spännvidder och grundläggning dimensioneras separat.',
-    `${outsideRise <= 0 ? 'Ny mark ligger i eller över modellsteget. ' : ''}Kontrollera trappans geometri, tillgänglighet, nivåskillnader och fastsättning på plats.`
+    outsideRise === null ? 'Kontrollera entréns tillgänglighet och nivåskillnader på plats.'
+      : `${outsideRise <= 0 ? 'Ny mark ligger i eller över modellsteget. ' : ''}Kontrollera trappans geometri, tillgänglighet, nivåskillnader och fastsättning på plats.`
   ]);
   return s.svg();
 }
@@ -241,7 +248,7 @@ export function elevations(m, site, date) {
     }
     piersInElevation(front, m, m.pier.columns, m.frostLevel);
     front.rect(structure, 0, -m.slabThickness, w, m.slabThickness, gray);
-    front.rect(structure, 0, 0, w, m.frontWallHeight, 'fill="#f8f6ec"');
+    front.rect(structure, 0, -m.drip, w, m.frontWallHeight + m.drip, 'fill="#f8f6ec"');
     front.rect(structure, -m.doorSideOverhang, m.eave, m.roofWidth, m.roofTop - m.eave, roof);
     frontWindow(front, windows.front);
     groundLines(front, site, min - 700, max + 700);
@@ -266,7 +273,10 @@ export function elevations(m, site, date) {
       piersInElevation(v, m, m.pier.rows.map(y => sign * y), m.frostLevel);
       const [slabStart, slabWidth] = span(0, l);
       v.rect(structure, slabStart, -m.slabThickness, slabWidth, m.slabThickness, gray);
-      v.poly(structure, [[sign * face, 0], [sign * l, 0], [sign * l, m.frontWallHeight], [sign * face, m.rear]], 'fill="#f8f6ec"', true);
+      const bottom = [[face,-m.drip]];
+      if (!east && m.drip > 0) bottom.push([door.start,-m.drip], [door.start,0], [door.end,0], [door.end,-m.drip]);
+      bottom.push([l,-m.drip], [l,m.frontWallHeight], [face,m.rear]);
+      v.poly(structure, bottom.map(([y,z]) => [sign*y,z]), 'fill="#f8f6ec"', true);
       sideRoof(v, sign);
       if (east) v.label(labels, -face + 340, m.flashing.top, 'D3', { weight: 700 });
       const op = east ? windows.right : door;
@@ -275,7 +285,7 @@ export function elevations(m, site, date) {
       else {
         v.rect(structure, start, 0, width, op.top, 'fill="#e1e4dc"');
         if (m.doorWindow !== 'none') v.rect(structure, start + width * .23, op.top * .49, width * .54, op.top * .39, glass);
-        v.rect(structure, treadSide(m.tread, sign), m.groundLevel, m.tread.end - m.tread.start, m.tread.z - m.groundLevel, gray);
+        if (m.tread) v.rect(structure, treadSide(m.tread, sign), m.groundLevel, m.tread.end - m.tread.start, m.tread.z - m.groundLevel, gray);
       }
       groundLines(v, site, a, b);
       v.vertical(0, m.roofFront, sign * e, east ? -5 : 6, `Takfot ${level(m.roofFront)}`);
@@ -424,7 +434,7 @@ export function section(m, site, date) {
 const sheets = [sitePlan, floorPlan, elevations, section];
 
 export function compileDrawings(model, values = {}, date = new Date().toLocaleDateString('sv-SE')) {
-  const site = permitSettings(values, model.slabThickness, model.slabDepth);
+  const site = permitSettings(values, model.slabHeight);
   const drawing = drawingModel(model, site);
   return sheets.map((generate, i) => ({ id: `A-${i + 1}`, svg: generate(drawing, site, date) }));
 }

@@ -26,7 +26,7 @@ export function lumberLocations(cuts) {
 function takeoff(model) {
   const {width, length, studWidth, studDepth, studSpacing, frontWallHeight, rear, slope,
     windows, offset, doorWidth, doorHeight, rafterWidth, rafterDepth,
-    slabThickness, slabDepth = 0, houseBaseBoardWidth, houseCoverBoardWidth} = model;
+    drip, houseBaseBoardWidth, houseCoverBoardWidth} = model;
   const factor = Math.hypot(1,slope);
   const cuts = [];
   function add(role, family, width, depth, length) {
@@ -51,7 +51,6 @@ function takeoff(model) {
       add(roles[kind],'frame',studWidth,studDepth,cut);
     }
 
-    const drip = Math.max(0,200-slabThickness+slabDepth);
     const cladding = claddingLayout(face,houseBaseBoardWidth,houseCoverBoardWidth);
     if (!cladding) throw new Error(`Cladding boards do not fit the ${key} wall.`);
     for (const [layer,role,stockWidth,depth] of [
@@ -59,14 +58,14 @@ function takeoff(model) {
       ['cover','Cover cladding boards',houseCoverBoardWidth,22],
       ['counter','Vertical counter-battens',48,25]
     ]) {
-      const base = layer === 'counter' ? 0 : drip;
       const spans = layer === 'counter' ? counterBattenSpans(face) : cladding[layer];
+      const base = layer === 'counter' ? 0 : -drip;
       for (const [a,b] of spans) {
         const head = top(Math.max(0,a));
         const put = cut => add(role,layer === 'counter' ? 'batten' : 'panel',stockWidth,depth,cut);
         if (a >= op.start && b <= op.end) {
-          put(Math.min(head,op.bottom)-base);
-          put(head-Math.max(base,op.top));
+          if (key !== 'door') put(Math.min(head,op.bottom)-base);
+          put(head-op.top);
         } else put(head-base);
       }
     }

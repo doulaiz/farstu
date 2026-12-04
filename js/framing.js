@@ -120,7 +120,7 @@ export const houseFacadeOffset = ({houseBaseHeight,houseBaseRecession}) => house
 export const sideFrameStart = model => Math.max(0,houseFacadeOffset(model)-houseBoardThickness);
 export const sideFrameEnd = model => model.length-wallCore(model)[1];
 
-export const recommendedCladdingOverlap = 20;
+export const recommendedCladdingOverlap = 10;
 
 export function claddingLayout(width, baseWidth, coverWidth) {
   const run = width-baseWidth;
