@@ -407,6 +407,11 @@ export function section(m, site, date) {
     v.poly(structure, [[a,m.frontWallHeight],[b,m.frontWallHeight],
       [b,m.frontWallHeight+m.slope*(m.length-b)],[a,m.frontWallHeight+m.slope*(m.length-a)]], gray, true);
     v.poly(structure, [[m.face, m.rear], [e, m.eave], [e, m.roofFront], [m.face, m.roofTop]], s.hatch, true);
+    if (site.porchHeating === 'Heated') {
+      const { baffle, rafters } = roofAssembly(m);
+      const path = (baffle+rafters)/2;
+      v.line(hidden, m.face, m.rear+path, e, m.eave+path);
+    }
     const {board,gutter,apron,drip} = roofEaveProfile(m);
     const eaveHeight = m.eave+roofAssembly(m).covering;
     const eavePoints = points => points.map(([y,z]) => [e+y,eaveHeight+z]);
@@ -429,7 +434,9 @@ export function section(m, site, date) {
       : `Modell: betongplatta ${mm(m.slabThickness)} mm; inga plintar. Grundläggning projekteras.`,
     `Tjälfritt djup (underlag): ${mm(site.frost)} mm under ny mark, nivå ${level(m.frostLevel)}.`,
     'Takreglar: fasat upplag på framvägg. Takutsprång: konsolreglar vid gavlarna enligt stomplan.',
-    'Takfot: takfotsbräda vid regeländarna, fotplåt ned i utvändig hängränna.'
+    site.porchHeating === 'Heated'
+      ? 'Streckat: luftväg från takfot till högt utlopp. Fuktsäkerhet projekteras.'
+      : 'Takfot: takfotsbräda vid regeländarna, fotplåt ned i utvändig hängränna.'
   ], 2.65);
   sectionDetails(s, m, site);
   if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, 'KONTROLLERAS: PLINTBOTTEN ÖVER ANTAGET TJÄLDJUP');

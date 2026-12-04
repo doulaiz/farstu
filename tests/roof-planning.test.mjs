@@ -37,3 +37,10 @@ test('abutment check uses system minimum and only windows over the roof', () => 
   assert.match(review(3, { requiredUpstand: 300 }, model), /below the entered minimum.*reaches an existing window/);
   assert.match(review(3, {}, { ...model, roofMaterial: 'tiles', tileRise: 50 }), /separate underflashing.*not a universal rule/);
 });
+
+test('ventilation guidance follows the heating decision and flags an unspecified outlet', () => {
+  assert.match(review(4), /not selected.*Decide whether/);
+  assert.match(review(4, { porchHeating: 'Heated' }), /screened low-eave inlet.*high wall.*not supplied/);
+  assert.match(review(4, { porchHeating: 'Heated', highVentDetail: 'V-01' }), /High outlet detail: V-01/);
+  assert.doesNotMatch(review(4, { porchHeating: 'Unheated' }), /Vented concept/);
+});

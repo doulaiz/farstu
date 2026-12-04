@@ -1784,6 +1784,20 @@ ${navigationTargets.join("\n")}
           "Tie into the drainage layer behind the house cladding and drain both ends outward."
         ];
       }
+    },
+    {
+      title: "5. Ventilation and airtightness",
+      fields: [
+        { key: "porchHeating", label: "Porch heating strategy", initial: "", options: ["Heated", "Unheated"] },
+        { key: "highVentDetail", label: "High-level ventilation detail reference", initial: "", maxLength: 65 }
+      ],
+      review: (model, site) => [
+        `Heating strategy: ${site.porchHeating || "not selected"}.`,
+        ...site.porchHeating === "Heated" ? [
+          "Vented concept: detail a screened low-eave inlet, a continuous clear cavity and a weather-protected outlet at the high wall, not at a ridge.",
+          `High outlet detail: ${site.highVentDetail || "not supplied"}. Verify free area, insulation and moisture design, and seal the ceiling air/vapour layer to the walls and around penetrations.`
+        ] : [site.porchHeating === "Unheated" ? "Check drying and condensation for the unheated enclosure; do not assume the heated roof build-up applies." : "Decide whether the porch will be heated before specifying the insulation, vapour control or ventilation."]
+      ]
     }
   ];
   function loadInputs(site) {
@@ -2267,6 +2281,11 @@ ${navigationTargets.join("\n")}
         [a, m.frontWallHeight + m.slope * (m.length - a)]
       ], gray, true);
       v.poly(structure, [[m.face, m.rear], [e, m.eave], [e, m.roofFront], [m.face, m.roofTop]], s.hatch, true);
+      if (site.porchHeating === "Heated") {
+        const { baffle, rafters } = roofAssembly(m);
+        const path = (baffle + rafters) / 2;
+        v.line(hidden, m.face, m.rear + path, e, m.eave + path);
+      }
       const { board, gutter, apron, drip } = roofEaveProfile(m);
       const eaveHeight = m.eave + roofAssembly(m).covering;
       const eavePoints = (points) => points.map(([y, z]) => [e + y, eaveHeight + z]);
@@ -2288,7 +2307,7 @@ ${navigationTargets.join("\n")}
       m.pier.columns.length ? `Modell: betongplatta ${mm(m.slabThickness)} mm; plintbotten ${level(m.pierBottom)}.` : `Modell: betongplatta ${mm(m.slabThickness)} mm; inga plintar. Grundl\xE4ggning projekteras.`,
       `Tj\xE4lfritt djup (underlag): ${mm(site.frost)} mm under ny mark, niv\xE5 ${level(m.frostLevel)}.`,
       "Takreglar: fasat upplag p\xE5 framv\xE4gg. Takutspr\xE5ng: konsolreglar vid gavlarna enligt stomplan.",
-      "Takfot: takfotsbr\xE4da vid regel\xE4ndarna, fotpl\xE5t ned i utv\xE4ndig h\xE4ngr\xE4nna."
+      site.porchHeating === "Heated" ? "Streckat: luftv\xE4g fr\xE5n takfot till h\xF6gt utlopp. Fukts\xE4kerhet projekteras." : "Takfot: takfotsbr\xE4da vid regel\xE4ndarna, fotpl\xE5t ned i utv\xE4ndig h\xE4ngr\xE4nna."
     ], 2.65);
     sectionDetails(s, m, site);
     if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, "KONTROLLERAS: PLINTBOTTEN \xD6VER ANTAGET TJ\xC4LDJUP");

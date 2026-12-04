@@ -67,6 +67,24 @@ export const planningTopics = [
         'Tie into the drainage layer behind the house cladding and drain both ends outward.'
       ];
     }
+  },
+  {
+    title: '5. Ventilation and airtightness',
+    fields: [
+      { key: 'porchHeating', label: 'Porch heating strategy', initial: '', options: ['Heated', 'Unheated'] },
+      { key: 'highVentDetail', label: 'High-level ventilation detail reference', initial: '', maxLength: 65 }
+    ],
+    review: (model, site) => [
+      `Heating strategy: ${site.porchHeating || 'not selected'}.`,
+      ...(site.porchHeating === 'Heated'
+        ? [
+          'Vented concept: detail a screened low-eave inlet, a continuous clear cavity and a weather-protected outlet at the high wall, not at a ridge.',
+          `High outlet detail: ${site.highVentDetail || 'not supplied'}. Verify free area, insulation and moisture design, and seal the ceiling air/vapour layer to the walls and around penetrations.`
+        ]
+        : [site.porchHeating === 'Unheated'
+          ? 'Check drying and condensation for the unheated enclosure; do not assume the heated roof build-up applies.'
+          : 'Decide whether the porch will be heated before specifying the insulation, vapour control or ventilation.'])
+    ]
   }
 ];
 
