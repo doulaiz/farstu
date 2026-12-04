@@ -2689,11 +2689,21 @@ export function initDesigner() {
       return;
     }
     const continuing = wheelGesture && Math.hypot(wheelGesture.x-event.clientX,wheelGesture.y-event.clientY) < 2;
-    wheelGesture = next === 1 ? undefined : {x:event.clientX,y:event.clientY};
-    orbitFocus = undefined;
+    const gesture = continuing ? wheelGesture : {anchor:{x,y},scale:zoom};
     const ratio = next/zoom;
-    zoomX = next === 1 ? 0 : viewCentre.x-((continuing ? viewCentre.x : x)-zoomX-panX)*ratio;
-    zoomY = next === 1 ? 0 : viewCentre.y-((continuing ? viewCentre.y : y)-zoomY-panY)*ratio;
+    // Keep tracking the same point as it moves toward the centre with each zoom step.
+    const atScale = scale => {
+      const weight = Math.min(1,gesture.scale/scale);
+      return {
+        x:viewCentre.x+(gesture.anchor.x-viewCentre.x)*weight,
+        y:viewCentre.y+(gesture.anchor.y-viewCentre.y)*weight
+      };
+    };
+    const focus = atScale(zoom), target = atScale(next);
+    wheelGesture = next === 1 ? undefined : {...gesture,x:event.clientX,y:event.clientY};
+    orbitFocus = undefined;
+    zoomX = target.x-(focus.x-zoomX-panX)*ratio;
+    zoomY = target.y-(focus.y-zoomY-panY)*ratio;
     panX = panY = 0;
     zoom = next;
     applyZoom();

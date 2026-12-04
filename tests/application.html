@@ -1915,7 +1915,49 @@ try {
     near(matrix().a,centred.a,'Reduced-motion reset restored zoom');
   });
 
-  await check('3D wheel centres the pointed surface and orbit keeps it centred',async () => {
+  await check('3D wheel zoom moves corner targets gradually without snapping back',async () => {
+    await load(true);
+    const svg = field('drawing');
+    const layer = () => svg.querySelector('.drawing-layer');
+    const screen = svg.getScreenCTM();
+    const corner = new win.DOMPoint(24,28);
+    const centre = new win.DOMPoint(410,262.5);
+    const wheel = (point,deltaY) => {
+      const {x,y} = point.matrixTransform(screen);
+      svg.dispatchEvent(new win.WheelEvent('wheel',{
+        bubbles:true,cancelable:true,clientX:Math.round(x),clientY:Math.round(y),deltaY
+      }));
+    };
+    const matrix = () => layer().getScreenCTM();
+    const project = point => point.matrixTransform(matrix()).matrixTransform(screen.inverse());
+    const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+    const base = matrix();
+    wheel(corner,-1);
+    const first = project(corner);
+    assert(matrix().a > base.a && distance(first,corner) < 3 &&
+      distance(first,centre) < distance(corner,centre),'A tiny wheel tick should move the upper-left target slightly inward');
+    wheel(corner,-180);
+    const second = project(corner);
+    assert(distance(second,centre) < distance(first,centre) && distance(second,centre) > 10,
+      'Continued zoom should move the same target toward the centre without snapping');
+    wheel(corner,3000);
+    assert(distance(project(corner),corner) < .01,'Reversing the same wheel gesture did not restore the starting view');
+
+    wheel(corner,-1);
+    const otherCorner = new win.DOMPoint(790,480);
+    const anchor = otherCorner.matrixTransform(screen).matrixTransform(matrix().inverse());
+    wheel(otherCorner,2);
+    assert(Math.abs(matrix().a/base.a-1) < .000001 && distance(project(anchor),otherCorner) < 3,
+      'Zooming out at a new pointer position snapped at the minimum scale');
+
+    wheel(corner,-3000);
+    const zoomOutAnchor = otherCorner.matrixTransform(screen).matrixTransform(matrix().inverse());
+    wheel(otherCorner,3000);
+    assert(Math.abs(matrix().a/base.a-1) < .000001 && distance(project(zoomOutAnchor),otherCorner) < 3,
+      'Zooming fully out at a new pointer position should keep the target under the pointer');
+  });
+
+  await check('3D wheel and orbit keep a centred surface stable',async () => {
     await load(true);
     const svg = field('drawing');
     const layer = () => svg.querySelector('.drawing-layer');
@@ -1924,18 +1966,23 @@ try {
       return [...points].reduce((p,q) => new win.DOMPoint(p.x+q.x/points.length,p.y+q.y/points.length),new win.DOMPoint());
     };
     const centre = new win.DOMPoint(410,262.5).matrixTransform(svg.getScreenCTM());
-    const point = roofCentre().matrixTransform(layer().getScreenCTM());
-    assert(Math.hypot(point.x-centre.x,point.y-centre.y)>10,'The zoom test must start off centre');
-    // Keep the synthetic mouse position on the surface even when the browser rounds client coordinates.
+    const start = roofCentre().matrixTransform(layer().getScreenCTM());
+    svg.setPointerCapture = () => {};
+    for (const [type,point] of [['pointerdown',start],['pointermove',centre],['pointerup',centre]]) {
+      svg.dispatchEvent(new win.PointerEvent(type,{
+        bubbles:true,cancelable:true,pointerId:1,isPrimary:true,button:1,
+        clientX:Math.round(point.x),clientY:Math.round(point.y)
+      }));
+    }
     const wheel = () => svg.dispatchEvent(new win.WheelEvent('wheel',{
-      bubbles:true,cancelable:true,clientX:Math.round(point.x),clientY:Math.round(point.y),deltaY:-180
+      bubbles:true,cancelable:true,clientX:Math.round(centre.x),clientY:Math.round(centre.y),deltaY:-180
     }));
     const verify = message => {
       const at = roofCentre().matrixTransform(layer().getScreenCTM());
       assert(Math.hypot(at.x-centre.x,at.y-centre.y)<2.5,message);
     };
     wheel();
-    verify('The pointed surface did not move to the centre');
+    verify('Wheel zoom moved the centred surface');
     wheel();
     verify('A second wheel tick shifted the centred surface');
     svg.dispatchEvent(new win.KeyboardEvent('keydown',{bubbles:true,key:'ArrowRight'}));
