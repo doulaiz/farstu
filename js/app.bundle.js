@@ -1830,6 +1830,19 @@ ${navigationTargets.join("\n")}
           "M12 61 H87 L105 40 H120 V87 H114 V81"
         ] }
       ]
+    },
+    {
+      title: "7. Roof safety and snow above the entrance",
+      fields: [
+        { key: "porchSnowExposure", label: "Porch roof snow path near entrance", initial: "", options: ["No exposure identified", "Door or approach exposed"] },
+        { key: "houseSnowExposure", label: "House roof snow path near entrance", initial: "", options: ["No exposure identified", "Door or approach exposed"] },
+        { key: "roofSafetyDetail", label: "Roof access or snow protection detail reference", initial: "", maxLength: 65 }
+      ],
+      review: (model, site) => [
+        `Porch roof: ${site.porchSnowExposure || "not assessed"}. Existing roof: ${site.houseSnowExposure || "not assessed"}.`,
+        ...site.porchSnowExposure === "Door or approach exposed" || site.houseSnowExposure === "Door or approach exposed" ? ["Snow or ice exposure recorded. Assess protection or change the discharge path before finalising the entrance layout."] : !site.porchSnowExposure || !site.houseSnowExposure ? ["Assess both roof slopes, the door and the full approach; an unchecked roof is not assumed safe."] : ["No exposure has been entered for either roof; confirm these observations with the roof designer."],
+        `Safety detail: ${site.roofSafetyDetail || "not supplied"}. If guards, access or anchors are required, show their position, compatible fixings and structural backing.`
+      ]
     }
   ];
   function loadInputs(site) {
@@ -2345,9 +2358,9 @@ ${navigationTargets.join("\n")}
     if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, "KONTROLLERAS: PLINTBOTTEN \xD6VER ANTAGET TJ\xC4LDJUP");
     s.cloud(213, 215, 189, `OBS: VERIFIERA DIMENSIONERING / SN\xD6ZON ${decimal(site.snow)} kN/m\xB2`);
     s.pending([
-      "Dimensionera konsolreglar, avv\xE4xlingar, upplag och f\xF6rankring f\xF6r platsens laster.",
-      "Redovisa tak- och v\xE4ggstabilisering, syllankare och kapill\xE4rbrytning under syll.",
+      "Dimensionera upplag, avv\xE4xlingar, tak- och v\xE4ggstabilisering, konsolreglar och syllankare.",
       "Projektera fuktskydd vid tak, f\xF6nster, d\xF6rr och syll samt grundl\xE4ggning, frostskydd och eventuellt r\xE4cke.",
+      site.porchSnowExposure === "Door or approach exposed" || site.houseSnowExposure === "Door or approach exposed" ? "Sn\xF6rasrisk vid entr\xE9 noterad. Projektera skydd, taks\xE4kerhet och inf\xE4stning." : "Verifiera sn\xF6ras fr\xE5n b\xE5da taken, taks\xE4kerhet och inf\xE4stning vid behov.",
       "Verifiera till\xE4mpliga regler: bl.a. BFS 2024:6 och BFS 2024:8, eller \xE4ldre regler d\xE4r \xF6verg\xE5ngen medger det."
     ]);
     return s.svg();

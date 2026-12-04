@@ -3265,6 +3265,30 @@ try {
       sheet('A-4').textContent.includes('SNÖZON 2,5 kN/m²'), 'Site settings did not survive reload');
   });
 
+  await check('Roof planning saves editable observations and flags snow exposure in the permit section', async () => {
+    await load(true);
+    field('show-drawings').click();
+    const planning = field('roof-planning');
+    assert(planning.textContent.includes('Wind uplift: not entered') &&
+      planning.textContent.includes('Existing roof: not assessed'), 'Missing planning inputs were not flagged');
+    field('show-permit-dialog').click();
+    const form = field('permit-form');
+    form.elements.roofUplift.value = '0';
+    form.elements.porchHeating.value = 'Heated';
+    form.elements.rearSupport.value = 'Independent beam and posts';
+    form.elements.houseSnowExposure.value = 'Door or approach exposed';
+    form.elements.roofSafetyDetail.value = '<S-09>';
+    form.requestSubmit();
+    await load();
+    field('show-drawings').click();
+    const text = field('roof-planning').textContent;
+    assert(text.includes('Wind uplift: 0 kN/m² (entered)') && text.includes('High outlet detail: not supplied') &&
+      text.includes('The model still shows a ledger') && text.includes('Safety detail: <S-09>'),
+      'Planning choices did not survive reload or were not displayed as text');
+    assert(doc.querySelector('[data-sheet="A-4"]').textContent.includes('Snörasrisk vid entré noterad'),
+      'Recorded snow exposure was omitted from the section sheet');
+  });
+
   await check('A-3 D3 magnifies the right roof-to-wall junction and zooms independently',async () => {
     await load(true);
     field('show-drawings').click();

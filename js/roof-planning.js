@@ -113,6 +113,23 @@ export const planningTopics = [
           'M12 67 H107 V45', 'M12 76 H99 V102 H112 V50', 'M12 61 H87 L105 40 H120 V87 H114 V81'
         ] }
     ]
+  },
+  {
+    title: '7. Roof safety and snow above the entrance',
+    fields: [
+      { key: 'porchSnowExposure', label: 'Porch roof snow path near entrance', initial: '', options: ['No exposure identified', 'Door or approach exposed'] },
+      { key: 'houseSnowExposure', label: 'House roof snow path near entrance', initial: '', options: ['No exposure identified', 'Door or approach exposed'] },
+      { key: 'roofSafetyDetail', label: 'Roof access or snow protection detail reference', initial: '', maxLength: 65 }
+    ],
+    review: (model, site) => [
+      `Porch roof: ${site.porchSnowExposure || 'not assessed'}. Existing roof: ${site.houseSnowExposure || 'not assessed'}.`,
+      ...(site.porchSnowExposure === 'Door or approach exposed' || site.houseSnowExposure === 'Door or approach exposed'
+        ? ['Snow or ice exposure recorded. Assess protection or change the discharge path before finalising the entrance layout.']
+        : !site.porchSnowExposure || !site.houseSnowExposure
+          ? ['Assess both roof slopes, the door and the full approach; an unchecked roof is not assumed safe.']
+          : ['No exposure has been entered for either roof; confirm these observations with the roof designer.']),
+      `Safety detail: ${site.roofSafetyDetail || 'not supplied'}. If guards, access or anchors are required, show their position, compatible fixings and structural backing.`
+    ]
   }
 ];
 

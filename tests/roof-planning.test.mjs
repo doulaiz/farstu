@@ -52,3 +52,11 @@ test('roof edges keep the slab datum and change the verge detail with covering',
     /Rafters.*Soakaway.*raised first batten/);
   assert.notDeepEqual(planningTopics[5].diagrams(model)[1], planningTopics[5].diagrams({ ...model, roofMaterial: 'tiles' })[1]);
 });
+
+test('roof safety does not assume either roof is safe and flags either exposure', () => {
+  assert.match(review(6, { porchSnowExposure: 'No exposure identified' }), /Existing roof: not assessed.*Assess both/);
+  for (const key of ['porchSnowExposure', 'houseSnowExposure']) {
+    assert.match(review(6, { [key]: 'Door or approach exposed' }), /Snow or ice exposure recorded/);
+  }
+  assert.match(review(6, { roofSafetyDetail: 'S-09' }), /Safety detail: S-09/);
+});
