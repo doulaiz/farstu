@@ -4373,11 +4373,18 @@ ${navigationTargets.join("\n")}
         const a = Math.max(0, door.start - 100), b = Math.min(L, door.end + 100);
         const tread = groundLevel / 2, outer2 = -300;
         const top = [[outer2, a, tread], [outer2, b, tread], [0, b, tread], [0, a, tread]];
-        if (iso || view === "left") {
-          face([[outer2, a, groundLevel], [outer2, b, groundLevel], top[1], top[0]], "#9ba59a", { class: "face step-riser" });
-        }
-        if (iso || front) {
-          face([[outer2, b, groundLevel], [0, b, groundLevel], top[2], top[1]], "#9ba59a", { class: "face step-riser" });
+        const bottom = top.map(([x, y]) => [x, y, groundLevel]);
+        const riser = (a2, b2, edge) => face(
+          [bottom[a2], bottom[b2], top[b2], top[a2]],
+          "#9ba59a",
+          { class: "face step-riser", "data-step-edge": edge }
+        );
+        if (iso || view === "left") riser(0, 1, "outer");
+        if (iso || front) riser(1, 2, "front");
+        if (iso) {
+          riser(2, 3, "slab");
+          riser(3, 0, "rear");
+          face(bottom, "#7f897f", { class: "face step-bottom" });
         }
         if (iso || plan) face(top, "#b98d61", { class: "face step-tread" });
       }

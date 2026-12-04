@@ -175,6 +175,26 @@ try {
   }
   passed.push('Step stays behind overlapping door faces throughout both 3D swing directions');
 
+  for (let i=0;i<5;i++) field('drawing').dispatchEvent(new win.KeyboardEvent('keydown',{
+    key:'ArrowUp',bubbles:true,cancelable:true
+  }));
+  assert(!doc.querySelector('.ground-plane'),'Camera did not orbit below the step');
+  for (const edge of ['outer','front','slab','rear']) {
+    assert(doc.querySelector(`polygon.step-riser[data-step-edge="${edge}"]`),`Missing ${edge} step face`);
+  }
+  let stepOverlaps = 0;
+  for (const bottom of doc.querySelectorAll('polygon.step-bottom')) {
+    for (const tread of doc.querySelectorAll('polygon.step-tread')) {
+      if (!overlaps(vertices(bottom),vertices(tread))) continue;
+      stepOverlaps++;
+      assert(Boolean(tread.compareDocumentPosition(bottom) & win.Node.DOCUMENT_POSITION_FOLLOWING),
+        'The underside should cover the tread where they overlap from below');
+    }
+  }
+  assert(stepOverlaps > 0,'No overlap between the underside and tread from below');
+  selectView('3d');
+  passed.push('The 3D step is closed on all sides and shows its underside from below');
+
   for (const style of styles) for (const handing of ['ltr','rtl']) for (const thickness of [40,100]) {
     edit('door-window',style,'change');
     edit('door-handing',handing,'change');
