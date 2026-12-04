@@ -2382,7 +2382,7 @@ export function initDesigner() {
     groundButton.textContent = groundHidden ? 'Show ground' : 'Hide ground';
     houseButton.textContent = houseHidden ? 'Show house' : 'Hide house';
     const framingNotes = [];
-    if (visible('studs') && !visible('cover')) framingNotes.push(`Studs: ${fmt(studWidth)} × ${mm(studDepth)} at ${mm(studSpacing)} centres.`);
+    if (visible('studs') && !visible('cover') && !visible('base')) framingNotes.push(`Studs: ${fmt(studWidth)} × ${mm(studDepth)} at ${mm(studSpacing)} centres.`);
     if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} × ${mm(rafterDepth)} at ${mm(frame.mainSpacing)} centres (${mm(rafterSpacing)} maximum).`);
     $('framing-summary').hidden = !framingNotes.length;
     $('framing-summary').textContent = [...framingNotes,'Framing is schematic; member sizes and spans are not structurally verified.'].join(' ');

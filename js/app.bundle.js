@@ -644,7 +644,9 @@
     const wallVisibility = Object.fromEntries(wallLayers.map(([key, , , checked = true]) => [key, checked]));
     const wallGroups = [
       ["trim", "Opening trim", ["trim"]],
-      ["cover", "Cladding & battens", ["cover", "base", "nailers", "counter"]],
+      ["base", "Cladding baseboards", ["base"]],
+      ["cover", "Cladding coverboards", ["cover"]],
+      ["nailers", "Battens", ["nailers", "counter"]],
       ["wind", "Wind barrier", ["wind"]],
       ["studs", "Wall framing", ["studs"]],
       ["cavity", "Wall insulation", ["cavity"]],
@@ -5918,7 +5920,7 @@ ${navigationTargets.join("\n")}
       groundButton.textContent = groundHidden ? "Show ground" : "Hide ground";
       houseButton.textContent = houseHidden ? "Show house" : "Hide house";
       const framingNotes = [];
-      if (visible("studs") && !visible("cover")) framingNotes.push(`Studs: ${fmt(studWidth)} \xD7 ${mm3(studDepth)} at ${mm3(studSpacing)} centres.`);
+      if (visible("studs") && !visible("cover") && !visible("base")) framingNotes.push(`Studs: ${fmt(studWidth)} \xD7 ${mm3(studDepth)} at ${mm3(studSpacing)} centres.`);
       if (roofFraming && !roofTiles) framingNotes.push(`Main rafters: ${fmt(rafterWidth)} \xD7 ${mm3(rafterDepth)} at ${mm3(frame.mainSpacing)} centres (${mm3(rafterSpacing)} maximum).`);
       $("framing-summary").hidden = !framingNotes.length;
       $("framing-summary").textContent = [...framingNotes, "Framing is schematic; member sizes and spans are not structurally verified."].join(" ");

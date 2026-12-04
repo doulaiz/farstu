@@ -1582,9 +1582,27 @@ try {
       wallDetails !== roofDetails && wallDetails !== options && roofDetails !== options,
       'Scene controls and presets should be available without expanding individual layers');
     wallDetails.querySelector('summary').click();
-    wall('cover').click();
-    assert(!visible('[data-layer="cover"], [data-layer="base"], [data-layer="nailers"], [data-layer="counter"]') &&
-      visible('[data-layer="studs"]'),'Cladding toggle did not hide the cladding assembly independently');
+    const cladding = {
+      base:['base'],cover:['cover'],nailers:['nailers','counter']
+    };
+    const checkCladding = hidden => {
+      for (const [option,layers] of Object.entries(cladding)) {
+        assert(wall(option).checked === (option !== hidden),`Incorrect ${option} checkbox state`);
+        for (const layer of layers) {
+          assert(visible(`[data-layer="${layer}"]`) === (option !== hidden),`Incorrect ${layer} visibility`);
+        }
+      }
+      assert(visible('[data-layer="studs"]'),'Cladding visibility changed the framing');
+      assert(!field('framing-summary').textContent.includes('Studs:'),'Framing note appeared with cladding still visible');
+    };
+    for (const option of ['base','nailers','cover']) {
+      wall(option).click();
+      checkCladding(option);
+      if (option !== 'cover') {
+        wall(option).click();
+        checkCladding();
+      }
+    }
     roofPreset('rafters').click();
     assert(options.open && roofPreset('rafters').getAttribute('aria-pressed') === 'true',
       'Choosing a preset should leave View options open and mark the active preset');
@@ -1602,6 +1620,7 @@ try {
     assert(!activePreset() && roof('deck').checked && roof('ceilingBattens').checked &&
       roof('framing').checked && !roof('covering').checked && !wall('cover').checked &&
       visible('.roof-deck-board') && !visible('.roof-covering'),'Custom visibility did not survive reloading');
+    checkCladding('cover');
     const menu = field('wall-layers');
     menu.querySelector('summary').click();
     roofPreset('none').click();

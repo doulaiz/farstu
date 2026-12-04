@@ -38,7 +38,9 @@ export function createControls($) {
   const wallVisibility = Object.fromEntries(wallLayers.map(([key,,,checked = true]) => [key,checked]));
   const wallGroups = [
     ['trim','Opening trim',['trim']],
-    ['cover','Cladding & battens',['cover','base','nailers','counter']],
+    ['base','Cladding baseboards',['base']],
+    ['cover','Cladding coverboards',['cover']],
+    ['nailers','Battens',['nailers','counter']],
     ['wind','Wind barrier',['wind']],
     ['studs','Wall framing',['studs']],
     ['cavity','Wall insulation',['cavity']],

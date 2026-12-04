@@ -13,6 +13,8 @@ For offline use, extract the [project ZIP](https://github.com/doulaiz/farstu/arc
 3. **Materials & costs:** Shop from the grouped lumber stock lengths and quantities. The Location column lists where each stock line is used. The separate roofing and drainage schedule shows a materials budget from linked Swedish retail references and allowances. Replace either estimate with your own supplier quotes.
 4. **Permit drawings:** Add your project details and preview the Swedish site plan, floor plan, elevations and sections. Drag to pan and pinch or Ctrl + scroll to zoom; each drawing’s scale label and bar update as you zoom.
 
+Under **View options → Individual wall layers**, toggle cladding baseboards, coverboards and battens separately. **Battens** controls both horizontal nailers and vertical counter-battens.
+
 ## Save and share
 
 - **Drawings:** Choose **A3 or A4** for PDF export. Keep the matching landscape paper size at **100% / actual size** in the print dialog and check the scale bar. Scale labels are rounded to the nearest whole number; the scale bars use the exact drawing scale. PDF and A3 SVG export use the fitted sheets, not the current preview zoom.
