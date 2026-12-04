@@ -1723,6 +1723,33 @@ ${navigationTargets.join("\n")}
     };
   }
 
+  // js/roof-planning.js
+  var planningTopics = [
+    {
+      title: "1. Structural checks",
+      fields: [
+        { key: "roofDeadLoad", label: "Roof dead load (kN/m\xB2)", initial: null, min: 0, max: 20, step: 0.01, unit: "kN/m\xB2" },
+        { key: "roofDriftLoad", label: "Additional snow drift load at house (kN/m\xB2)", initial: null, min: 0, max: 50, step: 0.01, unit: "kN/m\xB2" },
+        { key: "roofUplift", label: "Roof wind uplift pressure (kN/m\xB2)", initial: null, min: 0, max: 20, step: 0.01, unit: "kN/m\xB2" },
+        { key: "roofSlidingSnow", label: "Snow from higher roof", initial: "", options: ["No exposure identified", "Specialist assessment needed"] }
+      ],
+      review: (model, site) => [
+        `Ground snow load: ${site.snow} kN/m\xB2${site.defaults.includes("snow") ? " (assumed)" : " (entered)"}. This is not a roof snow load.`,
+        ...loadInputs(site),
+        "Have the designer check load combinations, snow drift and sliding snow, wind pressure/suction, bearing, deflection, connections and overhangs. Modelled stock sizes are not verified."
+      ]
+    }
+  ];
+  function loadInputs(site) {
+    const load = (value, label) => `${label}: ${value === null ? "not entered" : `${value} kN/m\xB2 (entered)`}.`;
+    return [
+      load(site.roofDeadLoad, "Roof dead load"),
+      load(site.roofDriftLoad, "Additional snow drift"),
+      load(site.roofUplift, "Wind uplift"),
+      `Snow from higher roof: ${site.roofSlidingSnow || "not assessed"}.`
+    ];
+  }
+
   // js/permit-settings.js
   var permitFields = [
     { key: "address", label: "Site address", initial: "", maxLength: 65 },
@@ -1741,7 +1768,8 @@ ${navigationTargets.join("\n")}
     { key: "existingGrade", label: "Existing ground offset (mm relative to FG)", initial: -140, min: -4e3, max: 1e3 },
     { key: "newGrade", label: "New ground offset (mm relative to FG)", initial: -140, min: -4e3, max: 1e3 },
     { key: "frost", label: "Frost depth (mm below new grade)", initial: 1100, min: 0, max: 4e3 },
-    { key: "snow", label: "Ground snow load (kN/m\xB2; default G\xF6teborg)", initial: 1.5, min: 0, max: 15, step: 0.1, unit: "kN/m\xB2" }
+    { key: "snow", label: "Ground snow load (kN/m\xB2; default G\xF6teborg)", initial: 1.5, min: 0, max: 15, step: 0.1, unit: "kN/m\xB2" },
+    ...planningTopics.flatMap((topic) => topic.fields)
   ];
   function permitSettings(values = {}, slabHeight = 139) {
     const defaults = [];
@@ -2285,6 +2313,7 @@ ${navigationTargets.join("\n")}
     const status = $("drawings-status"), print = $("print-permit-sheets"), download = $("download-permit-svgs");
     const paperSelect = $("permit-paper");
     const dialog = $("permit-dialog"), form = $("permit-form"), fieldset = $("permit-fields");
+    const planningFields = $("roof-planning-fields"), planning = $("roof-planning");
     const layouts = /* @__PURE__ */ new WeakMap();
     let values = {}, model, valid = false, renderedModel, renderedValues, storageStatus = "", exportStatus = "";
     let originalSheets = [], previewSheets, gesture;
@@ -2295,21 +2324,32 @@ ${navigationTargets.join("\n")}
       console.error("Unable to load site and permit settings.", error);
       storageStatus = "Site settings could not be read; drawing defaults are in use.";
     }
+    const groups = new Map(planningTopics.map((topic) => {
+      const group = document.createElement("fieldset");
+      const legend = document.createElement("legend");
+      const inputs = document.createElement("div");
+      legend.textContent = topic.title;
+      inputs.className = "permit-fields";
+      group.append(legend, inputs);
+      planningFields.append(group);
+      return [topic, inputs];
+    }));
     const fields = permitFields.map((spec) => {
       const field = document.createElement("label");
       const input = document.createElement(spec.options ? "select" : "input");
       input.name = spec.key;
       if (spec.options) {
-        input.add(new Option("South (assumed)", ""));
-        for (const direction of spec.options) input.add(new Option(direction[0].toUpperCase() + direction.slice(1), direction));
-      } else if (typeof spec.initial === "number") {
+        input.add(new Option(spec.key === "frontDirection" ? "South (assumed)" : "Not entered", ""));
+        for (const option of spec.options) input.add(new Option(option[0].toUpperCase() + option.slice(1), option));
+      } else if (spec.min !== void 0) {
         Object.assign(input, { type: "number", min: spec.min, max: spec.max, step: spec.step || 1 });
         input.dataset.unit = spec.unit ?? "mm";
       } else {
         input.maxLength = spec.maxLength;
       }
       field.append(spec.label, input);
-      fieldset.append(field);
+      const topic = planningTopics.find((topic2) => topic2.fields.includes(spec));
+      (groups.get(topic) ?? fieldset).append(field);
       return { spec, input };
     });
     function showSelectedSheet() {
@@ -2324,6 +2364,20 @@ ${navigationTargets.join("\n")}
         exportStatus
       ].filter(Boolean).join(" ");
       if (!model || model === renderedModel && values === renderedValues) return;
+      const site = permitSettings(values, model.slabHeight);
+      planning.replaceChildren(...planningTopics.map((topic) => {
+        const section2 = document.createElement("section");
+        const heading = document.createElement("h3");
+        heading.textContent = topic.title;
+        const list = document.createElement("ul");
+        for (const text of topic.review(model, site)) {
+          const item = document.createElement("li");
+          item.textContent = text;
+          list.append(item);
+        }
+        section2.append(heading, list);
+        return section2;
+      }));
       const sheets2 = compileDrawings(model, values).map(({ id, svg }) => {
         const sheet = document.createElement("div");
         sheet.className = "permit-sheet";
@@ -2348,8 +2402,8 @@ ${navigationTargets.join("\n")}
     }
     function fitViewport(viewport) {
       const box = bounds(viewport);
-      const groups = viewport.ownerSVGElement.querySelectorAll(`[data-zoom-view="${viewport.id}"]`);
-      const boxes = [...groups].map((group) => group.getBBox());
+      const groups2 = viewport.ownerSVGElement.querySelectorAll(`[data-zoom-view="${viewport.id}"]`);
+      const boxes = [...groups2].map((group) => group.getBBox());
       const left = Math.min(...boxes.map((b) => b.x)), right = Math.max(...boxes.map((b) => b.x + b.width));
       const top = Math.min(...boxes.map((b) => b.y)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
       const scale = 0.9 * Math.min(box.width / (right - left), box.height / (bottom - top));
@@ -2359,8 +2413,8 @@ ${navigationTargets.join("\n")}
         y: box.y + (box.height - scale * (top + bottom)) / 2
       };
       viewport.dataset.fittedZoom = scale;
-      layouts.set(viewport, { groups, left, right, top, bottom, fit });
-      for (const group of groups) preserveZoomStrokes(group);
+      layouts.set(viewport, { groups: groups2, left, right, top, bottom, fit });
+      for (const group of groups2) preserveZoomStrokes(group);
       transformViewport(viewport, fit);
     }
     function transformViewport(viewport, next) {
@@ -2497,8 +2551,8 @@ ${navigationTargets.join("\n")}
       const site = permitSettings(values, model?.slabHeight);
       for (const { spec, input } of fields) {
         const assumed = site.defaults.includes(spec.key);
-        input.value = assumed ? "" : site[spec.key];
-        if (!spec.options) input.placeholder = assumed ? String(site[spec.key]) : "";
+        input.value = assumed ? "" : site[spec.key] ?? "";
+        if (!spec.options) input.placeholder = assumed && site[spec.key] !== null ? String(site[spec.key]) : "";
       }
       dialog.showModal();
     });

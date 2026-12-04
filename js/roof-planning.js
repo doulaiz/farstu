@@ -1,0 +1,26 @@
+export const planningTopics = [
+  {
+    title: '1. Structural checks',
+    fields: [
+      { key: 'roofDeadLoad', label: 'Roof dead load (kN/m²)', initial: null, min: 0, max: 20, step: 0.01, unit: 'kN/m²' },
+      { key: 'roofDriftLoad', label: 'Additional snow drift load at house (kN/m²)', initial: null, min: 0, max: 50, step: 0.01, unit: 'kN/m²' },
+      { key: 'roofUplift', label: 'Roof wind uplift pressure (kN/m²)', initial: null, min: 0, max: 20, step: 0.01, unit: 'kN/m²' },
+      { key: 'roofSlidingSnow', label: 'Snow from higher roof', initial: '', options: ['No exposure identified', 'Specialist assessment needed'] }
+    ],
+    review: (model, site) => [
+      `Ground snow load: ${site.snow} kN/m²${site.defaults.includes('snow') ? ' (assumed)' : ' (entered)'}. This is not a roof snow load.`,
+      ...loadInputs(site),
+      'Have the designer check load combinations, snow drift and sliding snow, wind pressure/suction, bearing, deflection, connections and overhangs. Modelled stock sizes are not verified.'
+    ]
+  }
+];
+
+function loadInputs(site) {
+  const load = (value, label) => `${label}: ${value === null ? 'not entered' : `${value} kN/m² (entered)`}.`;
+  return [
+    load(site.roofDeadLoad, 'Roof dead load'),
+    load(site.roofDriftLoad, 'Additional snow drift'),
+    load(site.roofUplift, 'Wind uplift'),
+    `Snow from higher roof: ${site.roofSlidingSnow || 'not assessed'}.`
+  ];
+}

@@ -1,5 +1,6 @@
 import { compileDrawings } from './drawings.js';
 import { permitFields, permitSettings } from './permit-settings.js';
+import { planningTopics } from './roof-planning.js';
 import { wheelZoom } from './wheel-zoom.js';
 import { preserveZoomStrokes } from './zoom-strokes.js';
 import { PERMIT_SETTINGS_KEY as storageKey } from './storage.js';
@@ -37,6 +38,7 @@ export function createDrawingsView($) {
   const status = $('drawings-status'), print = $('print-permit-sheets'), download = $('download-permit-svgs');
   const paperSelect = $('permit-paper');
   const dialog = $('permit-dialog'), form = $('permit-form'), fieldset = $('permit-fields');
+  const planningFields = $('roof-planning-fields'), planning = $('roof-planning');
   const layouts = new WeakMap();
   let values = {}, model, valid = false, renderedModel, renderedValues, storageStatus = '', exportStatus = '';
   let originalSheets = [], previewSheets, gesture;
@@ -47,21 +49,32 @@ export function createDrawingsView($) {
     console.error('Unable to load site and permit settings.', error);
     storageStatus = 'Site settings could not be read; drawing defaults are in use.';
   }
+  const groups = new Map(planningTopics.map(topic => {
+    const group = document.createElement('fieldset');
+    const legend = document.createElement('legend');
+    const inputs = document.createElement('div');
+    legend.textContent = topic.title;
+    inputs.className = 'permit-fields';
+    group.append(legend, inputs);
+    planningFields.append(group);
+    return [topic, inputs];
+  }));
   const fields = permitFields.map(spec => {
     const field = document.createElement('label');
     const input = document.createElement(spec.options ? 'select' : 'input');
     input.name = spec.key;
     if (spec.options) {
-      input.add(new Option('South (assumed)', ''));
-      for (const direction of spec.options) input.add(new Option(direction[0].toUpperCase() + direction.slice(1), direction));
-    } else if (typeof spec.initial === 'number') {
+      input.add(new Option(spec.key === 'frontDirection' ? 'South (assumed)' : 'Not entered', ''));
+      for (const option of spec.options) input.add(new Option(option[0].toUpperCase() + option.slice(1), option));
+    } else if (spec.min !== undefined) {
       Object.assign(input, { type: 'number', min: spec.min, max: spec.max, step: spec.step || 1 });
       input.dataset.unit = spec.unit ?? 'mm';
     } else {
       input.maxLength = spec.maxLength;
     }
     field.append(spec.label, input);
-    fieldset.append(field);
+    const topic = planningTopics.find(topic => topic.fields.includes(spec));
+    (groups.get(topic) ?? fieldset).append(field);
     return { spec, input };
   });
 
@@ -78,6 +91,20 @@ export function createDrawingsView($) {
       storageStatus, exportStatus
     ].filter(Boolean).join(' ');
     if (!model || (model === renderedModel && values === renderedValues)) return;
+    const site = permitSettings(values, model.slabHeight);
+    planning.replaceChildren(...planningTopics.map(topic => {
+      const section = document.createElement('section');
+      const heading = document.createElement('h3');
+      heading.textContent = topic.title;
+      const list = document.createElement('ul');
+      for (const text of topic.review(model, site)) {
+        const item = document.createElement('li');
+        item.textContent = text;
+        list.append(item);
+      }
+      section.append(heading, list);
+      return section;
+    }));
     const sheets = compileDrawings(model, values).map(({ id, svg }) => {
       const sheet = document.createElement('div');
       sheet.className = 'permit-sheet';
@@ -236,8 +263,8 @@ export function createDrawingsView($) {
     const site = permitSettings(values, model?.slabHeight);
     for (const { spec, input } of fields) {
       const assumed = site.defaults.includes(spec.key);
-      input.value = assumed ? '' : site[spec.key];
-      if (!spec.options) input.placeholder = assumed ? String(site[spec.key]) : '';
+      input.value = assumed ? '' : site[spec.key] ?? '';
+      if (!spec.options) input.placeholder = assumed && site[spec.key] !== null ? String(site[spec.key]) : '';
     }
     dialog.showModal();
   });

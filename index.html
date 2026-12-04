@@ -422,6 +422,11 @@
     <p class="hint">A3 landscape preliminary drawings. Replace survey assumptions and resolve the verification notes before submission.</p>
     <p class="status" id="drawings-status" role="status"></p>
     <div id="permit-sheets" role="region" aria-label="Drawing sheet preview" aria-describedby="permit-navigation-help"></div>
+    <details>
+      <summary>Roof planning and verification</summary>
+      <p class="hint">Planning inputs only. Nothing here certifies the structure or replaces a site survey. Edit inputs under Site &amp; Permit Details.</p>
+      <div id="roof-planning"></div>
+    </details>
     <div class="permit-toolbar permit-export">
       <label>PDF paper size <select id="permit-paper"><option>A3</option><option>A4</option></select></label>
       <button type="button" id="print-permit-sheets">Download All Sheets as PDF</button>
@@ -443,6 +448,10 @@
       <h2 id="permit-dialog-heading">Site &amp; Permit Details</h2>
       <p class="hint" id="permit-dialog-hint">Blank measurements use the displayed assumptions. Clear an entered value to restore its default. Verify site measurements and orientation against the municipal base map.</p>
       <div id="permit-fields" class="permit-fields"></div>
+      <details>
+        <summary>Roof planning inputs</summary>
+        <div id="roof-planning-fields"></div>
+      </details>
       <div class="permit-toolbar">
         <button type="submit">Save and update drawings</button>
         <button type="button" id="cancel-permit">Cancel</button>

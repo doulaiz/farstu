@@ -23,3 +23,5 @@ Under **View options → Individual wall layers**, toggle cladding baseboards, c
 ## Before you build or submit drawings
 
 Farstu Designer is a planning aid. It does not calculate structural loads, verify code compliance or produce construction-ready drawings. Have a qualified professional review the design, and confirm permit and drawing requirements with your municipality.
+
+In **Permit drawings → Roof planning and verification**, review the structural assumptions and open checks. Enter site-specific planning inputs in **Site & Permit Details → Roof planning inputs**. Blank design loads are not treated as zero.
