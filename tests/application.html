@@ -5,7 +5,7 @@
 <pre id="results">Running...</pre>
 <script type="module">
 import { deromeCatalogue } from '../js/derome.js';
-import { openingFrameIssues, wallMembers, wallPosts } from '../js/framing.js';
+import { claddingLayout, openingFrameIssues, wallMembers, wallPosts } from '../js/framing.js';
 import { buildBom, matchLumber, planLumber } from '../js/bom.js';
 import { lumberPrice } from '../js/lumber-prices.js';
 import { createNumberFormat } from '../js/number-format.js';
@@ -2043,6 +2043,22 @@ try {
     edit('propertyLineDistance',4200);
   });
 
+  await check('Cladding picks the closest covered gap to 10 mm, not the closest rounded board count', () => {
+    for (const [width,baseWidth,coverWidth,count,gap] of [
+      [375+50,50,45,7,12.5],
+      [388+50,50,45,8,388/7-50],
+      [1630,195,30,8,10],
+      [540,50,70,8,20]
+    ]) {
+      const {base,cover} = claddingLayout(width,baseWidth,coverWidth);
+      assert(base.length === count && cover.length === count-1,`Wrong board count for ${width} mm`);
+      near(base[0][0],0,'Layout starts at the wall edge');
+      near(base.at(-1)[1],width,'Layout ends at the far wall edge');
+      near(base[1][0]-base[0][1],gap,'Closest covered gap');
+    }
+    assert(!claddingLayout(1364,195,30),'A wall with no covered layout must be rejected');
+  });
+
   await check('House and porch cladding share full board widths with even covered gaps per wall',async () => {
     await load(true);
     const view = name => doc.querySelector(`[data-view="${name}"]`).click();
@@ -2074,18 +2090,27 @@ try {
       return house ? {base:spans('.house-cladding-base'),cover:spans('.cladding-cover:not([data-layer])')} :
         {base:spans(`.cladding-base[data-wall="${wall}"]`),cover:spans(`.cladding-cover[data-wall="${wall}"]`)};
     };
-    const checkBoards = ({base,cover},wallWidth,baseWidth,coverWidth,overlap) => {
+    const closestGap = (wallWidth,baseWidth,coverWidth) => {
+      const gaps = [];
+      for (let count=2;count*baseWidth<wallWidth;count++) {
+        const gap = (wallWidth-count*baseWidth)/(count-1);
+        if (gap < coverWidth && baseWidth+gap >= coverWidth) gaps.push(gap);
+      }
+      return gaps.reduce((best,gap) => Math.abs(gap-10) < Math.abs(best-10) ? gap : best,Infinity);
+    };
+    const checkBoards = ({base,cover},wallWidth,baseWidth,coverWidth) => {
       assert(base.length > 2 && cover.length === base.length-1,'A gap was left without a cover board');
       near(base[0][0],0,'First base board starts at the left corner');
       near(base.at(-1)[1],wallWidth,'Last base board ends at the right corner');
       const gap = base[1][0]-base[0][1];
+      near(gap,closestGap(wallWidth,baseWidth,coverWidth),'Gap closest to 10 mm');
       for (const [i,[a,b]] of base.entries()) {
         near(b-a,baseWidth,`Base board ${i+1} width`);
         if (!i) continue;
         const prevB = base[i-1][1], [c,d] = cover[i-1];
         near(d-c,coverWidth,`Cover board ${i} width`);
         near(a-prevB,gap,`Base-board gap ${i}`);
-        assert(a > prevB && prevB-c >= overlap-.01 && d-a >= overlap-.01,`Gap ${i} lacks cover-board overlap`);
+        assert(a > prevB && prevB > c && d > a,`Gap ${i} lacks cover-board overlap`);
         near(prevB-c,d-a,`Cover board ${i} is centred over its gap`);
       }
       return gap;
@@ -2094,17 +2119,16 @@ try {
       edit('houseWallWidth',wallWidth);
       edit('houseBaseBoardWidth',baseWidth);
       edit('houseCoverBoardWidth',coverWidth);
-      const overlap = 10;
       const {base,cover} = elevationBoards('house',wallWidth);
-      checkBoards({base,cover},wallWidth,baseWidth,coverWidth,overlap);
+      checkBoards({base,cover},wallWidth,baseWidth,coverWidth);
       const gaps = ['front','left','right'].map(name => {
         const slabWidth = Number(field(name === 'front' ? 'width' : 'length').value);
         const width = slabWidth+(name === 'front' ? 48 : 24);
         const boards=elevationBoards(name,slabWidth);
-        if (name==='front') return checkBoards(boards,width,baseWidth,coverWidth,overlap);
+        if (name==='front') return checkBoards(boards,width,baseWidth,coverWidth);
         // The rear ends are notched to the house base-board face above the concrete base.
         const contact=Number(field('houseBaseRecession').value)-22;
-        const gap=boards.base[2][0]-boards.base[1][1],pitch=baseWidth+gap;
+        const gap=closestGap(width,baseWidth,coverWidth),pitch=baseWidth+gap;
         for (const [layer,w,offset] of [['base',baseWidth,0],['cover',coverWidth,(baseWidth+pitch-coverWidth)/2]]) {
           const expected=[];
           for(let a=offset;a+w<=width+.01;a+=pitch) {
@@ -2160,7 +2184,6 @@ try {
     const coverRows = () => claddingRows().filter(row => row.cells[0].textContent.startsWith('22 × 70'));
     assert(coverRows().some(row => hasRipWidth(row,30)),
       'Porch takeoff did not use the 30 mm cover boards');
-    assert(!field('cladding-warning').textContent,'Narrow cover meeting the 10 mm target should not warn');
     const cuts = () => claddingRows().map(row => row.textContent).join('\n');
     const before = cuts();
     field('show-designer').click();
@@ -2172,17 +2195,17 @@ try {
     edit('frontLeft',25);
     edit('width',2000);
     edit('width',1582);
-    near(checkBoards(elevationBoards('front',1582),1630,195,30,10),10,'Gap at exactly 10 mm overlap per side');
+    near(checkBoards(elevationBoards('front',1582),1630,195,30),10,'Gap at exactly 10 mm overlap per side');
     assert(!field('cladding-warning').textContent.includes('porch front'),
       'Exactly 10 mm of overlap should not warn for the front wall');
     edit('width',1583);
-    near(checkBoards(elevationBoards('front',1583),1631,195,30,9.9),10+1/7,
+    near(checkBoards(elevationBoards('front',1583),1631,195,30),10+1/7,
       'Gap with overlap just below 10 mm per side');
     assert(field('cladding-warning').textContent.includes('below 10 mm') &&
       field('cladding-warning').textContent.includes('porch front'),
       'Overlap just below 10 mm should warn for the front wall');
     edit('width',1486);
-    const tightGap = checkBoards(elevationBoards('front',1486),1534,195,30,.1);
+    const tightGap = checkBoards(elevationBoards('front',1486),1534,195,30);
     assert(tightGap > 10 && field('cladding-warning').textContent.includes('porch front'),
       'A tight layout with reduced but positive overlap should be allowed with a warning');
     const lastValid = field('drawing').innerHTML;

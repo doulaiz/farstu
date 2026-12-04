@@ -347,20 +347,23 @@
   var recommendedCladdingOverlap = 10;
   function claddingLayout(width, baseWidth, coverWidth) {
     const run = width - baseWidth;
-    const preferredOverlap = Math.min(recommendedCladdingOverlap, coverWidth / 3);
-    const preferredGaps = Math.ceil(run / (baseWidth + coverWidth - 2 * preferredOverlap));
+    const targetGap = 10;
+    const minGaps = Math.max(1, Math.floor(run / (baseWidth + coverWidth)) + 1);
     const maxGaps = Math.min(Math.ceil(run / baseWidth) - 1, Math.floor(run / coverWidth));
-    const gaps = Math.min(preferredGaps, maxGaps);
-    if (!(gaps >= 1)) return null;
+    if (!(maxGaps >= minGaps)) return null;
+    const ideal = run / (baseWidth + targetGap);
+    const fewer = Math.min(maxGaps, Math.max(minGaps, Math.floor(ideal)));
+    const more = Math.min(maxGaps, Math.max(minGaps, Math.ceil(ideal)));
+    const error = (count) => Math.abs(run / count - baseWidth - targetGap);
+    const gaps = error(fewer) < error(more) ? fewer : more;
     const pitch = run / gaps;
     const overlap = (coverWidth - (pitch - baseWidth)) / 2;
-    if (overlap <= 0) return null;
     return {
       pitch,
       overlap,
       base: Array.from({ length: gaps + 1 }, (_, i) => {
         const start = i === gaps ? run : i * pitch;
-        return [start, start + baseWidth];
+        return [start, i === gaps ? width : start + baseWidth];
       }),
       cover: Array.from({ length: gaps }, (_, i) => {
         const start = (i + 0.5) * pitch + (baseWidth - coverWidth) / 2;
