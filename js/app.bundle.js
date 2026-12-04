@@ -332,7 +332,7 @@
   var porchChipboardDepth = 12;
   var porchDrywallDepth = 13;
   function wallCore({ studDepth }) {
-    return [porchExteriorDepth, porchExteriorDepth + studDepth];
+    return [0, studDepth];
   }
   function porchWallLining(model) {
     const [, coreEnd] = wallCore(model);
@@ -988,7 +988,8 @@
         const cut = kind === "stud" ? Math.max(height(a), height(b)) : high(a) === top(a) && high(b) === top(b) && kind === "wall-plate" ? Math.hypot(b - a, top(b) - top(a)) : b - a;
         add(roles[kind], "frame", studWidth, studDepth, cut);
       }
-      const cladding = claddingLayout(face, houseBaseBoardWidth, houseCoverBoardWidth);
+      const shift = key === "front" ? -porchExteriorDepth : 0;
+      const cladding = claddingLayout(face + porchExteriorDepth - shift, houseBaseBoardWidth, houseCoverBoardWidth);
       if (!cladding) throw new Error(`Cladding boards do not fit the ${key} wall.`);
       for (const [layer, role, stockWidth, depth] of [
         ["base", "Base cladding boards", houseBaseBoardWidth, 22],
@@ -997,7 +998,8 @@
       ]) {
         const spans = layer === "counter" ? counterBattenSpans(face) : cladding[layer];
         const base = layer === "counter" ? 0 : -drip;
-        for (const [a, b] of spans) {
+        for (const [from, to] of spans) {
+          const a = from + (layer === "counter" ? 0 : shift), b = to + (layer === "counter" ? 0 : shift);
           const head = top(Math.max(0, a));
           const put = (cut) => add(role, layer === "counter" ? "batten" : "panel", stockWidth, depth, cut);
           if (a >= op.start && b <= op.end) {
@@ -1048,8 +1050,9 @@
     for (const size of [bargeboard.lower, bargeboard.upper]) {
       for (let i = 0; i < 2; i++) add("Bargeboards", "panel", size, bargeboard.thickness, roof.slopedRun);
     }
-    for (let y = start; y < length - model.wallThickness; y += 400) {
-      add("Ceiling battens", "service", 45, 28, width - 2 * model.wallThickness);
+    const inside = model.wallThickness - porchExteriorDepth;
+    for (let y = start; y < length - inside; y += 400) {
+      add("Ceiling battens", "service", 45, 28, width - 2 * inside);
     }
     return cuts;
   }
@@ -1905,14 +1908,14 @@ ${navigationTargets.join("\n")}
       const walls = [
         {
           start: sideStart,
-          end: l - t,
+          end: l - t + porchExteriorDepth,
           framingEnd: sideFrameEnd(m),
           opening: door,
           outline: (a, b, d, attr, inset = 0) => v.rect(structure, inset, -b, d, b - a, attr)
         },
         {
           start: sideStart,
-          end: l - t,
+          end: l - t + porchExteriorDepth,
           framingEnd: sideFrameEnd(m),
           opening: windows.right,
           outline: (a, b, d, attr, inset = 0) => v.rect(structure, w - d - inset, -b, d, b - a, attr)
@@ -1926,9 +1929,10 @@ ${navigationTargets.join("\n")}
         }
       ];
       for (const { start, end, framingEnd, opening, outline } of walls) {
-        outline(start, opening.start, t, s.hatch);
-        outline(opening.end, end, t, s.hatch);
-        if (opening !== door) outline(opening.start, opening.end, t * 0.46, glass);
+        const corner = opening === windows.front ? porchExteriorDepth : 0;
+        outline(start - corner, opening.start, t, s.hatch, -porchExteriorDepth);
+        outline(opening.end, end + corner, t, s.hatch, -porchExteriorDepth);
+        if (opening !== door) outline(opening.start, opening.end, t * 0.46, glass, -porchExteriorDepth);
         for (const [a, b] of wallPosts(start, framingEnd, opening, m.studWidth, m.studSpacing)) {
           if (b <= opening.start || a >= opening.end) outline(a, b, inner - outer, 'fill="#7a807d" stroke-width=".13"', outer);
         }
@@ -1936,10 +1940,10 @@ ${navigationTargets.join("\n")}
       const rtl = m.doorHanding === "rtl";
       const hinge = -(rtl ? door.end : door.start), direction = rtl ? 1 : -1;
       if (tread) v.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
-      v.line(structure, 0, hinge, -m.doorWidth, hinge);
+      v.line(structure, -porchExteriorDepth, hinge, -porchExteriorDepth - m.doorWidth, hinge);
       v.poly(structure, Array.from({ length: 25 }, (_, i) => {
         const angle = i * Math.PI / 48;
-        return [-m.doorWidth * Math.sin(angle), hinge + direction * m.doorWidth * Math.cos(angle)];
+        return [-porchExteriorDepth - m.doorWidth * Math.sin(angle), hinge + direction * m.doorWidth * Math.cos(angle)];
       }), 'stroke-width=".23"');
       v.rect(centre, -m.doorSideOverhang, -l - m.frontOverhang, m.roofWidth, l + m.frontOverhang - face);
       v.line(centre, w / 2, 150, w / 2, -l - m.frontOverhang - 130);
@@ -2026,7 +2030,7 @@ ${navigationTargets.join("\n")}
       }
       piersInElevation(front, m, m.pier.columns, m.frostLevel);
       front.rect(structure, 0, -m.slabThickness, w, m.slabThickness, gray);
-      front.rect(structure, 0, -m.drip, w, m.frontWallHeight + m.drip, 'fill="#f8f6ec"');
+      front.rect(structure, -porchExteriorDepth, -m.drip, w + 2 * porchExteriorDepth, m.frontWallHeight + m.drip, 'fill="#f8f6ec"');
       front.rect(structure, -m.doorSideOverhang, m.eave, m.roofWidth, m.roofTop - m.eave, roof);
       frontWindow(front, windows.front);
       groundLines(front, site, min - 700, max + 700);
@@ -2052,7 +2056,7 @@ ${navigationTargets.join("\n")}
         v.rect(structure, slabStart, -m.slabThickness, slabWidth, m.slabThickness, gray);
         const bottom = [[face, -m.drip]];
         if (!east && m.drip > 0) bottom.push([door.start, -m.drip], [door.start, 0], [door.end, 0], [door.end, -m.drip]);
-        bottom.push([l, -m.drip], [l, m.frontWallHeight], [face, m.rear]);
+        bottom.push([l + porchExteriorDepth, -m.drip], [l + porchExteriorDepth, m.frontWallHeight], [face, m.rear]);
         v.poly(structure, bottom.map(([y, z]) => [sign * y, z]), 'fill="#f8f6ec"', true);
         sideRoof(v, sign);
         if (east) v.label(labels, -face + 340, m.flashing.top, "D3", { weight: 700 });
@@ -2164,7 +2168,7 @@ ${navigationTargets.join("\n")}
       v.rect(structure, 0, -m.slabThickness, m.length, m.slabThickness, s.hatch);
       const window2 = m.windows.front;
       const cutsWindow = window2.start <= m.width / 2 && m.width / 2 <= window2.end;
-      const front = m.length - m.wallThickness;
+      const front = m.length + porchExteriorDepth - m.wallThickness;
       if (cutsWindow) {
         v.rect(structure, front, 0, m.wallThickness, window2.bottom, s.hatch);
         v.rect(structure, front, window2.top, m.wallThickness, m.frontWallHeight - window2.top, s.hatch);
@@ -2191,7 +2195,7 @@ ${navigationTargets.join("\n")}
         v.rect(structure, y - m.pier.radius, m.pierBottom, m.footingDiameter, m.footingDepth, s.hatch);
       }
       groundLines(v, site, -650, e + 250);
-      v.vertical(0, m.frontWallHeight, m.length - m.wallThickness, -9, `Rumsh\xF6jd ca ${mm(m.frontWallHeight)} till takregel`);
+      v.vertical(0, m.frontWallHeight, front, -9, `Rumsh\xF6jd ca ${mm(m.frontWallHeight)} till takregel`);
       v.label(labels, m.face + 120, m.roofTop + 220, "D1", { weight: 700 });
       if (m.pier.rows.length) v.label(labels, m.pier.rows[0] - 120, -m.slabThickness - 160, "D2", { weight: 700, anchor: "end" });
     });
@@ -3176,6 +3180,7 @@ ${navigationTargets.join("\n")}
     const form = $("settings");
     const svg = $("drawing");
     const { width: drawingWidth, height: drawingHeight } = svg.viewBox.baseVal;
+    const viewCentre = new DOMPoint(drawingWidth / 2, drawingHeight / 2);
     const {
       layerMenu,
       roofPresets,
@@ -3249,6 +3254,7 @@ ${navigationTargets.join("\n")}
     let drawingLayer;
     let zoom = 1, zoomX = 0, zoomY = 0;
     let panX = 0, panY = 0;
+    let wheelGesture, orbitFocus, pickOrbitFocus, projectOrbitFocus;
     let pointer;
     const defaultCamera = { azimuth: Math.PI / 4, elevation: Math.atan(0.66 / Math.SQRT2) };
     const cameraViews = {
@@ -3261,6 +3267,14 @@ ${navigationTargets.join("\n")}
     let cameraAngle = { ...defaultCamera };
     let cameraAnimation = 0;
     let cameraTransition = false;
+    function orbitProjection({ azimuth, elevation }) {
+      const sinA = Math.sin(azimuth), cosA = Math.cos(azimuth);
+      const sinE = Math.sin(elevation), cosE = Math.cos(elevation);
+      return ([x, y, z]) => [
+        0.866 * Math.SQRT2 * (cosA * x + sinA * y),
+        (sinE * (-sinA * x + cosA * y) - cosE * z) / Math.cos(defaultCamera.elevation)
+      ];
+    }
     function syncWallInputs() {
       for (const { input, members } of Object.values(wallInputs)) {
         input.checked = members.some((key) => wallVisibility[key]);
@@ -3429,7 +3443,7 @@ ${navigationTargets.join("\n")}
           return typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : NaN;
         };
         const width = numeric(side + "Width");
-        const thickness = savedFields.wallThickness === void 0 ? porchWallLining({ studDepth: numeric("studDepth") }).gypsum[1] : numeric("wallThickness");
+        const thickness = savedFields.wallThickness === void 0 ? porchWallLining({ studDepth: numeric("studDepth") }).gypsum[1] + porchExteriorDepth : numeric("wallThickness");
         const face = numeric("houseBaseHeight") > 0 ? numeric("houseBaseRecession") : 0;
         const span = side === "front" ? numeric("width") - 2 * thickness : numeric("length") - thickness - face;
         const left = (span - width) / 2;
@@ -3667,9 +3681,10 @@ ${navigationTargets.join("\n")}
       const planRecession = houseFacadeOffset(v);
       const rear = v.frontWallHeight + slope * (v.length - planRecession);
       const eave = v.frontWallHeight - slope * v.frontOverhang;
-      v.wallThickness = porchWallLining(v).gypsum[1];
-      const sideSpan = v.length - v.wallThickness;
-      const frontSpan = v.width - 2 * v.wallThickness;
+      const inside = porchWallLining(v).gypsum[1];
+      v.wallThickness = inside + porchExteriorDepth;
+      const sideSpan = v.length - inside;
+      const frontSpan = v.width - 2 * inside;
       if (sideSpan <= 0 || frontSpan <= 0) flag("The wall thickness leaves no clear interior span.", "studDepth", "width", "length");
       if (v.houseBaseHeight + 1 > v.houseWallHeight) {
         flag("The concrete base must end below the top of the existing house wall.", "houseBaseHeight", "houseWallHeight");
@@ -3692,7 +3707,8 @@ ${navigationTargets.join("\n")}
         ["side", "porch sides", "length"]
       ]) {
         if (bad.has(dimension2) || bad.has("houseBaseBoardWidth") || bad.has("houseCoverBoardWidth")) continue;
-        const layout = cladding[key] = claddingLayout(v[dimension2], v.houseBaseBoardWidth, v.houseCoverBoardWidth);
+        const span = v[dimension2] + (key === "house" ? 0 : key === "front" ? 2 * porchExteriorDepth : porchExteriorDepth);
+        const layout = cladding[key] = claddingLayout(span, v.houseBaseBoardWidth, v.houseCoverBoardWidth);
         if (!layout) {
           flag(
             `Cladding cannot fit the ${label} with full-width boards and covered gaps. Choose different board widths.`,
@@ -3727,7 +3743,7 @@ ${navigationTargets.join("\n")}
         const h = v[side + "Height"];
         const isFront = side === "front";
         const span = isFront ? frontSpan : sideSpan - planRecession;
-        const start = isFront ? v.wallThickness + v[side + "Left"] : sideSpan - v[side + "Left"] - w;
+        const start = isFront ? inside + v[side + "Left"] : sideSpan - v[side + "Left"] - w;
         const end = start + w;
         const available = (isFront ? v.frontWallHeight : rear - slope * (end - planRecession)) - h;
         if (w > span) flag(`The ${side} window is wider than its clear wall span.`, side + "Width", isFront ? "width" : "length", "studDepth");
@@ -3923,6 +3939,7 @@ ${navigationTargets.join("\n")}
     }
     function render(persist = true) {
       if (!latest) return;
+      if (persist) orbitFocus = void 0;
       const {
         width: W,
         length: L,
@@ -3998,10 +4015,7 @@ ${navigationTargets.join("\n")}
       const sinA = Math.sin(azimuth), cosA = Math.cos(azimuth);
       const sinE = Math.sin(elevation), cosE = Math.cos(elevation);
       const camera = [-sinA * cosE, cosA * cosE, sinE];
-      const raw = iso ? ([x, y, z]) => [
-        0.866 * Math.SQRT2 * (cosA * x + sinA * y),
-        (sinE * (-sinA * x + cosA * y) - cosE * z) / Math.cos(defaultCamera.elevation)
-      ] : plan ? ([x, y]) => [x, y] : front ? ([x, , z]) => [x, -z] : ([, y, z]) => [side === "left" ? y : -y, -z];
+      const raw = iso ? orbitProjection(cameraAngle) : plan ? ([x, y]) => [x, y] : front ? ([x, , z]) => [x, -z] : ([, y, z]) => [side === "left" ? y : -y, -z];
       const shapes = [];
       const doorTrimFaces = [];
       const labels2 = [];
@@ -4044,7 +4058,12 @@ ${navigationTargets.join("\n")}
       const roofFootprint = roof.map(([x, y]) => [x, y, groundLevel]);
       const houseBaseTop = groundLevel + houseBaseHeight;
       const baseBoardFace = housePlanRecession - houseBoardThickness;
-      const stripped = { start: Math.max(0, houseA), end: Math.min(W, houseB), bottom: Math.max(0, houseBaseTop), top: Math.min(R, houseWallHeight) };
+      const stripped = {
+        start: Math.max(-porchExteriorDepth, houseA),
+        end: Math.min(W + porchExteriorDepth, houseB),
+        bottom: Math.max(0, houseBaseTop),
+        top: Math.min(R, houseWallHeight)
+      };
       const stripFacade = stripped.start < stripped.end && stripped.bottom < stripped.top;
       const atBaseBoard = (x, z) => [x, baseBoardFace, z];
       const houseBaseColor = "#d5d5d5";
@@ -4081,7 +4100,7 @@ ${navigationTargets.join("\n")}
       const door = { start: housePlanRecession + offset, end: housePlanRecession + offset + doorWidth, bottom: 0, top: doorHeight };
       const rtl = doorHanding.value === "rtl";
       const hingeY = rtl ? door.end : door.start;
-      const swingPoint = (angle, distance, height = 0) => [-Math.sin(angle) * distance, hingeY + (rtl ? -1 : 1) * Math.cos(angle) * distance, height];
+      const swingPoint = (angle, distance, height = 0) => [-porchExteriorDepth - Math.sin(angle) * distance, hingeY + (rtl ? -1 : 1) * Math.cos(angle) * distance, height];
       const doorPoint = (angle, distance, depth, height) => {
         const [x, y, z] = swingPoint(angle, distance, height);
         return [x + Math.cos(angle) * depth, y + (rtl ? -1 : 1) * Math.sin(angle) * depth, z];
@@ -4094,14 +4113,16 @@ ${navigationTargets.join("\n")}
       const sideSection = (which) => (u, d, z) => [which === "left" ? d : W - d, u, z];
       const core = studDepth;
       const [outer, coreEnd] = wallCore(latest);
+      const outside = -porchExteriorDepth;
+      const layerDepth = (fraction) => outside + porchExteriorDepth * fraction;
       const bands = {
-        trim: [0, 0],
-        cover: [0, outer * 0.15],
-        base: [outer * 0.15, outer * 0.31],
-        nailers: [outer * 0.31, outer * 0.49],
-        counter: [outer * 0.49, outer * 0.65],
-        wind: [outer * 0.65, outer * 0.72],
-        exterior: [outer * 0.72, outer],
+        trim: [outside, outside],
+        cover: [outside, layerDepth(0.15)],
+        base: [layerDepth(0.15), layerDepth(0.31)],
+        nailers: [layerDepth(0.31), layerDepth(0.49)],
+        counter: [layerDepth(0.49), layerDepth(0.65)],
+        wind: [layerDepth(0.65), layerDepth(0.72)],
+        exterior: [layerDepth(0.72), outer],
         studs: [outer, coreEnd],
         cavity: [outer, coreEnd],
         ...porchWallLining(latest)
@@ -4224,11 +4245,13 @@ ${navigationTargets.join("\n")}
         if (roofFraming || visible("studs")) drawFrontBearingCap();
         const { vertical, rafters, deck, underlay, counterBattens, covering, baffle } = assembly;
         if (roofInputs.ceiling.checked) {
-          roofMember(T, W - T, housePlanRecession, L - T, -44 * vertical, -31 * vertical, "ceiling-lining", "#ecebe3");
+          const inside = T - porchExteriorDepth;
+          roofMember(inside, W - inside, housePlanRecession, L - inside, -44 * vertical, -31 * vertical, "ceiling-lining", "#ecebe3");
         }
         if (roofInputs.ceilingBattens.checked) {
-          for (let y = housePlanRecession; y < L - T; y += 400) {
-            roofMember(T, W - T, y, Math.min(y + 45, L - T), -31 * vertical, -3 * vertical, "ceiling-batten", "#c49b71");
+          const inside = T - porchExteriorDepth;
+          for (let y = housePlanRecession; y < L - inside; y += 400) {
+            roofMember(inside, W - inside, y, Math.min(y + 45, L - inside), -31 * vertical, -3 * vertical, "ceiling-batten", "#c49b71");
           }
         }
         if (roofInputs.vapour.checked) {
@@ -4260,7 +4283,7 @@ ${navigationTargets.join("\n")}
           }
         }
       }
-      function wallStrip(at, start, end, top, base, openings, wall, returnAt) {
+      function wallStrip(at, start, end, top, base, openings, wall) {
         return function strip(a, b, low, high, fill, kind, opacity = 1, layer2) {
           a = Math.max(start, a);
           b = Math.min(end, b);
@@ -4292,9 +4315,6 @@ ${navigationTargets.join("\n")}
                   ...wall && { "data-wall": wall }
                 }
               );
-              if (returnAt && ceiling === 0 && kind === `cladding-${layer2}`) {
-                face([at(x, 0), at(y, 0), returnAt(y, 0), returnAt(x, 0)], fill, { class: "cladding-facet", "data-layer": layer2 });
-              }
             };
             const x = cuts[i - 1], y = cuts[i];
             if (y <= x) continue;
@@ -4872,18 +4892,17 @@ ${navigationTargets.join("\n")}
             continue;
           }
           const cladding2 = key === "cover" || key === "base";
-          const end = isSide && !cladding2 ? length - depth : length;
+          const start = isSide ? 0 : Math.min(0, cladding2 ? outside : depth);
+          const end = isSide ? length - (cladding2 ? outside : depth) : length - start;
           const low = cladding2 ? -drip : 0;
           const opening = cladding2 && name === "door" ? { ...op, bottom: low } : op;
-          const strip = wallStrip(at2, 0, end, top, 0, [opening], name);
-          const dripStrip = cladding2 && drip > 0 ? wallStrip((u, z) => section2(u, depth - bands.base[1], z), 0, end, top, low, [opening], name, iso ? at2 : void 0) : null;
+          const strip = wallStrip(at2, start, end, top, low, [opening], name);
           const high = top(0);
-          const paint = (a, b, l, h, fill = wallColour[key], part = "wall-layer", alpha = 1) => {
-            if (l < 0) dripStrip?.(a, b, l, Math.min(0, h), fill, part, alpha, key);
-            strip(a, b, l, h, fill, part, alpha, key);
-          };
+          const paint = (a, b, l, h, fill = wallColour[key], part = "wall-layer", alpha = 1) => strip(a, b, l, h, fill, part, alpha, key);
           if (cladding2 || key === "counter") {
-            for (const [a, b] of cladding2 ? boards[key] : counterBattenSpans(end)) {
+            const shift = cladding2 && !isSide ? outside : 0;
+            for (const [from, to] of cladding2 ? boards[key] : counterBattenSpans(end)) {
+              const a = from + shift, b = to + shift;
               paint(a, b, low, high, wallColour[key], `cladding-${key}`);
               if (!cladding2) continue;
               const edge = Math.min(13, (b - a) * 0.2);
@@ -4894,10 +4913,10 @@ ${navigationTargets.join("\n")}
             }
           } else if (key === "nailers") {
             for (let z = 0; z < high; z += 600) {
-              paint(0, end, z, z + 48);
+              paint(start, end, z, z + 48);
             }
           } else {
-            paint(0, end, 0, high);
+            paint(start, end, 0, high);
             if (key === "wind" || key === "chipboard" || key === "gypsum") {
               for (let u = 1200; u < end; u += 1200) paint(u, u + 7, 0, high, "#394735", "sheet-joint", 0.3);
             }
@@ -4921,13 +4940,14 @@ ${navigationTargets.join("\n")}
             for (const part of pieces) if (part.length >= 3 && plane(part)) shapes.push([tag, part, attrs]);
           }
         }
-        const at = (u, z) => section2(u, 0, z);
+        const outerSection = (u, d, z) => section2(u, d + outside, z);
+        const at = (u, z) => outerSection(u, 0, z);
         const openingWall = { start: isSide ? housePlanRecession : 0, end: length, top };
         if (name === "door") {
           if (visible("trim")) {
             doorTrim(at, name, op, openingWall);
             drawOpeningHead((points, fill) => face(
-              points.map((point) => section2(...point)),
+              points.map((point) => outerSection(...point)),
               fill,
               { class: "face window-head", "data-door-part": "head-flashing" }
             ), op, openingWall, latest.trimWidth);
@@ -4945,7 +4965,7 @@ ${navigationTargets.join("\n")}
               { class: "face opening-guide window-opening" }
             );
           } else {
-            drawWindow(face, section2, op, openingWall, {
+            drawWindow(face, outerSection, op, openingWall, {
               key: name,
               pattern: windowMuntins[name].value,
               thickness: T,
@@ -4965,9 +4985,10 @@ ${navigationTargets.join("\n")}
         const posts = wallPosts2(framingStart, framingEnd, opening);
         function part(key, a, b, d, e) {
           const coreLayer = key === "studs" || key === "cavity";
-          const finish2 = coreLayer ? framingEnd : key === "cover" || key === "base" ? isFront ? W : L : end;
+          const isCladding = key === "cover" || key === "base";
+          const finish2 = coreLayer ? framingEnd : isFront ? end - Math.min(0, isCladding ? outside : d) : L - (isCladding ? outside : d);
           const x = isDoor ? (d + e) / 2 : W - (d + e) / 2;
-          const contact = coreLayer ? framingStart : !isFront && stripFacade && x >= stripped.start && x <= stripped.end && (x <= entryLeft || x >= entryRight) ? baseBoardFace : 0;
+          const contact = isFront ? Math.min(0, isCladding ? outside : d) : coreLayer ? framingStart : stripFacade && x >= stripped.start && x <= stripped.end && (x <= entryLeft || x >= entryRight) ? baseBoardFace : 0;
           if (a === 0) a = Math.min(0, contact);
           for (const [start2, stop] of [[contact, opening.start], [opening.end, finish2]]) {
             const lo = Math.max(a, start2), hi = Math.min(b, stop);
@@ -4982,7 +5003,8 @@ ${navigationTargets.join("\n")}
           if (!visible(key) || key === "trim") continue;
           const [d, e] = bands[key];
           if (key === "cover" || key === "base" || key === "counter") {
-            for (const [a, b] of key === "counter" ? counterBattenSpans(end) : boards[key]) part(key, a, b, d, e);
+            const shift = isFront && key !== "counter" ? outside : 0;
+            for (const [a, b] of key === "counter" ? counterBattenSpans(isFront ? end : L - d) : boards[key]) part(key, a + shift, b + shift, d, e);
           } else if (key === "studs") {
             for (const [a, b] of posts) part(key, a, b, d, e);
           } else if (key === "cavity") {
@@ -4993,7 +5015,7 @@ ${navigationTargets.join("\n")}
             }
             part(key, a, framingEnd, d, e);
           } else {
-            part(key, 0, end, d, e);
+            part(key, 0, isFront ? end - Math.min(0, d) : L - d, d, e);
           }
         }
         if (visible("trim")) {
@@ -5001,8 +5023,8 @@ ${navigationTargets.join("\n")}
           for (const [edge, dir] of [[opening.start, -1], [opening.end, 1]]) {
             const u = Math.max(keyForTrim === "front" ? 0 : housePlanRecession, Math.min(end, edge + dir * width));
             if (u !== edge) line(
-              at(edge, 0),
-              at(u, 0),
+              at(edge, outside),
+              at(u, outside),
               "opening-trim",
               { "data-layer": "trim", stroke: trimColour.value, "stroke-width": 2.5 }
             );
@@ -5010,8 +5032,8 @@ ${navigationTargets.join("\n")}
         }
         if (isDoor || timberOnly) {
           line(
-            at(opening.start, T / 2),
-            at(opening.end, T / 2),
+            at(opening.start, outside + T / 2),
+            at(opening.end, outside + T / 2),
             isDoor ? "door-opening" : "window-opening",
             { style: "stroke:#9a693c;stroke-width:1.7;stroke-dasharray:4 4" }
           );
@@ -5020,7 +5042,7 @@ ${navigationTargets.join("\n")}
         const { gap, setBack, jamb, rim, glassDepth } = windowProfile(opening, T);
         const l = opening.start + gap, r = opening.end - gap;
         const partWindow = (a, b, d, e, fill, part2) => face(
-          [at(a, d), at(b, d), at(b, e), at(a, e)],
+          [at(a, d + outside), at(b, d + outside), at(b, e + outside), at(a, e + outside)],
           fill,
           { class: `window-detail window-${part2}`, "data-window": keyForTrim, "data-window-part": part2 }
         );
@@ -5304,6 +5326,31 @@ ${navigationTargets.join("\n")}
         const [x, y] = raw(point);
         return [410 + (x - projectedCentre[0]) * scale, 246 + (y - projectedCentre[1]) * scale];
       };
+      const facePoints = iso ? /* @__PURE__ */ new WeakMap() : null;
+      if (iso) {
+        projectOrbitFocus = (point) => orbitProjection(cameraAngle)(subtract(point, cameraTarget)).map((value) => value * scale);
+        pickOrbitFocus = () => {
+          const x = ((viewCentre.x - zoomX - panX) / zoom - 410) / scale / (0.866 * Math.SQRT2);
+          const y = ((viewCentre.y - zoomY - panY) / zoom - 246) / scale * Math.cos(defaultCamera.elevation);
+          const origin = [
+            cameraTarget[0] + x * cosA - y * sinE * sinA,
+            cameraTarget[1] + x * sinA + y * sinE * cosA,
+            cameraTarget[2] - y * cosE
+          ];
+          const point = new DOMPoint((viewCentre.x - zoomX - panX) / zoom, (viewCentre.y - zoomY - panY) / zoom);
+          for (const polygon of [...layer.querySelectorAll("polygon")].reverse()) {
+            const points = facePoints.get(polygon);
+            if (!points || !polygon.isPointInFill(point)) continue;
+            const normal = plane(points);
+            if (!normal) continue;
+            const incidence = dot2(normal, camera);
+            if (Math.abs(incidence) <= epsilon2) continue;
+            const distance = dot2(normal, subtract(points[0], origin)) / incidence;
+            return origin.map((value, i) => value + distance * camera[i]);
+          }
+          return origin;
+        };
+      }
       const ns = "http://www.w3.org/2000/svg";
       const group = document.createDocumentFragment();
       const layer = document.createElementNS(ns, "g");
@@ -5752,11 +5799,15 @@ ${navigationTargets.join("\n")}
           stroke(...polygon, attrs, parent);
           return;
         }
+        function polygonNode(style) {
+          const element = node(tag, { points: coords, ...attrs, ...style }, void 0, parent);
+          if (facePoints && attrs.fill !== "none") facePoints.set(element, original ?? points);
+        }
         if (!original || points === original) {
-          node(tag, { points: coords, ...attrs }, void 0, parent);
+          polygonNode();
           return;
         }
-        if (attrs.fill !== "none") node("polygon", { points: coords, ...attrs, style: `${attrs.style || ""};stroke:none` }, void 0, parent);
+        if (attrs.fill !== "none") polygonNode({ style: `${attrs.style || ""};stroke:none` });
         if (attrs.style === "stroke:none" || attrs.class.includes("cladding-facet") || attrs.class.includes("tile-facet")) return;
         const edges = original.map((p, i) => [p, subtract(original[(i + 1) % original.length], p)]);
         for (let i = 0; i < points.length; i++) {
@@ -5977,6 +6028,7 @@ ${navigationTargets.join("\n")}
     function selectView(target) {
       cancelAnimationFrame(cameraAnimation);
       pointer = void 0;
+      orbitFocus = wheelGesture = void 0;
       clearTouch();
       const start = { ...cameraAngle };
       const desired = cameraViews[target];
@@ -6024,11 +6076,20 @@ ${navigationTargets.join("\n")}
       cameraAnimation = requestAnimationFrame(animate);
     }
     function orbit(dx, dy) {
+      wheelGesture = void 0;
+      if (!orbitFocus && (zoom !== 1 || zoomX + panX || zoomY + panY)) orbitFocus = pickOrbitFocus();
+      const before = orbitFocus && projectOrbitFocus(orbitFocus);
       cameraAngle.azimuth += dx * 0.01;
       cameraAngle.elevation = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, cameraAngle.elevation + dy * 0.01));
+      if (before) {
+        const after = projectOrbitFocus(orbitFocus);
+        panX += (before[0] - after[0]) * zoom;
+        panY += (before[1] - after[1]) * zoom;
+      }
       render(false);
     }
     function pan(dx, dy) {
+      orbitFocus = wheelGesture = void 0;
       panX += dx;
       panY += dy;
       applyDrawingTransform();
@@ -6053,6 +6114,7 @@ ${navigationTargets.join("\n")}
         const b = new DOMPoint(after.x, after.y).matrixTransform(inverse);
         const next = Math.max(1, Math.min(view === "3d" ? 12 : 4, zoom * factor));
         const ratio = next / zoom;
+        orbitFocus = wheelGesture = void 0;
         zoomX = view !== "3d" && next === 1 ? 0 : b.x - (a.x - zoomX - panX) * ratio;
         zoomY = view !== "3d" && next === 1 ? 0 : b.y - (a.y - zoomY - panY) * ratio;
         panX = panY = 0;
@@ -6107,15 +6169,28 @@ ${navigationTargets.join("\n")}
       else orbit(...direction);
     });
     svg.addEventListener("wheel", (event) => {
-      if (!event.deltaY || event.ctrlKey || event.metaKey || view !== "3d" && !event.altKey) return;
+      if (cameraTransition || !event.deltaY || event.ctrlKey || event.metaKey || view !== "3d" && !event.altKey) return;
       event.preventDefault();
       const next = view === "3d" ? wheelZoom(event, zoom, 12) : wheelZoom(event, zoom);
       if (next === zoom) return;
       const ctm = svg.getScreenCTM();
       if (!ctm) return;
       const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(ctm.inverse());
-      if (view === "3d") setZoom(next, 410, 246);
-      else setZoom(next, Math.max(0, Math.min(drawingWidth, point.x)), Math.max(0, Math.min(drawingHeight, point.y)));
+      const x = Math.max(0, Math.min(drawingWidth, point.x)), y = Math.max(0, Math.min(drawingHeight, point.y));
+      if (view !== "3d") {
+        setZoom(next, x, y);
+        return;
+      }
+      const continuing = wheelGesture && Math.hypot(wheelGesture.x - event.clientX, wheelGesture.y - event.clientY) < 2;
+      wheelGesture = next === 1 ? void 0 : { x: event.clientX, y: event.clientY };
+      orbitFocus = void 0;
+      const ratio = next / zoom;
+      zoomX = next === 1 ? 0 : viewCentre.x - ((continuing ? viewCentre.x : x) - zoomX - panX) * ratio;
+      zoomY = next === 1 ? 0 : viewCentre.y - ((continuing ? viewCentre.y : y) - zoomY - panY) * ratio;
+      panX = panY = 0;
+      zoom = next;
+      applyZoom();
+      paintMeasurements?.();
     }, { passive: false });
     document.addEventListener("keydown", (event) => {
       const input = event.target;

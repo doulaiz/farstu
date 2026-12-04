@@ -9,7 +9,7 @@ import { preserveZoomStrokes } from './zoom-strokes.js';
 import { pierLayout } from './foundation.js';
 import { createWorkspaceTabs } from './workspace-tabs.js';
 import { trackTouchGestures } from './touch-gestures.js';
-import { claddingLayout, clippedHeight, counterBattenSpans, houseBoardThickness, openingFrameIssues, porchWallLining, recommendedCladdingOverlap, sideFrameEnd, sideFrameStart, wallCore, wallMembers, wallPosts as posts } from './framing.js';
+import { claddingLayout, clippedHeight, counterBattenSpans, houseBoardThickness, openingFrameIssues, porchExteriorDepth, porchWallLining, recommendedCladdingOverlap, sideFrameEnd, sideFrameStart, wallCore, wallMembers, wallPosts as posts } from './framing.js';
 import { drawOpeningHead, drawWindow, openingHeadFlashing, sillProjection, windowCapOverhang, windowProfile, windowSillFlashing } from './windows.js';
 import { bargeboard, drainage, isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerSection, roofPitchGuidance, roofRearOffset, roofWidthRange, standingFlashing, tileGaugeLimit, tileSystems } from './roofing.js';
 import { clearLocalConfiguration, downloadSettings, loadSettings, saveSettings } from './storage.js';
@@ -27,6 +27,7 @@ export function initDesigner() {
   const form = $('settings');
   const svg = $('drawing');
   const { width: drawingWidth, height: drawingHeight } = svg.viewBox.baseVal;
+  const viewCentre = new DOMPoint(drawingWidth/2,drawingHeight/2);
   const {
     layerMenu, roofPresets, footingLayout, wallLayers, wallVisibility, wallInputs, roofInputs, doorButton, groundButton,
     doorHanding, doorWindow, roofMaterial, roofFinish, fields, windowSides, trimColour, houseWindows, houseBasementWindows,
@@ -77,6 +78,7 @@ export function initDesigner() {
   let drawingLayer;
   let zoom = 1, zoomX = 0, zoomY = 0;
   let panX = 0, panY = 0;
+  let wheelGesture, orbitFocus, pickOrbitFocus, projectOrbitFocus;
   let pointer;
   const defaultCamera = { azimuth: Math.PI/4, elevation: Math.atan(.66/Math.SQRT2) };
   const cameraViews = {
@@ -89,6 +91,15 @@ export function initDesigner() {
   let cameraAngle = { ...defaultCamera };
   let cameraAnimation = 0;
   let cameraTransition = false;
+
+  function orbitProjection({azimuth,elevation}) {
+    const sinA = Math.sin(azimuth), cosA = Math.cos(azimuth);
+    const sinE = Math.sin(elevation), cosE = Math.cos(elevation);
+    return ([x,y,z]) => [
+      .866*Math.SQRT2*(cosA*x+sinA*y),
+      (sinE*(-sinA*x+cosA*y)-cosE*z)/Math.cos(defaultCamera.elevation)
+    ];
+  }
 
   function syncWallInputs() {
     for (const {input,members} of Object.values(wallInputs)) {
@@ -275,7 +286,7 @@ export function initDesigner() {
       };
       const width = numeric(side+'Width');
       const thickness = savedFields.wallThickness === undefined
-        ? porchWallLining({studDepth:numeric('studDepth')}).gypsum[1] : numeric('wallThickness');
+        ? porchWallLining({studDepth:numeric('studDepth')}).gypsum[1]+porchExteriorDepth : numeric('wallThickness');
       const face = numeric('houseBaseHeight') > 0 ? numeric('houseBaseRecession') : 0;
       const span = side === 'front' ? numeric('width') - 2*thickness : numeric('length') - thickness - face;
       const left = (span-width)/2;
@@ -539,9 +550,10 @@ export function initDesigner() {
     const planRecession = roofRearOffset(v);
     const rear = v.frontWallHeight + slope * (v.length-planRecession);
     const eave = v.frontWallHeight - slope * v.frontOverhang;
-    v.wallThickness = porchWallLining(v).gypsum[1];
-    const sideSpan = v.length - v.wallThickness;
-    const frontSpan = v.width - 2 * v.wallThickness;
+    const inside = porchWallLining(v).gypsum[1];
+    v.wallThickness = inside+porchExteriorDepth;
+    const sideSpan = v.length-inside;
+    const frontSpan = v.width-2*inside;
     if (sideSpan <= 0 || frontSpan <= 0) flag('The wall thickness leaves no clear interior span.', 'studDepth', 'width', 'length');
     if (v.houseBaseHeight + 1 > v.houseWallHeight) {
       flag('The concrete base must end below the top of the existing house wall.', 'houseBaseHeight', 'houseWallHeight');
@@ -559,7 +571,8 @@ export function initDesigner() {
       ['house','existing house','houseWallWidth'],['front','porch front','width'],['side','porch sides','length']
     ]) {
       if (bad.has(dimension) || bad.has('houseBaseBoardWidth') || bad.has('houseCoverBoardWidth')) continue;
-      const layout = cladding[key] = claddingLayout(v[dimension],v.houseBaseBoardWidth,v.houseCoverBoardWidth);
+      const span = v[dimension]+(key === 'house' ? 0 : key === 'front' ? 2*porchExteriorDepth : porchExteriorDepth);
+      const layout = cladding[key] = claddingLayout(span,v.houseBaseBoardWidth,v.houseCoverBoardWidth);
       if (!layout) {
         flag(`Cladding cannot fit the ${label} with full-width boards and covered gaps. Choose different board widths.`,
           dimension,'houseBaseBoardWidth','houseCoverBoardWidth');
@@ -591,7 +604,7 @@ export function initDesigner() {
       const h = v[side + 'Height'];
       const isFront = side === 'front';
       const span = isFront ? frontSpan : sideSpan-planRecession;
-      const start = isFront ? v.wallThickness + v[side+'Left'] : sideSpan - v[side+'Left'] - w;
+      const start = isFront ? inside + v[side+'Left'] : sideSpan - v[side+'Left'] - w;
       const end = start + w;
       const available = (isFront ? v.frontWallHeight : rear - slope * (end-planRecession)) - h;
       if (w > span) flag(`The ${side} window is wider than its clear wall span.`, side + 'Width', isFront ? 'width' : 'length', 'studDepth');
@@ -769,6 +782,7 @@ export function initDesigner() {
 
   function render(persist = true) {
     if (!latest) return;
+    if (persist) orbitFocus = undefined;
     const { width: W, length: L, frontWallHeight: H, rear: R, eave: E, frontOverhang: F,
       roofWidth, doorSideOverhang, rightOverhang,
       slabHeight, slabDepth, drip, wallThickness: T, footingColumns, footingRows, footingDiameter, footingDepth, cladding,
@@ -804,10 +818,7 @@ export function initDesigner() {
     const sinA = Math.sin(azimuth), cosA = Math.cos(azimuth);
     const sinE = Math.sin(elevation), cosE = Math.cos(elevation);
     const camera = [-sinA*cosE,cosA*cosE,sinE];
-    const raw = iso ? ([x,y,z]) => [
-      .866*Math.SQRT2*(cosA*x+sinA*y),
-      (sinE*(-sinA*x+cosA*y)-cosE*z)/Math.cos(defaultCamera.elevation)
-    ]
+    const raw = iso ? orbitProjection(cameraAngle)
       : plan ? ([x,y]) => [x,y]
       : front ? ([x,,z]) => [x,-z]
       : ([,y,z]) => [side === 'left' ? y : -y,-z];
@@ -849,7 +860,8 @@ export function initDesigner() {
     const roofFootprint = roof.map(([x,y]) => [x,y,groundLevel]);
     const houseBaseTop = groundLevel + houseBaseHeight;
     const baseBoardFace = housePlanRecession-houseBoardThickness;
-    const stripped = {start:Math.max(0,houseA),end:Math.min(W,houseB),bottom:Math.max(0,houseBaseTop),top:Math.min(R,houseWallHeight)};
+    const stripped = {start:Math.max(-porchExteriorDepth,houseA),end:Math.min(W+porchExteriorDepth,houseB),
+      bottom:Math.max(0,houseBaseTop),top:Math.min(R,houseWallHeight)};
     const stripFacade = stripped.start < stripped.end && stripped.bottom < stripped.top;
     const atBaseBoard = (x,z) => [x,baseBoardFace,z];
     const houseBaseColor = '#d5d5d5';
@@ -885,7 +897,7 @@ export function initDesigner() {
     const rtl = doorHanding.value === 'rtl';
     const hingeY = rtl ? door.end : door.start;
     const swingPoint = (angle, distance, height = 0) =>
-      [-Math.sin(angle)*distance, hingeY+(rtl ? -1 : 1)*Math.cos(angle)*distance, height];
+      [-porchExteriorDepth-Math.sin(angle)*distance, hingeY+(rtl ? -1 : 1)*Math.cos(angle)*distance, height];
     const doorPoint = (angle, distance, depth, height) => {
       const [x,y,z] = swingPoint(angle,distance,height);
       return [x+Math.cos(angle)*depth,y+(rtl ? -1 : 1)*Math.sin(angle)*depth,z];
@@ -898,10 +910,12 @@ export function initDesigner() {
     const sideSection = (which) => (u,d,z) => [which === 'left' ? d : W-d,u,z];
     const core = studDepth;
     const [outer,coreEnd] = wallCore(latest);
+    const outside = -porchExteriorDepth;
+    const layerDepth = fraction => outside+porchExteriorDepth*fraction;
     const bands = {
-      trim:[0,0], cover:[0,outer*.15], base:[outer*.15,outer*.31],
-      nailers:[outer*.31,outer*.49], counter:[outer*.49,outer*.65], wind:[outer*.65,outer*.72],
-      exterior:[outer*.72,outer], studs:[outer,coreEnd], cavity:[outer,coreEnd],
+      trim:[outside,outside], cover:[outside,layerDepth(.15)], base:[layerDepth(.15),layerDepth(.31)],
+      nailers:[layerDepth(.31),layerDepth(.49)], counter:[layerDepth(.49),layerDepth(.65)], wind:[layerDepth(.65),layerDepth(.72)],
+      exterior:[layerDepth(.72),outer], studs:[outer,coreEnd], cavity:[outer,coreEnd],
       ...porchWallLining(latest)
     };
     const wallColour = Object.fromEntries(wallLayers.map(([key,,colour]) => [key,colour]));
@@ -1024,11 +1038,13 @@ export function initDesigner() {
       if (roofFraming || visible('studs')) drawFrontBearingCap();
       const {vertical,rafters,deck,underlay,counterBattens,covering,baffle} = assembly;
       if (roofInputs.ceiling.checked) {
-        roofMember(T,W-T,housePlanRecession,L-T,-44*vertical,-31*vertical,'ceiling-lining','#ecebe3');
+        const inside = T-porchExteriorDepth;
+        roofMember(inside,W-inside,housePlanRecession,L-inside,-44*vertical,-31*vertical,'ceiling-lining','#ecebe3');
       }
       if (roofInputs.ceilingBattens.checked) {
-        for (let y=housePlanRecession;y<L-T;y+=400) {
-          roofMember(T,W-T,y,Math.min(y+45,L-T),-31*vertical,-3*vertical,'ceiling-batten','#c49b71');
+        const inside = T-porchExteriorDepth;
+        for (let y=housePlanRecession;y<L-inside;y+=400) {
+          roofMember(inside,W-inside,y,Math.min(y+45,L-inside),-31*vertical,-3*vertical,'ceiling-batten','#c49b71');
         }
       }
       if (roofInputs.vapour.checked) {
@@ -1061,7 +1077,7 @@ export function initDesigner() {
       }
     }
 
-    function wallStrip(at, start, end, top, base, openings, wall, returnAt) {
+    function wallStrip(at, start, end, top, base, openings, wall) {
       return function strip(a, b, low, high, fill, kind, opacity = 1, layer) {
         a = Math.max(start,a);
         b = Math.min(end,b);
@@ -1096,9 +1112,6 @@ export function initDesigner() {
             face([at(x,bottom),at(clippedY,bottom),...upper.reverse().map(u => at(u,Math.min(ceiling,top(u))))],
               fill,{class:`cladding-facet ${kind}`,'fill-opacity':opacity,
                 ...(layer && {'data-layer':layer}),...(wall && {'data-wall':wall})});
-            if (returnAt && ceiling === 0 && kind === `cladding-${layer}`) {
-              face([at(x,0),at(y,0),returnAt(y,0),returnAt(x,0)],fill,{class:'cladding-facet','data-layer':layer});
-            }
           }
         }
       };
@@ -1566,21 +1579,18 @@ export function initDesigner() {
           continue;
         }
         const cladding = key === 'cover' || key === 'base';
-        const end = isSide && !cladding ? length-depth : length;
+        const start = isSide ? 0 : Math.min(0,cladding ? outside : depth);
+        const end = isSide ? length-(cladding ? outside : depth) : length-start;
         const low = cladding ? -drip : 0;
         const opening = cladding && name === 'door' ? {...op,bottom:low} : op;
-        const strip = wallStrip(at,0,end,top,0,[opening],name);
-        // The drip skirt projects outside the slab rim, while the siding above keeps its wall-layer depth.
-        const dripStrip = cladding && drip > 0
-          ? wallStrip((u,z) => section(u,depth-bands.base[1],z),0,end,top,low,[opening],name,iso ? at : undefined)
-          : null;
+        const strip = wallStrip(at,start,end,top,low,[opening],name);
         const high = top(0);
-        const paint = (a,b,l,h,fill = wallColour[key],part = 'wall-layer',alpha = 1) => {
-          if (l < 0) dripStrip?.(a,b,l,Math.min(0,h),fill,part,alpha,key);
+        const paint = (a,b,l,h,fill = wallColour[key],part = 'wall-layer',alpha = 1) =>
           strip(a,b,l,h,fill,part,alpha,key);
-        };
         if (cladding || key === 'counter') {
-          for (const [a,b] of cladding ? boards[key] : counterBattenSpans(end)) {
+          const shift = cladding && !isSide ? outside : 0;
+          for (const [from,to] of cladding ? boards[key] : counterBattenSpans(end)) {
+            const a = from+shift, b = to+shift;
             paint(a,b,low,high,wallColour[key],`cladding-${key}`);
             if (!cladding) continue;
             const edge = Math.min(13,(b-a)*.2);
@@ -1591,10 +1601,10 @@ export function initDesigner() {
           }
         } else if (key === 'nailers') {
           for (let z=0;z<high;z+=600) {
-            paint(0,end,z,z+48);
+            paint(start,end,z,z+48);
           }
         } else {
-          paint(0,end,0,high);
+          paint(start,end,0,high);
           if (key === 'wind' || key === 'chipboard' || key === 'gypsum') {
             for (let u=1200;u<end;u+=1200) paint(u,u+7,0,high,'#394735','sheet-joint',.30);
           }
@@ -1623,12 +1633,13 @@ export function initDesigner() {
           for (const part of pieces) if (part.length >= 3 && plane(part)) shapes.push([tag,part,attrs]);
         }
       }
-      const at = (u,z) => section(u,0,z);
+      const outerSection = (u,d,z) => section(u,d+outside,z);
+      const at = (u,z) => outerSection(u,0,z);
       const openingWall = {start:isSide ? housePlanRecession : 0,end:length,top};
       if (name === 'door') {
         if (visible('trim')) {
           doorTrim(at,name,op,openingWall);
-          drawOpeningHead((points,fill) => face(points.map(point => section(...point)),fill,
+          drawOpeningHead((points,fill) => face(points.map(point => outerSection(...point)),fill,
             {class:'face window-head','data-door-part':'head-flashing'}),op,openingWall,latest.trimWidth);
         }
         face([at(op.start,0),at(op.end,0),at(op.end,op.top),at(op.start,op.top)],
@@ -1638,7 +1649,7 @@ export function initDesigner() {
           face([at(op.start,op.bottom),at(op.end,op.bottom),at(op.end,op.top),at(op.start,op.top)],
             'none',{class:'face opening-guide window-opening'});
         } else {
-          drawWindow(face,section,op,openingWall,{
+          drawWindow(face,outerSection,op,openingWall,{
             key:name,pattern:windowMuntins[name].value,thickness:T,
             trim:visible('trim') ? latest.trimWidth : 0,trimColour:trimColour.value,traditionalTrim:true
           });
@@ -1655,9 +1666,10 @@ export function initDesigner() {
       const posts = wallPosts(framingStart,framingEnd,opening);
       function part(key,a,b,d,e) {
         const coreLayer = key === 'studs' || key === 'cavity';
-        const finish = coreLayer ? framingEnd : key === 'cover' || key === 'base' ? (isFront ? W : L) : end;
+        const isCladding = key === 'cover' || key === 'base';
+        const finish = coreLayer ? framingEnd : isFront ? end-Math.min(0,isCladding ? outside : d) : L-(isCladding ? outside : d);
         const x = isDoor ? (d+e)/2 : W-(d+e)/2;
-        const contact = coreLayer ? framingStart : !isFront && stripFacade && x >= stripped.start && x <= stripped.end &&
+        const contact = isFront ? Math.min(0,isCladding ? outside : d) : coreLayer ? framingStart : stripFacade && x >= stripped.start && x <= stripped.end &&
           (x <= entryLeft || x >= entryRight) ? baseBoardFace : 0;
         if (a === 0) a = Math.min(0,contact);
         for (const [start,stop] of [[contact,opening.start],[opening.end,finish]]) {
@@ -1670,7 +1682,8 @@ export function initDesigner() {
         if (!visible(key) || key === 'trim') continue;
         const [d,e] = bands[key];
         if (key === 'cover' || key === 'base' || key === 'counter') {
-          for (const [a,b] of key === 'counter' ? counterBattenSpans(end) : boards[key]) part(key,a,b,d,e);
+          const shift = isFront && key !== 'counter' ? outside : 0;
+          for (const [a,b] of key === 'counter' ? counterBattenSpans(isFront ? end : L-d) : boards[key]) part(key,a+shift,b+shift,d,e);
         } else if (key === 'studs') {
           for (const [a,b] of posts) part(key,a,b,d,e);
         } else if (key === 'cavity') {
@@ -1681,25 +1694,25 @@ export function initDesigner() {
           }
           part(key,a,framingEnd,d,e);
         } else {
-          part(key,0,end,d,e);
+          part(key,0,isFront ? end-Math.min(0,d) : L-d,d,e);
         }
       }
       if (visible('trim')) {
         const width = latest.trimWidth;
         for (const [edge,dir] of [[opening.start,-1],[opening.end,1]]) {
           const u = Math.max(keyForTrim === 'front' ? 0 : housePlanRecession,Math.min(end,edge+dir*width));
-          if (u !== edge) line(at(edge,0),at(u,0),'opening-trim',
+          if (u !== edge) line(at(edge,outside),at(u,outside),'opening-trim',
             {'data-layer':'trim',stroke:trimColour.value,'stroke-width':2.5});
         }
       }
       if (isDoor || timberOnly) {
-        line(at(opening.start,T/2),at(opening.end,T/2),isDoor ? 'door-opening' : 'window-opening',
+        line(at(opening.start,outside+T/2),at(opening.end,outside+T/2),isDoor ? 'door-opening' : 'window-opening',
           {style:'stroke:#9a693c;stroke-width:1.7;stroke-dasharray:4 4'});
         return;
       }
       const {gap,setBack,jamb,rim,glassDepth} = windowProfile(opening,T);
       const l = opening.start+gap, r = opening.end-gap;
-      const partWindow = (a,b,d,e,fill,part) => face([at(a,d),at(b,d),at(b,e),at(a,e)],fill,
+      const partWindow = (a,b,d,e,fill,part) => face([at(a,d+outside),at(b,d+outside),at(b,e+outside),at(a,e+outside)],fill,
         {class:`window-detail window-${part}`, 'data-window':keyForTrim, 'data-window-part':part});
       partWindow(l,l+rim,setBack,setBack+jamb,'#ecebe0','frame');
       partWindow(r-rim,r,setBack,setBack+jamb,'#ecebe0','frame');
@@ -1919,6 +1932,29 @@ export function initDesigner() {
       const [x,y] = raw(point);
       return [410 + (x-projectedCentre[0])*scale, 246 + (y-projectedCentre[1])*scale];
     };
+    const facePoints = iso ? new WeakMap() : null;
+    if (iso) {
+      projectOrbitFocus = point => orbitProjection(cameraAngle)(subtract(point,cameraTarget)).map(value => value*scale);
+      pickOrbitFocus = () => {
+        const x = ((viewCentre.x-zoomX-panX)/zoom-410)/scale/(.866*Math.SQRT2);
+        const y = ((viewCentre.y-zoomY-panY)/zoom-246)/scale*Math.cos(defaultCamera.elevation);
+        // Start on the plane through the porch centre, then intersect the frontmost rendered face.
+        const origin = [cameraTarget[0]+x*cosA-y*sinE*sinA,
+          cameraTarget[1]+x*sinA+y*sinE*cosA,cameraTarget[2]-y*cosE];
+        const point = new DOMPoint((viewCentre.x-zoomX-panX)/zoom,(viewCentre.y-zoomY-panY)/zoom);
+        for (const polygon of [...layer.querySelectorAll('polygon')].reverse()) {
+          const points = facePoints.get(polygon);
+          if (!points || !polygon.isPointInFill(point)) continue;
+          const normal = plane(points);
+          if (!normal) continue;
+          const incidence = dot(normal,camera);
+          if (Math.abs(incidence) <= epsilon) continue;
+          const distance = dot(normal,subtract(points[0],origin))/incidence;
+          return origin.map((value,i) => value+distance*camera[i]);
+        }
+        return origin;
+      };
+    }
     const ns = 'http://www.w3.org/2000/svg';
     const group = document.createDocumentFragment();
     const layer = document.createElementNS(ns,'g');
@@ -2246,11 +2282,15 @@ export function initDesigner() {
         stroke(...polygon,attrs,parent);
         return;
       }
+      function polygonNode(style) {
+        const element = node(tag,{points:coords,...attrs,...style},undefined,parent);
+        if (facePoints && attrs.fill !== 'none') facePoints.set(element,original ?? points);
+      }
       if (!original || points === original) {
-        node(tag,{points:coords,...attrs},undefined,parent);
+        polygonNode();
         return;
       }
-      if (attrs.fill!=='none') node('polygon',{points:coords,...attrs,style:`${attrs.style || ''};stroke:none`},undefined,parent);
+      if (attrs.fill!=='none') polygonNode({style:`${attrs.style || ''};stroke:none`});
       if (attrs.style === 'stroke:none' || attrs.class.includes('cladding-facet') || attrs.class.includes('tile-facet')) return;
       const edges = original.map((p,i) => [p,subtract(original[(i+1)%original.length],p)]);
       for (let i=0;i<points.length;i++) {
@@ -2461,6 +2501,7 @@ export function initDesigner() {
   function selectView(target) {
     cancelAnimationFrame(cameraAnimation);
     pointer = undefined;
+    orbitFocus = wheelGesture = undefined;
     clearTouch();
     const start = { ...cameraAngle };
     const desired = cameraViews[target];
@@ -2509,11 +2550,20 @@ export function initDesigner() {
     cameraAnimation = requestAnimationFrame(animate);
   }
   function orbit(dx,dy) {
+    wheelGesture = undefined;
+    if (!orbitFocus && (zoom !== 1 || zoomX+panX || zoomY+panY)) orbitFocus = pickOrbitFocus();
+    const before = orbitFocus && projectOrbitFocus(orbitFocus);
     cameraAngle.azimuth += dx*.01;
     cameraAngle.elevation = Math.max(-Math.PI/2,Math.min(Math.PI/2,cameraAngle.elevation+dy*.01));
+    if (before) {
+      const after = projectOrbitFocus(orbitFocus);
+      panX += (before[0]-after[0])*zoom;
+      panY += (before[1]-after[1])*zoom;
+    }
     render(false);
   }
   function pan(dx,dy) {
+    orbitFocus = wheelGesture = undefined;
     panX += dx;
     panY += dy;
     applyDrawingTransform();
@@ -2538,6 +2588,7 @@ export function initDesigner() {
       const b = new DOMPoint(after.x,after.y).matrixTransform(inverse);
       const next = Math.max(1,Math.min(view === '3d' ? 12 : 4, zoom*factor));
       const ratio = next/zoom;
+      orbitFocus = wheelGesture = undefined;
       zoomX = view !== '3d' && next === 1 ? 0 : b.x-(a.x-zoomX-panX)*ratio;
       zoomY = view !== '3d' && next === 1 ? 0 : b.y-(a.y-zoomY-panY)*ratio;
       panX = panY = 0;
@@ -2588,15 +2639,28 @@ export function initDesigner() {
     else orbit(...direction);
   });
   svg.addEventListener('wheel', (event) => {
-    if (!event.deltaY || event.ctrlKey || event.metaKey || (view !== '3d' && !event.altKey)) return;
+    if (cameraTransition || !event.deltaY || event.ctrlKey || event.metaKey || (view !== '3d' && !event.altKey)) return;
     event.preventDefault();
     const next = view === '3d' ? wheelZoom(event, zoom, 12) : wheelZoom(event, zoom);
     if (next === zoom) return;
     const ctm = svg.getScreenCTM();
     if (!ctm) return;
     const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(ctm.inverse());
-    if (view === '3d') setZoom(next,410,246);
-    else setZoom(next,Math.max(0,Math.min(drawingWidth,point.x)),Math.max(0,Math.min(drawingHeight,point.y)));
+    const x = Math.max(0,Math.min(drawingWidth,point.x)), y = Math.max(0,Math.min(drawingHeight,point.y));
+    if (view !== '3d') {
+      setZoom(next,x,y);
+      return;
+    }
+    const continuing = wheelGesture && Math.hypot(wheelGesture.x-event.clientX,wheelGesture.y-event.clientY) < 2;
+    wheelGesture = next === 1 ? undefined : {x:event.clientX,y:event.clientY};
+    orbitFocus = undefined;
+    const ratio = next/zoom;
+    zoomX = next === 1 ? 0 : viewCentre.x-((continuing ? viewCentre.x : x)-zoomX-panX)*ratio;
+    zoomY = next === 1 ? 0 : viewCentre.y-((continuing ? viewCentre.y : y)-zoomY-panY)*ratio;
+    panX = panY = 0;
+    zoom = next;
+    applyZoom();
+    paintMeasurements?.();
   },{passive:false});
   document.addEventListener('keydown', (event) => {
     const input = event.target;

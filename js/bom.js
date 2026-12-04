@@ -1,5 +1,5 @@
 import { deromeCatalogue } from './derome.js';
-import { claddingLayout, clippedHeight, counterBattenSpans, sideFrameEnd, sideFrameStart, wallMembers } from './framing.js';
+import { claddingLayout, clippedHeight, counterBattenSpans, porchExteriorDepth, sideFrameEnd, sideFrameStart, wallMembers } from './framing.js';
 import { bargeboard, fascia, outriggerWidth, roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset } from './roofing.js';
 import { porchWindowTrim } from './windows.js';
 
@@ -51,7 +51,8 @@ function takeoff(model) {
       add(roles[kind],'frame',studWidth,studDepth,cut);
     }
 
-    const cladding = claddingLayout(face,houseBaseBoardWidth,houseCoverBoardWidth);
+    const shift = key === 'front' ? -porchExteriorDepth : 0;
+    const cladding = claddingLayout(face+porchExteriorDepth-shift,houseBaseBoardWidth,houseCoverBoardWidth);
     if (!cladding) throw new Error(`Cladding boards do not fit the ${key} wall.`);
     for (const [layer,role,stockWidth,depth] of [
       ['base','Base cladding boards',houseBaseBoardWidth,22],
@@ -60,7 +61,8 @@ function takeoff(model) {
     ]) {
       const spans = layer === 'counter' ? counterBattenSpans(face) : cladding[layer];
       const base = layer === 'counter' ? 0 : -drip;
-      for (const [a,b] of spans) {
+      for (const [from,to] of spans) {
+        const a = from+(layer === 'counter' ? 0 : shift), b = to+(layer === 'counter' ? 0 : shift);
         const head = top(Math.max(0,a));
         const put = cut => add(role,layer === 'counter' ? 'batten' : 'panel',stockWidth,depth,cut);
         if (a >= op.start && b <= op.end) {
@@ -113,8 +115,9 @@ function takeoff(model) {
   for (const size of [bargeboard.lower,bargeboard.upper]) {
     for (let i=0;i<2;i++) add('Bargeboards','panel',size,bargeboard.thickness,roof.slopedRun);
   }
-  for (let y=start;y<length-model.wallThickness;y+=400) {
-    add('Ceiling battens','service',45,28,width-2*model.wallThickness);
+  const inside = model.wallThickness-porchExteriorDepth;
+  for (let y=start;y<length-inside;y+=400) {
+    add('Ceiling battens','service',45,28,width-2*inside);
   }
   return cuts;
 }

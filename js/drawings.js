@@ -1,7 +1,7 @@
 import { createSheet, decimal, level, mm } from './drawing-svg.js';
 import { permitSettings } from './permit-settings.js';
 import { pierLayout } from './foundation.js';
-import { sideFrameEnd, sideFrameStart, wallCore, wallPosts } from './framing.js';
+import { porchExteriorDepth, sideFrameEnd, sideFrameStart, wallCore, wallPosts } from './framing.js';
 import { isLowPitchMetal, roofAssembly, roofEaveProfile, roofFrame, roofLedgerDepth, roofLedgerSection, roofRearOffset, standingFlashing } from './roofing.js';
 
 const existing = 'WALLS_EXISTING', structure = 'STRUCTURE_NEW', hidden = 'HIDDEN_FOUNDATION';
@@ -132,17 +132,18 @@ export function floorPlan(m, site, date) {
     const [outer,inner] = wallCore(m);
     const sideStart = sideFrameStart(m);
     const walls = [
-      { start: sideStart, end: l - t, framingEnd: sideFrameEnd(m), opening: door,
+      { start: sideStart, end: l - t + porchExteriorDepth, framingEnd: sideFrameEnd(m), opening: door,
         outline: (a, b, d, attr, inset = 0) => v.rect(structure, inset, -b, d, b - a, attr) },
-      { start: sideStart, end: l - t, framingEnd: sideFrameEnd(m), opening: windows.right,
+      { start: sideStart, end: l - t + porchExteriorDepth, framingEnd: sideFrameEnd(m), opening: windows.right,
         outline: (a, b, d, attr, inset = 0) => v.rect(structure, w - d - inset, -b, d, b - a, attr) },
       { start: 0, end: w, framingEnd: w, opening: windows.front,
         outline: (a, b, d, attr, inset = 0) => v.rect(structure, a, -l+inset, b - a, d, attr) }
     ];
     for (const { start, end, framingEnd, opening, outline } of walls) {
-      outline(start, opening.start, t, s.hatch);
-      outline(opening.end, end, t, s.hatch);
-      if (opening !== door) outline(opening.start, opening.end, t * .46, glass);
+      const corner = opening === windows.front ? porchExteriorDepth : 0;
+      outline(start-corner, opening.start, t, s.hatch, -porchExteriorDepth);
+      outline(opening.end, end+corner, t, s.hatch, -porchExteriorDepth);
+      if (opening !== door) outline(opening.start, opening.end, t * .46, glass, -porchExteriorDepth);
       for (const [a, b] of wallPosts(start, framingEnd, opening, m.studWidth, m.studSpacing)) {
         if (b <= opening.start || a >= opening.end) outline(a, b, inner-outer, 'fill="#7a807d" stroke-width=".13"', outer);
       }
@@ -150,10 +151,10 @@ export function floorPlan(m, site, date) {
     const rtl = m.doorHanding === 'rtl';
     const hinge = -(rtl ? door.end : door.start), direction = rtl ? 1 : -1;
     if (tread) v.rect(structure, tread.x, -tread.end, -tread.x, tread.end - tread.start, gray);
-    v.line(structure, 0, hinge, -m.doorWidth, hinge);
+    v.line(structure, -porchExteriorDepth, hinge, -porchExteriorDepth-m.doorWidth, hinge);
     v.poly(structure, Array.from({ length: 25 }, (_, i) => {
       const angle = i * Math.PI / 48;
-      return [-m.doorWidth * Math.sin(angle), hinge + direction * m.doorWidth * Math.cos(angle)];
+      return [-porchExteriorDepth-m.doorWidth * Math.sin(angle), hinge + direction * m.doorWidth * Math.cos(angle)];
     }), 'stroke-width=".23"');
     v.rect(centre, -m.doorSideOverhang, -l - m.frontOverhang, m.roofWidth, l + m.frontOverhang - face);
     v.line(centre, w / 2, 150, w / 2, -l - m.frontOverhang - 130);
@@ -248,7 +249,7 @@ export function elevations(m, site, date) {
     }
     piersInElevation(front, m, m.pier.columns, m.frostLevel);
     front.rect(structure, 0, -m.slabThickness, w, m.slabThickness, gray);
-    front.rect(structure, 0, -m.drip, w, m.frontWallHeight + m.drip, 'fill="#f8f6ec"');
+    front.rect(structure, -porchExteriorDepth, -m.drip, w+2*porchExteriorDepth, m.frontWallHeight + m.drip, 'fill="#f8f6ec"');
     front.rect(structure, -m.doorSideOverhang, m.eave, m.roofWidth, m.roofTop - m.eave, roof);
     frontWindow(front, windows.front);
     groundLines(front, site, min - 700, max + 700);
@@ -275,7 +276,7 @@ export function elevations(m, site, date) {
       v.rect(structure, slabStart, -m.slabThickness, slabWidth, m.slabThickness, gray);
       const bottom = [[face,-m.drip]];
       if (!east && m.drip > 0) bottom.push([door.start,-m.drip], [door.start,0], [door.end,0], [door.end,-m.drip]);
-      bottom.push([l,-m.drip], [l,m.frontWallHeight], [face,m.rear]);
+      bottom.push([l+porchExteriorDepth,-m.drip], [l+porchExteriorDepth,m.frontWallHeight], [face,m.rear]);
       v.poly(structure, bottom.map(([y,z]) => [sign*y,z]), 'fill="#f8f6ec"', true);
       sideRoof(v, sign);
       if (east) v.label(labels, -face + 340, m.flashing.top, 'D3', { weight: 700 });
@@ -386,7 +387,7 @@ export function section(m, site, date) {
     v.rect(structure, 0, -m.slabThickness, m.length, m.slabThickness, s.hatch);
     const window = m.windows.front;
     const cutsWindow = window.start <= m.width / 2 && m.width / 2 <= window.end;
-    const front = m.length - m.wallThickness;
+    const front = m.length+porchExteriorDepth-m.wallThickness;
     if (cutsWindow) {
       v.rect(structure, front, 0, m.wallThickness, window.bottom, s.hatch);
       v.rect(structure, front, window.top, m.wallThickness, m.frontWallHeight - window.top, s.hatch);
@@ -409,7 +410,7 @@ export function section(m, site, date) {
       v.rect(structure, y - m.pier.radius, m.pierBottom, m.footingDiameter, m.footingDepth, s.hatch);
     }
     groundLines(v, site, -650, e + 250);
-    v.vertical(0, m.frontWallHeight, m.length - m.wallThickness, -9, `Rumshöjd ca ${mm(m.frontWallHeight)} till takregel`);
+    v.vertical(0, m.frontWallHeight, front, -9, `Rumshöjd ca ${mm(m.frontWallHeight)} till takregel`);
     v.label(labels, m.face + 120, m.roofTop + 220, 'D1', { weight: 700 });
     if (m.pier.rows.length) v.label(labels, m.pier.rows[0] - 120, -m.slabThickness - 160, 'D2', { weight: 700, anchor: 'end' });
   });

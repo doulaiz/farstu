@@ -99,13 +99,13 @@ export function openingFrameIssues(start, end, top, op, studWidth, studSpacing) 
 
 export const clippedHeight = (top, fn, u) => Math.max(0,Math.min(top(u),fn(u)));
 
-const porchExteriorDepth = 24;
+export const porchExteriorDepth = 24;
 const porchVapourDepth = 1;
 const porchChipboardDepth = 12;
 const porchDrywallDepth = 13;
 
 export function wallCore({studDepth}) {
-  return [porchExteriorDepth,porchExteriorDepth+studDepth];
+  return [0,studDepth];
 }
 
 export function porchWallLining(model) {

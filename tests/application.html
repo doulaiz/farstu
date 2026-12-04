@@ -333,9 +333,9 @@ try {
     const recessed = {...model,houseBaseHeight:600,houseBaseRecession:200,rear:model.rear-slope*200};
     const plateCuts = buildBom(recessed).flatMap(row => row.cuts)
       .filter(cut => cut.role === 'Wall plates').map(cut => cut.length).sort((a,b) => a-b);
-    const sideSpan = 2200-119-178;
+    const sideSpan = 2200-95-178;
     const slopedPlate = Math.ceil(sideSpan*Math.hypot(1,slope));
-    assert(plateCuts.join() === [331,572,sideSpan,slopedPlate,slopedPlate,2800,2800].join(),
+    assert(plateCuts.join() === [355,572,sideSpan,slopedPlate,slopedPlate,2800,2800].join(),
       'Takeoff must shorten both sloped plates, the right bottom plate and the door-side rear bottom plate');
     const windowCuts = bom.flatMap(row => row.cuts).filter(cut => cut.role === 'Window trim');
     const capCuts = windowCuts.filter(cut => cut.width === 35);
@@ -552,7 +552,7 @@ try {
     };
     walls.forEach(verifySpacingArrows);
     const verifyFrontSpacing = (wall, spacing) => {
-      const top = () => 2350, opening = {start:950,end:1850,bottom:900,top:1900};
+      const top = () => 2350, opening = {start:926,end:1826,bottom:900,top:1900};
       const centres = [...new Set(wallMembers(0,2800,top,opening,45,spacing,true)
         .filter(member => member.kind === 'stud' &&
           member.high((member.a + member.b) / 2) > member.low((member.a + member.b) / 2))
@@ -642,7 +642,8 @@ try {
         near(rafter.width / scale,timber,'Plan rafter width');
         near(rafter.y,ledger.y + ledger.height,'Rafter starts at the ledger');
         near((rafter.y + rafter.height - ledger.y) / scale,run,'Rafter reaches the eave');
-        if (i) near(Number(spacing[i-1].textContent.replace(/\s/g,'')),Math.round((rafter.x-rafters[i-1].x)/scale),'Actual bay spacing');
+        if (i) assert(Math.abs(Number(spacing[i-1].textContent.replace(/\s/g,''))-(rafter.x-rafters[i-1].x)/scale)<.501,
+          'Actual bay spacing differs from the rounded label');
       });
       const outriggers = [...plan.querySelectorAll('[data-member="outrigger"]')].map(row => row.getBBox());
       for (const [side,belongs] of [
@@ -816,14 +817,13 @@ try {
       if (studWidth) edit('studWidth',studWidth);
       if (rafterWidth) edit('rafterWidth',rafterWidth);
       assert(!field('status').textContent.trim(),`${name}: the test design was rejected`);
-      const wallThickness = value('studDepth')+50;
-      const span = value('length')-wallThickness;
-      const coreInset = 24;
-      const frameEnd = value('length')-coreInset-value('studDepth');
+      const liningDepth = value('studDepth')+26;
+      const span = value('length')-liningDepth;
+      const frameEnd = value('length')-value('studDepth');
       const recess = value('houseBaseHeight') ? value('houseBaseRecession') : 0;
       const frameStart = Math.max(0,recess-22);
       const [front,left,right] = [...field('construction-drawings').querySelectorAll('.construction-wall svg')];
-      verifyWall(front,`${name}, front wall`,0,value('width'),wallThickness+value('frontLeft'),
+      verifyWall(front,`${name}, front wall`,0,value('width'),liningDepth+value('frontLeft'),
         value('frontWidth'),value('frontBottom'),value('frontBottom')+value('frontHeight'));
       verifyWall(left,`${name}, door wall`,frameStart,frameEnd,recess+value('offset'),value('doorWidth'),0,value('doorHeight'));
       verifyWall(right,`${name}, right wall`,frameStart,frameEnd,span-value('rightLeft')-value('rightWidth'),
@@ -844,9 +844,9 @@ try {
       });
       const leftEdge = -value('doorSideOverhang'), slabWidth = value('width');
       const rightEdge = leftEdge+width;
-      const leftFly = leftEdge+timber/2 < coreInset;
-      const rightFly = slabWidth-rightEdge+timber/2 < coreInset;
-      const coreMid = coreInset+value('studDepth')/2;
+      const leftFly = leftEdge+timber/2 < 0;
+      const rightFly = slabWidth-rightEdge+timber/2 < 0;
+      const coreMid = value('studDepth')/2;
       const leftCentre = leftFly ? Math.max(leftEdge+1.5*timber,coreMid) : leftEdge+timber/2;
       const rightCentre = rightFly ? Math.min(rightEdge-1.5*timber,slabWidth-coreMid) : rightEdge-timber/2;
       const bays = Math.max(leftFly || rightFly ? 2 : 1,Math.ceil((rightCentre-leftCentre)/spacing));
@@ -1052,13 +1052,17 @@ try {
       const [left,right] = edges('.slab-plan');
       const scale = (right-left)/Number(field('width').value);
       for (const [layer,start,thickness] of [
-        ['studs',24,depth],['cavity',24,depth],['vapour',24+depth,1],
-        ['chipboard',25+depth,12],['gypsum',37+depth,13]
+        ['studs',0,depth],['cavity',0,depth],['vapour',depth,1],
+        ['chipboard',1+depth,12],['gypsum',13+depth,13]
       ]) {
         const [a,b] = edges(`.wall-plan[data-layer="${layer}"]`);
         near((a-left)/scale,start,`${layer} starts at the wrong depth`);
         near((b-a)/scale,thickness,`${layer} has the wrong thickness`);
       }
+      const exterior = ['cover','base','nailers','counter','wind'].map(layer => edges(`.wall-plan[data-layer="${layer}"]`));
+      near((left-exterior[0][0])/scale,24,'Cover boards stand outside the slab edge');
+      assert(exterior.every(([a,b],i) => b < left && (!i || Math.abs(a-exterior[i-1][1]) < .01)),
+        'Cladding and backing layers are not in order outside the framing');
     }
     const saved = JSON.parse(localStorage.getItem(settingsKey));
     saved.fields.wallThickness = '300';
@@ -1841,6 +1845,33 @@ try {
     near(matrix().a,centred.a,'Reduced-motion reset restored zoom');
   });
 
+  await check('3D wheel centres the pointed surface and orbit keeps it centred',async () => {
+    await load(true);
+    const svg = field('drawing');
+    const layer = () => svg.querySelector('.drawing-layer');
+    const roofCentre = () => {
+      const points = svg.querySelector('polygon.roof-covering').points;
+      return [...points].reduce((p,q) => new win.DOMPoint(p.x+q.x/points.length,p.y+q.y/points.length),new win.DOMPoint());
+    };
+    const centre = new win.DOMPoint(410,262.5).matrixTransform(svg.getScreenCTM());
+    const point = roofCentre().matrixTransform(layer().getScreenCTM());
+    assert(Math.hypot(point.x-centre.x,point.y-centre.y)>10,'The zoom test must start off centre');
+    // Keep the synthetic mouse position on the surface even when the browser rounds client coordinates.
+    const wheel = () => svg.dispatchEvent(new win.WheelEvent('wheel',{
+      bubbles:true,cancelable:true,clientX:Math.round(point.x),clientY:Math.round(point.y),deltaY:-180
+    }));
+    const verify = message => {
+      const at = roofCentre().matrixTransform(layer().getScreenCTM());
+      assert(Math.hypot(at.x-centre.x,at.y-centre.y)<2.5,message);
+    };
+    wheel();
+    verify('The pointed surface did not move to the centre');
+    wheel();
+    verify('A second wheel tick shifted the centred surface');
+    svg.dispatchEvent(new win.KeyboardEvent('keydown',{bubbles:true,key:'ArrowRight'}));
+    verify('The centred surface drifted during orbit');
+  });
+
   await check('View buttons rotate and recenter before switching between 3D and flat drawings',async () => {
     await load(true);
     const svg = field('drawing');
@@ -2026,12 +2057,13 @@ try {
       const facade = bounds(doc.querySelector(house ? '.house-facade' : '.slab-edge'));
       const scale = (facade.right-facade.left)/wallWidth;
       const slice = house ? facade.top+1 : facade.top-(Number(field('frontWallHeight').value)-20)*scale;
+      const start = facade.left-(name === 'front' || name === 'right' ? 24*scale : 0);
       const spans = selector => {
         const fragments = [...doc.querySelectorAll(selector)].map(bounds)
           .filter(b => b.top <= slice && slice < b.bottom).sort((a,b) => a.left-b.left);
         const boards = [];
         for (const {left,right} of fragments) {
-          const a = (left-facade.left)/scale, b = (right-facade.left)/scale;
+          const a = (left-start)/scale, b = (right-start)/scale;
           const last = boards.at(-1);
           if (last && Math.abs(last[1]-a) < .01) last[1] = b;
           else boards.push([a,b]);
@@ -2066,8 +2098,9 @@ try {
       const {base,cover} = elevationBoards('house',wallWidth);
       checkBoards({base,cover},wallWidth,baseWidth,coverWidth,overlap);
       const gaps = ['front','left','right'].map(name => {
-        const width = Number(field(name === 'front' ? 'width' : 'length').value);
-        const boards=elevationBoards(name,width);
+        const slabWidth = Number(field(name === 'front' ? 'width' : 'length').value);
+        const width = slabWidth+(name === 'front' ? 48 : 24);
+        const boards=elevationBoards(name,slabWidth);
         if (name==='front') return checkBoards(boards,width,baseWidth,coverWidth,overlap);
         // The rear ends are notched to the house base-board face above the concrete base.
         const contact=Number(field('houseBaseRecession').value)-22;
@@ -2096,7 +2129,7 @@ try {
       const x = value => (value-slab.left)/scale-houseLeft;
       const walls = [...doc.querySelectorAll('.house-plan')].map(bounds).map(b => [x(b.left),x(b.right)]);
       assert(walls.length === 2,'Top view did not leave a gap for the existing entry');
-      const porchLeft = -houseLeft, porchRight = porchLeft+Number(field('width').value);
+      const porchLeft = -houseLeft-24, porchRight = porchLeft+Number(field('width').value)+48;
       for (const [layer,layout] of Object.entries({base,cover})) {
         const actual = [...doc.querySelectorAll(`.house-cladding-plan[data-house-layer="${layer}"]`)]
           .map(bounds).sort((a,b) => a.left-b.left);
@@ -2136,24 +2169,24 @@ try {
     assert(cuts() === before,'Changing only the house wall width changed the porch takeoff');
     field('show-designer').click();
     edit('houseBaseBoardWidth',195);
-    edit('frontLeft',0);
+    edit('frontLeft',25);
     edit('width',2000);
-    edit('width',1630);
-    near(checkBoards(elevationBoards('front',1630),1630,195,30,10),10,'Gap at exactly 10 mm overlap per side');
+    edit('width',1582);
+    near(checkBoards(elevationBoards('front',1582),1630,195,30,10),10,'Gap at exactly 10 mm overlap per side');
     assert(!field('cladding-warning').textContent.includes('porch front'),
       'Exactly 10 mm of overlap should not warn for the front wall');
-    edit('width',1631);
-    near(checkBoards(elevationBoards('front',1631),1631,195,30,9.9),10+1/7,
+    edit('width',1583);
+    near(checkBoards(elevationBoards('front',1583),1631,195,30,9.9),10+1/7,
       'Gap with overlap just below 10 mm per side');
     assert(field('cladding-warning').textContent.includes('below 10 mm') &&
       field('cladding-warning').textContent.includes('porch front'),
       'Overlap just below 10 mm should warn for the front wall');
-    edit('width',1534);
-    const tightGap = checkBoards(elevationBoards('front',1534),1534,195,30,.1);
+    edit('width',1486);
+    const tightGap = checkBoards(elevationBoards('front',1486),1534,195,30,.1);
     assert(tightGap > 10 && field('cladding-warning').textContent.includes('porch front'),
       'A tight layout with reduced but positive overlap should be allowed with a warning');
     const lastValid = field('drawing').innerHTML;
-    field('width').value = '1364';
+    field('width').value = '1316';
     field('width').dispatchEvent(new win.Event('input',{bubbles:true}));
     assert(field('status').textContent.includes('Cladding cannot fit the porch front') &&
       field('width').getAttribute('aria-invalid') === 'true' && field('drawing').innerHTML === lastValid,
@@ -2194,7 +2227,7 @@ try {
           near(stud.width,value('studWidth'),`${side} full rear stud width`);
           near(plates[0].start,contact,`${side} rear plate position`);
           near(Math.max(...plates.map(p => p.start+p.width)),
-            value('length')-24-value('studDepth'),`${side} front plate position`);
+            value('length')-value('studDepth'),`${side} front plate position`);
         }
         doc.querySelector('[data-view="plan"]').click();
         const slab = doc.querySelector('.slab-plan').getBBox();
@@ -2229,7 +2262,7 @@ try {
       const top=edge.y-Number(field('frontWallHeight').value)*s-
         Math.tan(Number(field('pitch').value)*Math.PI/180)*(Number(field('length').value)-(face+22))*s;
       const gaps=[...doc.querySelectorAll('.house-cladding-gap')].map(p=>p.getBBox());
-      assert(gaps.length && gaps.every(b=> b.x>=edge.x-.01 && b.x+b.width<=edge.x+edge.width+.01 &&
+      assert(gaps.length && gaps.every(b=> b.x>=edge.x-24*s-.01 && b.x+b.width<=edge.x+edge.width+24*s+.01 &&
         b.y>=top-.01 && b.y+b.height<=edge.y+.01),'Black gaps escape the enclosed facade');
       assert(gaps.some(b=>Math.abs(b.y-top)<.01),'Removal did not reach the roof underside');
       assert([...doc.querySelectorAll('.cladding-cover:not([data-layer])')].some(p=>{
@@ -2793,9 +2826,15 @@ try {
     change(field('permit-sheet'), 'A-2');
     assert(!field('drawings-status').textContent, 'Updated windows did not compile into the drawings');
     const glass = [...doc.querySelectorAll('[data-sheet="A-2"] [data-layer="STRUCTURE_NEW"] rect[fill="#e8f4f7"]')];
-    assert(glass.length === 2 && Math.abs(Number(glass[0].getAttribute('y')) - 102.05) < .001 &&
-      Math.abs(Number(glass[1].getAttribute('x')) - 95.45) < .001,
+    assert(glass.length === 2 && Math.abs(Number(glass[0].getAttribute('y')) - 102.29) < .001 &&
+      Math.abs(Number(glass[1].getAttribute('x')) - 95.21) < .001,
       'Permit plan did not use front and right clearances');
+    const hatched = [...doc.querySelectorAll('[data-sheet="A-2"] [data-layer="STRUCTURE_NEW"] rect[fill="url(#A-2-hatch)"]')];
+    const frontEnds = hatched.filter(rect => rect.getAttribute('height') === '1.45');
+    assert(frontEnds.length === 2, 'Missing permit plan front wall segments');
+    near(Number(frontEnds[0].getAttribute('x')),90.76,'Front cladding reaches the left exterior corner');
+    near(Number(frontEnds[1].getAttribute('x'))+Number(frontEnds[1].getAttribute('width')),119.24,
+      'Front cladding reaches the right exterior corner');
     field('show-designer').click();
     edit('rightLeft', 150);
     field('rightBottom').value = '1500';
