@@ -28,6 +28,20 @@ export const planningTopics = [
           : 'Do not rely on the ledger until sound structural backing is verified. Consider an independently supported rear beam if none is suitable.']),
       'Specify rear rafter connectors and front uplift ties; do not fix through cladding alone.'
     ]
+  },
+  {
+    title: '3. Bracing, headers and slab anchorage',
+    fields: [
+      { key: 'wallBracing', label: 'Proposed wall bracing system', initial: '', options: ['Structural sheathing', 'Engineered frame or straps'] },
+      { key: 'slabAnchorage', label: 'Slab anchorage detail reference', initial: '', maxLength: 65 }
+    ],
+    review: (model, site) => [
+      `Bracing: ${site.wallBracing || 'not selected'}. Slab detail: ${site.slabAnchorage || 'not supplied'}.`,
+      ...(model.windows?.front ? [
+        `Front wall rough spans beside the window: ${Math.round(model.windows.front.start)} and ${Math.round(model.width-model.windows.front.end)} mm. These include the jamb and corner framing; they are not rated bracing lengths.`
+      ] : []),
+      'Trace lateral loads and uplift from the roof through the braced walls and hold-downs into the foundation. Specify panel edges and fixings, engineered headers and bearings, sill anchors and a capillary break.'
+    ]
   }
 ];
 

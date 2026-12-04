@@ -1750,6 +1750,20 @@ ${navigationTargets.join("\n")}
         ...site.rearSupport === "Independent beam and posts" ? ["The model still shows a ledger. Draw a rear beam, posts, bracing and designed footings before using this alternative. Keep a separate weatherproof joint at the house."] : [site.ledgerBacking && site.ledgerBacking !== "No suitable backing found" ? "Backing is recorded, not verified. Check condition, anchor embedment, edge distances and how the existing wall and foundation carry the reactions." : "Do not rely on the ledger until sound structural backing is verified. Consider an independently supported rear beam if none is suitable."],
         "Specify rear rafter connectors and front uplift ties; do not fix through cladding alone."
       ]
+    },
+    {
+      title: "3. Bracing, headers and slab anchorage",
+      fields: [
+        { key: "wallBracing", label: "Proposed wall bracing system", initial: "", options: ["Structural sheathing", "Engineered frame or straps"] },
+        { key: "slabAnchorage", label: "Slab anchorage detail reference", initial: "", maxLength: 65 }
+      ],
+      review: (model, site) => [
+        `Bracing: ${site.wallBracing || "not selected"}. Slab detail: ${site.slabAnchorage || "not supplied"}.`,
+        ...model.windows?.front ? [
+          `Front wall rough spans beside the window: ${Math.round(model.windows.front.start)} and ${Math.round(model.width - model.windows.front.end)} mm. These include the jamb and corner framing; they are not rated bracing lengths.`
+        ] : [],
+        "Trace lateral loads and uplift from the roof through the braced walls and hold-downs into the foundation. Specify panel edges and fixings, engineered headers and bearings, sill anchors and a capillary break."
+      ]
     }
   ];
   function loadInputs(site) {
@@ -2259,7 +2273,8 @@ ${navigationTargets.join("\n")}
     if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, "KONTROLLERAS: PLINTBOTTEN \xD6VER ANTAGET TJ\xC4LDJUP");
     s.cloud(213, 215, 189, `OBS: VERIFIERA DIMENSIONERING / SN\xD6ZON ${decimal(site.snow)} kN/m\xB2`);
     s.pending([
-      "Dimensionera konsolreglar, avv\xE4xlingar, upplag, vindf\xF6rankring och syllinf\xE4stning f\xF6r platsens laster.",
+      "Dimensionera konsolreglar, avv\xE4xlingar, upplag och f\xF6rankring f\xF6r platsens laster.",
+      "Redovisa tak- och v\xE4ggstabilisering, syllankare och kapill\xE4rbrytning under syll.",
       "Projektera fuktskydd vid tak, f\xF6nster, d\xF6rr och syll samt grundl\xE4ggning, frostskydd och eventuellt r\xE4cke.",
       "Verifiera till\xE4mpliga regler: bl.a. BFS 2024:6 och BFS 2024:8, eller \xE4ldre regler d\xE4r \xF6verg\xE5ngen medger det."
     ]);

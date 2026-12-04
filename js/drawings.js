@@ -432,7 +432,8 @@ export function section(m, site, date) {
   if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, 'KONTROLLERAS: PLINTBOTTEN ÖVER ANTAGET TJÄLDJUP');
   s.cloud(213, 215, 189, `OBS: VERIFIERA DIMENSIONERING / SNÖZON ${decimal(site.snow)} kN/m²`);
   s.pending([
-    'Dimensionera konsolreglar, avväxlingar, upplag, vindförankring och syllinfästning för platsens laster.',
+    'Dimensionera konsolreglar, avväxlingar, upplag och förankring för platsens laster.',
+    'Redovisa tak- och väggstabilisering, syllankare och kapillärbrytning under syll.',
     'Projektera fuktskydd vid tak, fönster, dörr och syll samt grundläggning, frostskydd och eventuellt räcke.',
     'Verifiera tillämpliga regler: bl.a. BFS 2024:6 och BFS 2024:8, eller äldre regler där övergången medger det.'
   ]);
