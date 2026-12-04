@@ -44,3 +44,11 @@ test('ventilation guidance follows the heating decision and flags an unspecified
   assert.match(review(4, { porchHeating: 'Heated', highVentDetail: 'V-01' }), /High outlet detail: V-01/);
   assert.doesNotMatch(review(4, { porchHeating: 'Unheated' }), /Vented concept/);
 });
+
+test('roof edges keep the slab datum and change the verge detail with covering', () => {
+  const model = { roofMaterial: 'standingSeam', frontOverhang: 250, doorSideOverhang: 180, rightOverhang: 220 };
+  assert.match(review(5, {}, model), /route away from the foundation.*continuous fixing strip.*front 250 mm; sides 180 \/ 220 mm/);
+  assert.match(review(5, { gutterSupport: 'Rafters', roofDischarge: 'Soakaway' }, { ...model, roofMaterial: 'tiles' }),
+    /Rafters.*Soakaway.*raised first batten/);
+  assert.notDeepEqual(planningTopics[5].diagrams(model)[1], planningTopics[5].diagrams({ ...model, roofMaterial: 'tiles' })[1]);
+});

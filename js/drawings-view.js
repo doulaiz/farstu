@@ -103,6 +103,26 @@ export function createDrawingsView($) {
         list.append(item);
       }
       section.append(heading, list);
+      for (const {title, paths} of topic.diagrams?.(model) ?? []) {
+        const figure = document.createElement('figure');
+        const caption = document.createElement('figcaption');
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns,'svg');
+        svg.setAttribute('viewBox','0 0 150 110');
+        svg.setAttribute('width','240');
+        svg.style.maxWidth = '100%';
+        svg.setAttribute('aria-hidden','true');
+        for (const d of paths) {
+          const path = document.createElementNS(ns,'path');
+          path.setAttribute('d',d);
+          path.setAttribute('fill','none');
+          path.setAttribute('stroke','currentColor');
+          svg.append(path);
+        }
+        caption.textContent = `${title} (schematic, not to scale).`;
+        figure.append(svg, caption);
+        section.append(figure);
+      }
       return section;
     }));
     const sheets = compileDrawings(model, values).map(({ id, svg }) => {

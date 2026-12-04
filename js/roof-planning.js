@@ -85,6 +85,34 @@ export const planningTopics = [
           ? 'Check drying and condensation for the unheated enclosure; do not assume the heated roof build-up applies.'
           : 'Decide whether the porch will be heated before specifying the insulation, vapour control or ventilation.'])
     ]
+  },
+  {
+    title: '6. Eave and verge construction',
+    fields: [
+      { key: 'gutterSupport', label: 'Proposed gutter bracket support', initial: '', options: ['Fascia', 'Rafters'] },
+      { key: 'roofDischarge', label: 'Downpipe discharge destination', initial: '', maxLength: 65 }
+    ],
+    review: (model, site) => [
+      `Bracket support: ${site.gutterSupport || 'not selected'}. Discharge: ${site.roofDischarge || 'not specified; route away from the foundation'}.`,
+      'Carry secondary drainage over the drip flashing into the gutter. Verify bracket backing and spacing, falls, overflow and any soffit screening.',
+      model.roofMaterial === 'tiles'
+        ? 'Tiles: show the raised first batten, supplier-specific gauge, verge underflashing and tile restraint.'
+        : 'Standing seam: show the folded edge and continuous fixing strip or the approved system equivalent.',
+      `Overhangs are measured from slab edges: front ${model.frontOverhang} mm; sides ${model.doorSideOverhang} / ${model.rightOverhang} mm.`
+    ],
+    diagrams: model => [
+      { title: 'Eave: underlay drains over drip flashing into gutter', paths: [
+        'M12 24 L103 54 L112 63', 'M12 34 L94 61 V90 H84 V58', 'M102 69 Q122 108 143 69',
+        'M94 75 H107', ...(model.roofMaterial === 'tiles' ? ['M76 45 V32 H84 V48'] : [])
+      ] },
+      model.roofMaterial === 'tiles'
+        ? { title: 'Tile verge: underflashing turns up behind the verge cap', paths: [
+          'M12 67 H106 V40', 'M12 76 H99 V102 H112 V53', 'M86 46 H120 V83', 'M12 53 H86'
+        ] }
+        : { title: 'Metal verge: folded cap engages a continuous fixing strip', paths: [
+          'M12 67 H107 V45', 'M12 76 H99 V102 H112 V50', 'M12 61 H87 L105 40 H120 V87 H114 V81'
+        ] }
+    ]
   }
 ];
 
