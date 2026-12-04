@@ -26,3 +26,4 @@ Farstu Designer is a planning aid. It does not calculate structural loads, verif
 
 In **Permit drawings → Roof planning and verification**, review the structural assumptions and open checks. Enter site-specific planning inputs in **Site & Permit Details → Roof planning inputs**. Blank design loads are not treated as zero.
 The [TräGuiden design guidance](https://www.traguiden.se/konstruktion/dimensionering/) and [roof examples](https://www.traguiden.se/konstruktion/konstruktionsexempel/tak/) are references, not substitutions for the selected roof supplier's details or professional verification.
+The tiled eave detail shows **Fotplåt (4)** over a separate **Remsa av YEP 2500 (8)**, following the [TräGuiden eave principle](https://www.traguiden.se/konstruktion/konstruktionsexempel/tak/underlag-av-trapanel/tak-med-tegelpannor/principlosning/). Both are listed in the roof materials schedule; confirm the strip and laps with the selected roof system.

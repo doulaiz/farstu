@@ -471,8 +471,11 @@
   }
   var fascia = { thickness: 22, depth: 195 };
   var drainage = { gutterWidth: 125, pipeDiameter: 87 };
+  var tileEaveStripWidth = 200;
   function roofEaveProfile(model) {
     const { deck, underlay, covering } = roofAssembly(model);
+    const tiles = model.roofMaterial === "tiles";
+    const atEave = (y, z) => [y, z - covering - y * model.slope];
     const fasciaTop = deck - covering;
     const rim = fasciaTop - 30;
     const radius = drainage.gutterWidth / 2;
@@ -490,7 +493,8 @@
       ],
       gutter,
       outlet: [centre2, rim - radius],
-      apron: [[-35, underlay - covering + 35 * model.slope + 1], [0, underlay - covering + 1]],
+      apron: tiles ? [atEave(-100, deck + 1), atEave(0, deck + 1)] : [atEave(-35, underlay + 1), atEave(0, underlay + 1)],
+      yepStrip: tiles ? [atEave(-tileEaveStripWidth, deck + 0.5), atEave(0, deck + 0.5)] : null,
       drip: [fascia.thickness + 20, rim - 12]
     };
   }
@@ -587,7 +591,16 @@
         { id: "verge-underflashing", role: "Verge underflashing / underlay upstand", quantity: vergeLength, unit: "m", basis: "Allowance; confirm the selected roof system" }
       ] : [],
       { id: "verge-flashing", role: "Metal verge flashing", quantity: vergeLength, unit: "m", basis: roofMaterial === "tiles" ? "Cap flashing on both verges" : "Both sloping roof edges" },
-      { id: "eave-flashing", role: "Metal eave drip flashing", quantity: edgeLength, unit: "m", basis: "Directs water into the gutter" },
+      { id: "eave-flashing", role: "Metal eave drip flashing (Fotpl\xE5t)", quantity: edgeLength, unit: "m", basis: "Directs water into the gutter" },
+      ...roofMaterial === "tiles" ? [
+        {
+          id: "eave-yep-strip",
+          role: "Remsa av YEP 2500",
+          quantity: edgeLength,
+          unit: "m",
+          basis: "Separate eave strip beneath the fotpl\xE5t; confirm strip width and laps with the tile system supplier"
+        }
+      ] : [],
       { id: "wall-abutment", role: "Standing flashing (st\xE5ndskiva) at house wall", quantity: edgeLength, unit: "m", basis: "Tie into the wall drainage layer behind the cladding; verify upstand, ends and laps" },
       { id: "gutter", role: "Half-round gutter", quantity: edgeLength, unit: "m", basis: `${drainage.gutterWidth} mm wide at the front eave` },
       { id: "downpipe", role: "Downpipe and outlet", quantity: 1, unit: "set", basis: `${drainage.pipeDiameter} mm diameter with a ${drainage.gutterWidth}/${drainage.pipeDiameter} outlet at the right-hand end` },
@@ -1214,6 +1227,11 @@
     "verge-underflashing": hornbach2(44, "nock-ranndalsremsa-mataki-haloten-0-5x15m/6754178", "Membrane strip price proxy (659 SEK per 15 m roll)"),
     "verge-flashing": hornbach2(90, "vindskivebeslag-lindab-visk-110x2000mm-svart/5143562"),
     "eave-flashing": hornbach2(85, "fotplat-lindab-svart-50x150x2000mm/5099602"),
+    "eave-yep-strip": hornbach2(
+      8.34,
+      "underlagspapp-mataki-yap-2200-14-0-67x15m/5108188",
+      "Budget proxy only: 0.20 m of strip width at 41.69 SEK/m\xB2; source YEP 2500 separately"
+    ),
     "wall-abutment": hornbach2(
       160,
       "vagganslutning-precit-2000x30x0-5mm-antracit/12515989",
@@ -1808,16 +1826,16 @@ ${navigationTargets.join("\n")}
       review: (model, site) => [
         `Bracket support: ${site.gutterSupport || "not selected"}. Discharge: ${site.roofDischarge || "not specified; route away from the foundation"}.`,
         "Carry secondary drainage over the drip flashing into the gutter. Verify bracket backing and spacing, falls, overflow and any soffit screening.",
-        model.roofMaterial === "tiles" ? "Tiles: show the raised first batten, supplier-specific gauge, verge underflashing and tile restraint." : "Standing seam: show the folded edge and continuous fixing strip or the approved system equivalent.",
+        model.roofMaterial === "tiles" ? "Tiles: install the separate Remsa av YEP 2500 (8) under the Fotpl\xE5t (4), then lap the main underlay over the flashing into the gutter. Verify compatibility, widths and laps with the selected system. Also detail the raised first batten, supplier-specific gauge, verge underflashing and tile restraint." : "Standing seam: show the folded edge and continuous fixing strip or the approved system equivalent.",
         `Overhangs are measured from slab edges: front ${model.frontOverhang} mm; sides ${model.doorSideOverhang} / ${model.rightOverhang} mm.`
       ],
       diagrams: (model) => [
-        { title: "Eave: underlay drains over drip flashing into gutter", paths: [
+        { title: model.roofMaterial === "tiles" ? "Tile eave: Fotpl\xE5t (4) over Remsa av YEP 2500 (8), with main underlay lapped over the flashing" : "Eave: underlay drains over drip flashing into gutter", paths: [
           "M12 24 L103 54 L112 63",
           "M12 34 L94 61 V90 H84 V58",
           "M102 69 Q122 108 143 69",
           "M94 75 H107",
-          ...model.roofMaterial === "tiles" ? ["M76 45 V32 H84 V48"] : []
+          ...model.roofMaterial === "tiles" ? ["M65 47 L94 57", "M76 45 V32 H84 V48"] : []
         ] },
         model.roofMaterial === "tiles" ? { title: "Tile verge: underflashing turns up behind the verge cap", paths: [
           "M12 67 H106 V40",
@@ -2331,12 +2349,13 @@ ${navigationTargets.join("\n")}
         const path = (baffle + rafters) / 2;
         v.line(hidden, m.face, m.rear + path, e, m.eave + path);
       }
-      const { board, gutter, apron, drip } = roofEaveProfile(m);
+      const { board, gutter, apron, drip, yepStrip } = roofEaveProfile(m);
       const eaveHeight = m.eave + roofAssembly(m).covering;
       const eavePoints = (points) => points.map(([y, z]) => [e + y, eaveHeight + z]);
       v.poly(structure, eavePoints(board), s.hatch, true);
       v.poly(structure, eavePoints(gutter), 'stroke-width=".45"');
-      v.poly(structure, eavePoints([...apron, drip]), 'stroke-width=".45"');
+      if (yepStrip) v.poly(structure, eavePoints(yepStrip), 'data-eave-part="yep-strip" stroke="#666957" stroke-width=".28"');
+      v.poly(structure, eavePoints([...apron, drip]), 'data-eave-part="fotplat" stroke-width=".45"');
       v.line(structure, m.face, m.flashing.bottom, m.face, m.flashing.top, 'stroke-width=".75"');
       const cutPier = m.pier.columns.some((x) => Math.abs(x - m.width / 2) <= m.pier.radius);
       piersInElevation(v, m, m.pier.rows, m.frostLevel);
@@ -2352,6 +2371,7 @@ ${navigationTargets.join("\n")}
       m.pier.columns.length ? `Modell: betongplatta ${mm(m.slabThickness)} mm; plintbotten ${level(m.pierBottom)}.` : `Modell: betongplatta ${mm(m.slabThickness)} mm; inga plintar. Grundl\xE4ggning projekteras.`,
       `Tj\xE4lfritt djup (underlag): ${mm(site.frost)} mm under ny mark, niv\xE5 ${level(m.frostLevel)}.`,
       "Takreglar: fasat upplag p\xE5 framv\xE4gg. Takutspr\xE5ng: konsolreglar vid gavlarna enligt stomplan.",
+      ...m.roofMaterial === "tiles" ? ["Takfot: fotpl\xE5t (4) \xF6ver separat remsa av YEP 2500 (8)."] : [],
       site.porchHeating === "Heated" ? "Streckat: luftv\xE4g fr\xE5n takfot till h\xF6gt utlopp. Fukts\xE4kerhet projekteras." : "Takfot: takfotsbr\xE4da vid regel\xE4ndarna, fotpl\xE5t ned i utv\xE4ndig h\xE4ngr\xE4nna."
     ], 2.65);
     sectionDetails(s, m, site);
@@ -4805,6 +4825,14 @@ ${navigationTargets.join("\n")}
           metal,
           { class: cls }
         );
+        if (eaveProfile.yepStrip) {
+          const [inner, outer3] = eaveProfile.yepStrip;
+          face(
+            [eavePoint(start, inner), eavePoint(end, inner), eavePoint(end, outer3), eavePoint(start, outer3)],
+            "#666957",
+            { class: "face roof-eave-yep-strip" }
+          );
+        }
         flashingStrip(inboard, edge, "face roof-eave-flashing");
         flashingStrip(edge, eaveProfile.drip, "face roof-eave-flashing roof-eave-drip");
         const { thickness } = bargeboard;

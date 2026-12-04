@@ -85,10 +85,13 @@ export function roofLedgerSection({slope,rafterDepth}) {
 }
 export const fascia = { thickness:22, depth:195 };
 export const drainage = {gutterWidth:125, pipeDiameter:87};
+export const tileEaveStripWidth = 200;
 
 // Coordinates relative to the front rafter end and the covering plane at the eave.
 export function roofEaveProfile(model) {
   const {deck,underlay,covering} = roofAssembly(model);
+  const tiles = model.roofMaterial === 'tiles';
+  const atEave = (y,z) => [y,z-covering-y*model.slope];
   const fasciaTop = deck-covering;
   const rim = fasciaTop-30;
   const radius = drainage.gutterWidth/2;
@@ -101,7 +104,9 @@ export function roofEaveProfile(model) {
     board:[[0,fasciaTop],[fascia.thickness,fasciaTop],
       [fascia.thickness,fasciaTop-fascia.depth],[0,fasciaTop-fascia.depth]],
     gutter, outlet:[centre,rim-radius],
-    apron:[[-35,underlay-covering+35*model.slope+1],[0,underlay-covering+1]],
+    apron: tiles ? [atEave(-100,deck+1),atEave(0,deck+1)]
+      : [atEave(-35,underlay+1),atEave(0,underlay+1)],
+    yepStrip: tiles ? [atEave(-tileEaveStripWidth,deck+.5),atEave(0,deck+.5)] : null,
     drip:[fascia.thickness+20,rim-12]
   };
 }
@@ -197,7 +202,11 @@ export function buildRoofSchedule(model) {
       { id: 'verge-underflashing', role: 'Verge underflashing / underlay upstand', quantity: vergeLength, unit: 'm', basis: 'Allowance; confirm the selected roof system' }
     ] : []),
     { id: 'verge-flashing', role: 'Metal verge flashing', quantity: vergeLength, unit: 'm', basis: roofMaterial === 'tiles' ? 'Cap flashing on both verges' : 'Both sloping roof edges' },
-    { id: 'eave-flashing', role: 'Metal eave drip flashing', quantity: edgeLength, unit: 'm', basis: 'Directs water into the gutter' },
+    { id: 'eave-flashing', role: 'Metal eave drip flashing (Fotplåt)', quantity: edgeLength, unit: 'm', basis: 'Directs water into the gutter' },
+    ...(roofMaterial === 'tiles' ? [
+      { id: 'eave-yep-strip', role: 'Remsa av YEP 2500', quantity: edgeLength, unit: 'm',
+        basis: 'Separate eave strip beneath the fotplåt; confirm strip width and laps with the tile system supplier' }
+    ] : []),
     { id: 'wall-abutment', role: 'Standing flashing (ståndskiva) at house wall', quantity: edgeLength, unit: 'm', basis: 'Tie into the wall drainage layer behind the cladding; verify upstand, ends and laps' },
     { id: 'gutter', role: 'Half-round gutter', quantity: edgeLength, unit: 'm', basis: `${drainage.gutterWidth} mm wide at the front eave` },
     { id: 'downpipe', role: 'Downpipe and outlet', quantity: 1, unit: 'set', basis: `${drainage.pipeDiameter} mm diameter with a ${drainage.gutterWidth}/${drainage.pipeDiameter} outlet at the right-hand end` },

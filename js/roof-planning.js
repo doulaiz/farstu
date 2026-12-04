@@ -96,14 +96,16 @@ export const planningTopics = [
       `Bracket support: ${site.gutterSupport || 'not selected'}. Discharge: ${site.roofDischarge || 'not specified; route away from the foundation'}.`,
       'Carry secondary drainage over the drip flashing into the gutter. Verify bracket backing and spacing, falls, overflow and any soffit screening.',
       model.roofMaterial === 'tiles'
-        ? 'Tiles: show the raised first batten, supplier-specific gauge, verge underflashing and tile restraint.'
+        ? 'Tiles: install the separate Remsa av YEP 2500 (8) under the Fotplåt (4), then lap the main underlay over the flashing into the gutter. Verify compatibility, widths and laps with the selected system. Also detail the raised first batten, supplier-specific gauge, verge underflashing and tile restraint.'
         : 'Standing seam: show the folded edge and continuous fixing strip or the approved system equivalent.',
       `Overhangs are measured from slab edges: front ${model.frontOverhang} mm; sides ${model.doorSideOverhang} / ${model.rightOverhang} mm.`
     ],
     diagrams: model => [
-      { title: 'Eave: underlay drains over drip flashing into gutter', paths: [
+      { title: model.roofMaterial === 'tiles'
+        ? 'Tile eave: Fotplåt (4) over Remsa av YEP 2500 (8), with main underlay lapped over the flashing'
+        : 'Eave: underlay drains over drip flashing into gutter', paths: [
         'M12 24 L103 54 L112 63', 'M12 34 L94 61 V90 H84 V58', 'M102 69 Q122 108 143 69',
-        'M94 75 H107', ...(model.roofMaterial === 'tiles' ? ['M76 45 V32 H84 V48'] : [])
+        'M94 75 H107', ...(model.roofMaterial === 'tiles' ? ['M65 47 L94 57', 'M76 45 V32 H84 V48'] : [])
       ] },
       model.roofMaterial === 'tiles'
         ? { title: 'Tile verge: underflashing turns up behind the verge cap', paths: [

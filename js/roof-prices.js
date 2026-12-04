@@ -28,6 +28,8 @@ const prices = {
   'verge-underflashing':hornbach(44,'nock-ranndalsremsa-mataki-haloten-0-5x15m/6754178','Membrane strip price proxy (659 SEK per 15 m roll)'),
   'verge-flashing':hornbach(90,'vindskivebeslag-lindab-visk-110x2000mm-svart/5143562'),
   'eave-flashing':hornbach(85,'fotplat-lindab-svart-50x150x2000mm/5099602'),
+  'eave-yep-strip':hornbach(8.34,'underlagspapp-mataki-yap-2200-14-0-67x15m/5108188',
+    'Budget proxy only: 0.20 m of strip width at 41.69 SEK/m²; source YEP 2500 separately'),
   'wall-abutment':hornbach(160,'vagganslutning-precit-2000x30x0-5mm-antracit/12515989',
     'Custom ståndskiva allowance; standard wall flashing at 69.50 SEK/m is a lower-cost benchmark'),
   gutter:hornbach(180,'hangranna-lindab-svart-125x4000mm/5099499',

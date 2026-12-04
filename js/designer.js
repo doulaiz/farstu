@@ -1362,6 +1362,11 @@ export function initDesigner() {
       drawBargeboards(false);
       const flashingStrip = (a,b,cls) => face(
         [eavePoint(start,a),eavePoint(end,a),eavePoint(end,b),eavePoint(start,b)],metal,{class:cls});
+      if (eaveProfile.yepStrip) {
+        const [inner,outer] = eaveProfile.yepStrip;
+        face([eavePoint(start,inner),eavePoint(end,inner),eavePoint(end,outer),eavePoint(start,outer)],
+          '#666957',{class:'face roof-eave-yep-strip'});
+      }
       flashingStrip(inboard,edge,'face roof-eave-flashing');
       flashingStrip(edge,eaveProfile.drip,'face roof-eave-flashing roof-eave-drip');
       const {thickness} = bargeboard;

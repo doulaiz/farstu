@@ -412,12 +412,13 @@ export function section(m, site, date) {
       const path = (baffle+rafters)/2;
       v.line(hidden, m.face, m.rear+path, e, m.eave+path);
     }
-    const {board,gutter,apron,drip} = roofEaveProfile(m);
+    const {board,gutter,apron,drip,yepStrip} = roofEaveProfile(m);
     const eaveHeight = m.eave+roofAssembly(m).covering;
     const eavePoints = points => points.map(([y,z]) => [e+y,eaveHeight+z]);
     v.poly(structure, eavePoints(board), s.hatch, true);
     v.poly(structure, eavePoints(gutter), 'stroke-width=".45"');
-    v.poly(structure, eavePoints([...apron,drip]), 'stroke-width=".45"');
+    if (yepStrip) v.poly(structure, eavePoints(yepStrip), 'data-eave-part="yep-strip" stroke="#666957" stroke-width=".28"');
+    v.poly(structure, eavePoints([...apron,drip]), 'data-eave-part="fotplat" stroke-width=".45"');
     v.line(structure, m.face, m.flashing.bottom, m.face, m.flashing.top, 'stroke-width=".75"');
     const cutPier = m.pier.columns.some(x => Math.abs(x - m.width / 2) <= m.pier.radius);
     piersInElevation(v, m, m.pier.rows, m.frostLevel);
@@ -434,6 +435,7 @@ export function section(m, site, date) {
       : `Modell: betongplatta ${mm(m.slabThickness)} mm; inga plintar. Grundläggning projekteras.`,
     `Tjälfritt djup (underlag): ${mm(site.frost)} mm under ny mark, nivå ${level(m.frostLevel)}.`,
     'Takreglar: fasat upplag på framvägg. Takutsprång: konsolreglar vid gavlarna enligt stomplan.',
+    ...(m.roofMaterial === 'tiles' ? ['Takfot: fotplåt (4) över separat remsa av YEP 2500 (8).'] : []),
     site.porchHeating === 'Heated'
       ? 'Streckat: luftväg från takfot till högt utlopp. Fuktsäkerhet projekteras.'
       : 'Takfot: takfotsbräda vid regeländarna, fotplåt ned i utvändig hängränna.'

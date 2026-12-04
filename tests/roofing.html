@@ -249,6 +249,8 @@ try {
     const gutter = doc().querySelector('polygon.eave-gutter-end');
     const drip = doc().querySelector('.roof-eave-drip');
     assert(fascia && gutter && drip,'Missing fascia, half-round gutter or drip in the side elevation');
+    const yep = doc().querySelector('.roof-eave-yep-strip');
+    assert(Boolean(yep) === (material === 'tiles'),'Only the tiled eave should render the separate YEP strip');
     const board = polygonPoints(fascia);
     const trough = polygonPoints(gutter);
     const [rimX,rimY] = trough[0];
@@ -257,6 +259,11 @@ try {
     const [tipX,tipY] = polygonPoints(drip)[3];
     const [a,b] = polygonPoints(doc().querySelector('.slab-edge'));
     const scale = (b[0]-a[0])/Number(field('length').value);
+    if (yep) {
+      const points = polygonPoints(yep);
+      close((Math.max(...points.map(([x]) => x))-Math.min(...points.map(([x]) => x)))/scale,200);
+      assert(points.some(([x,y]) => Math.abs(x-edgeX)<1e-8 && y>edgeY),'YEP strip is not under the fotplåt');
+    }
     close((rimX-Math.min(...board.map(([x]) => x)))/scale,22);
     close((Math.max(...board.map(([,y]) => y))-Math.min(...board.map(([,y]) => y)))/scale,195);
     close(rimX,Math.max(...board.map(([x]) => x)));

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { permitSettings } from '../js/permit-settings.js';
 import { planningTopics } from '../js/roof-planning.js';
+import { buildRoofSchedule, roofAssembly, roofEaveProfile } from '../js/roofing.js';
 
 const review = (index, settings = {}, model = {}) =>
   planningTopics[index].review(model, permitSettings(settings)).join(' ');
@@ -59,4 +60,19 @@ test('roof safety does not assume either roof is safe and flags either exposure'
     assert.match(review(6, { [key]: 'Door or approach exposed' }), /Snow or ice exposure recorded/);
   }
   assert.match(review(6, { roofSafetyDetail: 'S-09' }), /Safety detail: S-09/);
+});
+
+test('tile eave layers a separately priced YEP strip below the fotplåt', () => {
+  const model = { roofMaterial: 'tiles', slope: .25, pitch: 14, rafterDepth: 170, roofWidth: 3150,
+    length: 2200, frontOverhang: 250, houseBaseHeight: 0 };
+  const { deck, underlay, covering } = roofAssembly(model);
+  const { apron, yepStrip } = roofEaveProfile(model);
+  assert.ok(yepStrip[0][0] < apron[0][0]);
+  assert.ok(deck-covering < yepStrip[1][1] && yepStrip[1][1] < apron[1][1] && apron[1][1] < underlay-covering);
+  const rows = buildRoofSchedule(model);
+  const strip = rows.find(row => row.id === 'eave-yep-strip');
+  assert.equal(strip.quantity, 3.15);
+  assert.equal(strip.unit, 'm');
+  assert.ok(rows.some(row => row.id === 'eave-flashing' && row.quantity === strip.quantity));
+  assert.ok(!buildRoofSchedule({ ...model, roofMaterial: 'standingSeam' }).some(row => row.id === strip.id));
 });
