@@ -25,3 +25,15 @@ test('bracing worksheet reports rough spans without rating them as bracing', () 
   assert.match(review(2, { wallBracing: 'Structural sheathing', slabAnchorage: ' S-01 ' }, model),
     /Structural sheathing.*Slab detail: S-01/);
 });
+
+test('abutment check uses system minimum and only windows over the roof', () => {
+  const model = { width: 2800, length: 2200, roofWidth: 3150, doorSideOverhang: 150,
+    rear: 2700, rafterDepth: 170, slope: 0.25, flashingHeight: 150, roofMaterial: 'standingSeam',
+    frontOverhang: 200, houseBaseHeight: 0, houseOpenings: [
+      { left: 100, right: 500, sill: 3150, head: 3800 },
+      { left: 5000, right: 5500, sill: 2930, head: 3500 }
+    ] };
+  assert.doesNotMatch(review(3, {}, model), /reaches an existing window/);
+  assert.match(review(3, { requiredUpstand: 300 }, model), /below the entered minimum.*reaches an existing window/);
+  assert.match(review(3, {}, { ...model, roofMaterial: 'tiles', tileRise: 50 }), /separate underflashing.*not a universal rule/);
+});

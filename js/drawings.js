@@ -341,11 +341,14 @@ function sectionDetails(s, m, site) {
     const {apronRun} = m.flashing, base = m.flashing.bottom-m.rear;
     a.poly(structure, [[0, base + m.flashingHeight], [0, base],
       [apronRun, base - m.slope * apronRun]], 'stroke-width=".7"');
+    a.poly(hidden, [[0, underlay + 70], [0, underlay], [apronRun, underlay - m.slope * apronRun]]);
   });
   s.note(269, 54, [
     'Anslutningsplåt / ståndskiva bakom panel.',
     `Plåthöjd i modell: ${mm(m.flashingHeight)} mm.`,
-    'Vattenavledning ut på taktäckning.',
+    m.roofMaterial === 'tiles'
+      ? 'Pannor: separat underbeslag; uppvik streckat.'
+      : 'Bandplåt: uppvik streckat; systemdetalj krävs.',
     ...(isLowPitchMetal(m.roofMaterial,m.pitch) ? ['Tät underlagstäckning på råspont.'] : []),
     `Takregel ${mm(m.rafterWidth)} × ${mm(m.rafterDepth)} mm (modell).`,
     site.rearSupport === 'Independent beam and posts'

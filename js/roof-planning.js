@@ -1,3 +1,5 @@
+import { standingFlashing } from './roofing.js';
+
 export const planningTopics = [
   {
     title: '1. Structural checks',
@@ -42,6 +44,29 @@ export const planningTopics = [
       ] : []),
       'Trace lateral loads and uplift from the roof through the braced walls and hold-downs into the foundation. Specify panel edges and fixings, engineered headers and bearings, sill anchors and a capillary break.'
     ]
+  },
+  {
+    title: '4. Roof-to-house waterproofing',
+    fields: [
+      { key: 'requiredUpstand', label: 'Selected roof system minimum flashing upstand (mm)', initial: null, min: 1, max: 1000 }
+    ],
+    review: (model, site) => {
+      const { left, right, bottom } = standingFlashing(model);
+      const clearances = model.houseOpenings.filter(window =>
+        window.left < right && window.right > left && window.head > bottom
+      ).map(window => window.sill-bottom);
+      const height = Math.max(model.flashingHeight, site.requiredUpstand ?? 0);
+      return [
+        model.roofMaterial === 'tiles'
+          ? 'Tiles: show separate underflashing and standing flashing. Verify laps, tile closures and the upstand for this system; the TräGuiden 300 mm tile example is a reference, not a universal rule.'
+          : 'Standing seam: use the metal supplier’s wall termination, including the underlay turn-up, counterflashing and seam end treatments.',
+        `Modelled upstand: ${model.flashingHeight} mm. ${site.requiredUpstand === null
+          ? 'System minimum not entered.' : `Entered system minimum: ${site.requiredUpstand} mm.`}`,
+        ...(height > model.flashingHeight ? ['Modelled flashing is below the entered minimum.'] : []),
+        ...(clearances.some(clearance => clearance <= height) ? ['Flashing or entered minimum reaches an existing window opening. Check trim and sill flashing too.'] : []),
+        'Tie into the drainage layer behind the house cladding and drain both ends outward.'
+      ];
+    }
   }
 ];
 

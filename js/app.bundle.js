@@ -1764,6 +1764,26 @@ ${navigationTargets.join("\n")}
         ] : [],
         "Trace lateral loads and uplift from the roof through the braced walls and hold-downs into the foundation. Specify panel edges and fixings, engineered headers and bearings, sill anchors and a capillary break."
       ]
+    },
+    {
+      title: "4. Roof-to-house waterproofing",
+      fields: [
+        { key: "requiredUpstand", label: "Selected roof system minimum flashing upstand (mm)", initial: null, min: 1, max: 1e3 }
+      ],
+      review: (model, site) => {
+        const { left, right, bottom } = standingFlashing(model);
+        const clearances = model.houseOpenings.filter(
+          (window2) => window2.left < right && window2.right > left && window2.head > bottom
+        ).map((window2) => window2.sill - bottom);
+        const height = Math.max(model.flashingHeight, site.requiredUpstand ?? 0);
+        return [
+          model.roofMaterial === "tiles" ? "Tiles: show separate underflashing and standing flashing. Verify laps, tile closures and the upstand for this system; the Tr\xE4Guiden 300 mm tile example is a reference, not a universal rule." : "Standing seam: use the metal supplier\u2019s wall termination, including the underlay turn-up, counterflashing and seam end treatments.",
+          `Modelled upstand: ${model.flashingHeight} mm. ${site.requiredUpstand === null ? "System minimum not entered." : `Entered system minimum: ${site.requiredUpstand} mm.`}`,
+          ...height > model.flashingHeight ? ["Modelled flashing is below the entered minimum."] : [],
+          ...clearances.some((clearance) => clearance <= height) ? ["Flashing or entered minimum reaches an existing window opening. Check trim and sill flashing too."] : [],
+          "Tie into the drainage layer behind the house cladding and drain both ends outward."
+        ];
+      }
     }
   ];
   function loadInputs(site) {
@@ -2182,11 +2202,12 @@ ${navigationTargets.join("\n")}
         [0, base],
         [apronRun, base - m.slope * apronRun]
       ], 'stroke-width=".7"');
+      a.poly(hidden, [[0, underlay + 70], [0, underlay], [apronRun, underlay - m.slope * apronRun]]);
     });
     s.note(269, 54, [
       "Anslutningspl\xE5t / st\xE5ndskiva bakom panel.",
       `Pl\xE5th\xF6jd i modell: ${mm(m.flashingHeight)} mm.`,
-      "Vattenavledning ut p\xE5 takt\xE4ckning.",
+      m.roofMaterial === "tiles" ? "Pannor: separat underbeslag; uppvik streckat." : "Bandpl\xE5t: uppvik streckat; systemdetalj kr\xE4vs.",
       ...isLowPitchMetal(m.roofMaterial, m.pitch) ? ["T\xE4t underlagst\xE4ckning p\xE5 r\xE5spont."] : [],
       `Takregel ${mm(m.rafterWidth)} \xD7 ${mm(m.rafterDepth)} mm (modell).`,
       site.rearSupport === "Independent beam and posts" ? "Balk och stolpar valda som alternativ; b\xE4rlina visas endast som modellreferens." : `B\xE4rlina ${mm(roofLedgerDepth)} \xD7 ${mm(ledger.height)} mm. Streckad inf\xE4stning \xE4r schematisk.`,
