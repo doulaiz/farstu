@@ -321,7 +321,7 @@ export function elevations(m, site, date) {
 
 const treadSide = ({ start, end }, sign) => Math.min(sign * start, sign * end);
 
-function sectionDetails(s, m) {
+function sectionDetails(s, m, site) {
   const a = s.view(229, 106, 20);
   s.heading(213, 35, 'D1  Upplag mot befintlig vägg');
   const run = 610, fall = m.slope * run, {rafters:depth,underlay,covering} = roofAssembly(m);
@@ -332,6 +332,10 @@ function sectionDetails(s, m) {
     a.poly(structure, [[roofLedgerDepth, -ledgerFall], [run, -fall], [run, depth-fall],
       [roofLedgerDepth, depth-ledgerFall]], s.hatch, true);
     a.rect(structure, 0, ledger.bottom, roofLedgerDepth, ledger.height, gray);
+    if (site.rearSupport !== 'Independent beam and posts') {
+      const joint = ledger.bottom + ledger.height / 2;
+      a.line(hidden, -100, joint, roofLedgerDepth, joint);
+    }
     a.poly(structure, [[0, depth], [run, depth-fall], [run, underlay-fall], [0, underlay]], gray, true);
     if (covering > underlay) a.line(structure, 0, covering, run, covering-fall);
     const {apronRun} = m.flashing, base = m.flashing.bottom-m.rear;
@@ -344,7 +348,10 @@ function sectionDetails(s, m) {
     'Vattenavledning ut på taktäckning.',
     ...(isLowPitchMetal(m.roofMaterial,m.pitch) ? ['Tät underlagstäckning på råspont.'] : []),
     `Takregel ${mm(m.rafterWidth)} × ${mm(m.rafterDepth)} mm (modell).`,
-    `Bärlina ${mm(roofLedgerDepth)} × ${mm(ledger.height)} mm. Upplag och infästning projekteras.`,
+    site.rearSupport === 'Independent beam and posts'
+      ? 'Balk och stolpar valda som alternativ; bärlina visas endast som modellreferens.'
+      : `Bärlina ${mm(roofLedgerDepth)} × ${mm(ledger.height)} mm. Streckad infästning är schematisk.`,
+    'Verifiera väggstomme, upplag och lastväg.',
     ...(ledger.overshoot > 1e-8 ? ['Takregel går nedanför största listade bärlina.'] : [])
   ]);
   if (!m.pier.columns.length) {
@@ -421,7 +428,7 @@ export function section(m, site, date) {
     'Takreglar: fasat upplag på framvägg. Takutsprång: konsolreglar vid gavlarna enligt stomplan.',
     'Takfot: takfotsbräda vid regeländarna, fotplåt ned i utvändig hängränna.'
   ], 2.65);
-  sectionDetails(s, m);
+  sectionDetails(s, m, site);
   if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, 'KONTROLLERAS: PLINTBOTTEN ÖVER ANTAGET TJÄLDJUP');
   s.cloud(213, 215, 189, `OBS: VERIFIERA DIMENSIONERING / SNÖZON ${decimal(site.snow)} kN/m²`);
   s.pending([

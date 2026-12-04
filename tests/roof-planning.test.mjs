@@ -12,3 +12,9 @@ test('structural worksheet distinguishes missing loads from explicit zero and gr
   assert.match(review(0, { roofUplift: 0, roofDeadLoad: 0.65 }), /Roof dead load: 0.65.*Wind uplift: 0 kN\/m² \(entered\)/);
   assert.match(review(0, { roofUplift: -1 }), /Wind uplift: not entered/);
 });
+
+test('rear support flags unsurveyed backing and distinguishes unmodelled posts', () => {
+  assert.match(review(1, { rearSupport: 'Ledger' }), /survey needed.*Do not rely on the ledger/);
+  assert.match(review(1, { ledgerBacking: 'Structural timber located' }), /recorded, not verified/);
+  assert.match(review(1, { rearSupport: 'Independent beam and posts' }), /still shows a ledger.*designed footings/);
+});

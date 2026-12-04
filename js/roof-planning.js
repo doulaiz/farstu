@@ -12,6 +12,22 @@ export const planningTopics = [
       ...loadInputs(site),
       'Have the designer check load combinations, snow drift and sliding snow, wind pressure/suction, bearing, deflection, connections and overhangs. Modelled stock sizes are not verified.'
     ]
+  },
+  {
+    title: '2. Roof support at the house',
+    fields: [
+      { key: 'ledgerBacking', label: 'House wall backing observed at ledger', initial: '', options: ['Structural timber located', 'Structural masonry located', 'No suitable backing found'] },
+      { key: 'rearSupport', label: 'Proposed rear roof support', initial: '', options: ['Ledger', 'Independent beam and posts'] }
+    ],
+    review: (model, site) => [
+      `House backing: ${site.ledgerBacking || 'survey needed'}. Rear support: ${site.rearSupport || 'not selected'}.`,
+      ...(site.rearSupport === 'Independent beam and posts'
+        ? ['The model still shows a ledger. Draw a rear beam, posts, bracing and designed footings before using this alternative. Keep a separate weatherproof joint at the house.']
+        : [site.ledgerBacking && site.ledgerBacking !== 'No suitable backing found'
+          ? 'Backing is recorded, not verified. Check condition, anchor embedment, edge distances and how the existing wall and foundation carry the reactions.'
+          : 'Do not rely on the ledger until sound structural backing is verified. Consider an independently supported rear beam if none is suitable.']),
+      'Specify rear rafter connectors and front uplift ties; do not fix through cladding alone.'
+    ]
   }
 ];
 

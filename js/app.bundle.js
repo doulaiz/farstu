@@ -1738,6 +1738,18 @@ ${navigationTargets.join("\n")}
         ...loadInputs(site),
         "Have the designer check load combinations, snow drift and sliding snow, wind pressure/suction, bearing, deflection, connections and overhangs. Modelled stock sizes are not verified."
       ]
+    },
+    {
+      title: "2. Roof support at the house",
+      fields: [
+        { key: "ledgerBacking", label: "House wall backing observed at ledger", initial: "", options: ["Structural timber located", "Structural masonry located", "No suitable backing found"] },
+        { key: "rearSupport", label: "Proposed rear roof support", initial: "", options: ["Ledger", "Independent beam and posts"] }
+      ],
+      review: (model, site) => [
+        `House backing: ${site.ledgerBacking || "survey needed"}. Rear support: ${site.rearSupport || "not selected"}.`,
+        ...site.rearSupport === "Independent beam and posts" ? ["The model still shows a ledger. Draw a rear beam, posts, bracing and designed footings before using this alternative. Keep a separate weatherproof joint at the house."] : [site.ledgerBacking && site.ledgerBacking !== "No suitable backing found" ? "Backing is recorded, not verified. Check condition, anchor embedment, edge distances and how the existing wall and foundation carry the reactions." : "Do not rely on the ledger until sound structural backing is verified. Consider an independently supported rear beam if none is suitable."],
+        "Specify rear rafter connectors and front uplift ties; do not fix through cladding alone."
+      ]
     }
   ];
   function loadInputs(site) {
@@ -2129,7 +2141,7 @@ ${navigationTargets.join("\n")}
     return s.svg();
   }
   var treadSide = ({ start, end }, sign) => Math.min(sign * start, sign * end);
-  function sectionDetails(s, m) {
+  function sectionDetails(s, m, site) {
     const a = s.view(229, 106, 20);
     s.heading(213, 35, "D1  Upplag mot befintlig v\xE4gg");
     const run = 610, fall = m.slope * run, { rafters: depth, underlay, covering } = roofAssembly(m);
@@ -2144,6 +2156,10 @@ ${navigationTargets.join("\n")}
         [roofLedgerDepth, depth - ledgerFall]
       ], s.hatch, true);
       a.rect(structure, 0, ledger.bottom, roofLedgerDepth, ledger.height, gray);
+      if (site.rearSupport !== "Independent beam and posts") {
+        const joint = ledger.bottom + ledger.height / 2;
+        a.line(hidden, -100, joint, roofLedgerDepth, joint);
+      }
       a.poly(structure, [[0, depth], [run, depth - fall], [run, underlay - fall], [0, underlay]], gray, true);
       if (covering > underlay) a.line(structure, 0, covering, run, covering - fall);
       const { apronRun } = m.flashing, base = m.flashing.bottom - m.rear;
@@ -2159,7 +2175,8 @@ ${navigationTargets.join("\n")}
       "Vattenavledning ut p\xE5 takt\xE4ckning.",
       ...isLowPitchMetal(m.roofMaterial, m.pitch) ? ["T\xE4t underlagst\xE4ckning p\xE5 r\xE5spont."] : [],
       `Takregel ${mm(m.rafterWidth)} \xD7 ${mm(m.rafterDepth)} mm (modell).`,
-      `B\xE4rlina ${mm(roofLedgerDepth)} \xD7 ${mm(ledger.height)} mm. Upplag och inf\xE4stning projekteras.`,
+      site.rearSupport === "Independent beam and posts" ? "Balk och stolpar valda som alternativ; b\xE4rlina visas endast som modellreferens." : `B\xE4rlina ${mm(roofLedgerDepth)} \xD7 ${mm(ledger.height)} mm. Streckad inf\xE4stning \xE4r schematisk.`,
+      "Verifiera v\xE4ggstomme, upplag och lastv\xE4g.",
       ...ledger.overshoot > 1e-8 ? ["Takregel g\xE5r nedanf\xF6r st\xF6rsta listade b\xE4rlina."] : []
     ]);
     if (!m.pier.columns.length) {
@@ -2238,7 +2255,7 @@ ${navigationTargets.join("\n")}
       "Takreglar: fasat upplag p\xE5 framv\xE4gg. Takutspr\xE5ng: konsolreglar vid gavlarna enligt stomplan.",
       "Takfot: takfotsbr\xE4da vid regel\xE4ndarna, fotpl\xE5t ned i utv\xE4ndig h\xE4ngr\xE4nna."
     ], 2.65);
-    sectionDetails(s, m);
+    sectionDetails(s, m, site);
     if (m.pier.columns.length && m.frostLevel < m.pierBottom) s.cloud(13, 215, 160, "KONTROLLERAS: PLINTBOTTEN \xD6VER ANTAGET TJ\xC4LDJUP");
     s.cloud(213, 215, 189, `OBS: VERIFIERA DIMENSIONERING / SN\xD6ZON ${decimal(site.snow)} kN/m\xB2`);
     s.pending([
